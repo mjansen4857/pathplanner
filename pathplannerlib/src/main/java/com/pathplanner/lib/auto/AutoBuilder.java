@@ -27,7 +27,6 @@ import org.wpilib.units.measure.LinearVelocity;
 
 /** Utility class used to build auto routines */
 public class AutoBuilder {
-
   private static Globals globals = new Globals();
 
   /**
@@ -58,9 +57,10 @@ public class AutoBuilder {
       BooleanSupplier shouldFlipPath,
       Subsystem... driveRequirements) {
     if (globals.configured) {
-      DriverStationErrors.reportError(
+      DriverStation.reportError(
           "Auto builder has already been configured. This is likely in error.", true);
     }
+
     globals.pathFollowingCommandBuilder =
         (path) ->
             new FollowPathCommand(
@@ -77,6 +77,7 @@ public class AutoBuilder {
     globals.configured = true;
     globals.shouldFlipPath = shouldFlipPath;
     globals.isHolonomic = robotConfig.isHolonomic;
+
     globals.pathfindToPoseCommandBuilder =
         (pose, constraints, goalEndVel) ->
             new PathfindingCommand(
@@ -145,24 +146,17 @@ public class AutoBuilder {
    * AutoBuilder.
    */
   private static class Globals {
-
     boolean configured = false;
 
     Supplier<Pose2d> poseSupplier;
-
     Function<PathPlannerPath, Command> pathFollowingCommandBuilder;
-
     Consumer<Pose2d> resetPose;
-
     BooleanSupplier shouldFlipPath;
-
     boolean isHolonomic;
 
     // Pathfinding builders
     boolean pathfindingConfigured = false;
-
     TriFunction<Pose2d, PathConstraints, Double, Command> pathfindToPoseCommandBuilder;
-
     BiFunction<PathPlannerPath, PathConstraints, Command> pathfindThenFollowPathCommandBuilder;
   }
 
@@ -187,15 +181,17 @@ public class AutoBuilder {
       BooleanSupplier shouldFlipPose,
       boolean isHolonomic) {
     if (globals.configured) {
-      DriverStationErrors.reportError(
+      DriverStation.reportError(
           "Auto builder has already been configured. This is likely in error.", true);
     }
+
     globals.pathFollowingCommandBuilder = pathFollowingCommandBuilder;
     globals.poseSupplier = poseSupplier;
     globals.resetPose = resetPose;
     globals.configured = true;
     globals.shouldFlipPath = shouldFlipPose;
     globals.isHolonomic = isHolonomic;
+
     globals.pathfindingConfigured = false;
   }
 
@@ -275,6 +271,7 @@ public class AutoBuilder {
       throw new AutoBuilderException(
           "Auto builder was used to build a path following command before being configured");
     }
+
     return globals.pathFollowingCommandBuilder.apply(path);
   }
 
@@ -293,6 +290,7 @@ public class AutoBuilder {
       throw new AutoBuilderException(
           "Auto builder was used to build a pathfinding command before being configured");
     }
+
     return globals.pathfindToPoseCommandBuilder.apply(pose, constraints, goalEndVelocity);
   }
 
@@ -385,6 +383,7 @@ public class AutoBuilder {
       throw new AutoBuilderException(
           "Auto builder was used to build a pathfinding command before being configured");
     }
+
     return globals.pathfindThenFollowPathCommandBuilder.apply(goalPath, pathfindingConstraints);
   }
 
@@ -489,6 +488,7 @@ public class AutoBuilder {
     if (!AutoBuilder.isConfigured()) {
       throw new RuntimeException("AutoBuilder was not configured before use");
     }
+
     return globals.isHolonomic;
   }
 

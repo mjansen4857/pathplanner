@@ -1,9 +1,9 @@
 package com.pathplanner.lib.util;
 
-import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+import edu.wpi.first.math.geometry.Translation2d;
+import edu.wpi.first.math.kinematics.ChassisSpeeds;
 
 /** Utility class for flipping positions/rotations to the other side of the field */
 public class FlippingUtil {
@@ -13,7 +13,6 @@ public class FlippingUtil {
 
   /** The X size or length of the current field in meters */
   public static double fieldSizeX = 16.54;
-
   /** The Y size or width of the current field in meters */
   public static double fieldSizeY = 8.07;
 

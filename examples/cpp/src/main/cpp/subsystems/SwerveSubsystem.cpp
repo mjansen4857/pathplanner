@@ -9,21 +9,19 @@
 #include <pathplanner/lib/controllers/PPHolonomicDriveController.h>
 #include <frc/DriverStation.h>
 
-using namespace pathplanner;
-
 SwerveSubsystem::SwerveSubsystem() : flModule(), frModule(), blModule(), brModule(), odometry(
     kinematics, gyro.getRotation2d(), 
     {flModule.getPosition(), frModule.getPosition(), blModule.getPosition(), brModule.getPosition()},
     frc::Pose2d()), field() {
-    robotConfig = RobotConfig::fromGUISettings();
+    robotConfig = pathplanner::RobotConfig::fromGUISettings();
 
     // Configure AutoBuilder
-    AutoBuilder::configure(
+    pathplanner::AutoBuilder::configure(
         [this]() {return this->getPose();},
         [this](const frc::Pose2d& pose) {this->resetPose(pose);},
         [this]() {return this->getSpeeds();},
         [this](const frc::ChassisSpeeds& robotRelativeSpeeds) {this->driveRobotRelative(robotRelativeSpeeds);},
-        std::make_shared<PPHolonomicDriveController>(
+        std::make_shared<pathplanner::PPHolonomicDriveController>(
             SwerveConstants::translationConstants,
             SwerveConstants::rotationConstants
         ),
@@ -43,7 +41,7 @@ SwerveSubsystem::SwerveSubsystem() : flModule(), frModule(), blModule(), brModul
     );
 
     // Set up custom logging to add the current path to a field 2d widget
-    PathPlannerLogging::setLogActivePathCallback([this](const auto& poses) {
+    pathplanner::PathPlannerLogging::setLogActivePathCallback([this](const auto& poses) {
         this->field.GetObject("path")->SetPoses(poses);
     });
 

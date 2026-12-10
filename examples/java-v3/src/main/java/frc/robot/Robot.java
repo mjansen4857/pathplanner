@@ -31,6 +31,7 @@ public final class Robot extends TimedRobot {
   @Override
   public void robotPeriodic() {
     Scheduler.getDefault().run();
+    simulation.updateField();
   }
 
   @Override

@@ -1,0 +1,23 @@
+{
+  "NTProvider": {
+    "types": {
+      "/Telemetry/Field": "Field2d"
+    },
+    "windows": {
+      "/Telemetry/Field": {
+        "builtin": "2024 FRC Crescendo",
+        "Robot": {
+          "length": 0.9,
+          "width": 0.9
+        },
+        "Path": {
+          "arrows": false,
+          "style": "Line"
+        },
+        "window": {
+          "visible": true
+        }
+      }
+    }
+  }
+}

@@ -10,6 +10,11 @@ public final class SwerveSubsystem extends SubsystemBase {
   public final SwerveDriveConfig drive = simulation.configure();
 
   @Override
+  public void periodic() {
+    simulation.updateField();
+  }
+
+  @Override
   public void simulationPeriodic() {
     simulation.simulate(drive.loopPeriodSeconds);
   }

@@ -107,8 +107,6 @@ tasks.withType(JavaCompile) {
     options.compilerArgs.add '-XDstringConcat=inline'
 }
 
-sourceSets.main.java.srcDir '../shared/java'
-
 // CI resolves the staged release built from this checkout.
 if (providers.gradleProperty('pathplannerRepo').isPresent()) {
     def staged = repositories.maven { url = uri(providers.gradleProperty('pathplannerRepo').get()) }

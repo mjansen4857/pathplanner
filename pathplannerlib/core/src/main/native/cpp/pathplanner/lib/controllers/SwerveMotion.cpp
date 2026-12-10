@@ -1,10 +1,10 @@
-#include "pathplanner/lib/controllers/SwerveDrive.h"
+#include "pathplanner/lib/controllers/SwerveMotion.h"
 #include "pathplanner/lib/pathfinding/Pathfinding.h"
 #include "pathplanner/lib/util/PPLibTelemetry.h"
 
 using namespace pathplanner;
 
-SwerveMotion::SwerveMotion(SwerveDrive drive, Condition condition,
+SwerveMotion::SwerveMotion(SwerveDriveConfig drive, Condition condition,
 		EmitEvent emit) : m_drive(std::move(drive)), m_condition(
 		std::move(condition)), m_emit(std::move(emit)), m_generator(
 		m_drive.config, m_drive.maxSteerVelocity), m_previous {
@@ -16,7 +16,7 @@ SwerveMotion::SwerveMotion(SwerveDrive drive, Condition condition,
 void SwerveMotion::follow(std::shared_ptr<const PathPlannerPath> path) {
 	m_follower =
 			std::make_unique < PathFollower
-					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit);
+					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod);
 }
 
 void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,
@@ -49,7 +49,7 @@ void SwerveMotion::tick() {
 	const auto desired = m_follower->calculate(pose, speeds);
 	m_previous = m_generator.generateSetpoint(m_previous, desired,
 			m_goal && !m_constraints->isUnlimited() ?
-					m_constraints : std::nullopt, 20_ms);
+					m_constraints : std::nullopt, m_drive.loopPeriod);
 	m_drive.output(m_previous);
 	std::array segment { wpi::math::Pose2d(m_follower->segmentStart(),
 			pose.Rotation()), m_follower->targetPose() };

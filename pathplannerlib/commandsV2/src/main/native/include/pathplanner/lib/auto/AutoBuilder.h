@@ -1,18 +1,19 @@
 #pragma once
 #include "pathplanner/lib/auto/NamedCommands.h"
-#include "pathplanner/lib/controllers/SwerveDrive.h"
+#include "pathplanner/lib/config/SwerveDriveConfig.h"
+#include "pathplanner/lib/path/PathPlannerPath.h"
 #include <wpi/tunables/Selectable.hpp>
 
 namespace pathplanner {
 class AutoBuilder {
 public:
-	AutoBuilder(SwerveDrive drive, NamedCommands bindings,
+	AutoBuilder(SwerveDriveConfig drive, NamedCommands bindings,
 			wpi::cmd::Requirements driveRequirements) : m_drive(
 			std::move(drive)), m_bindings(std::move(bindings)), m_requirements(
 			driveRequirements) {
 	}
-	static AutoBuilder configure(SwerveDrive drive, NamedCommands bindings,
-			wpi::cmd::Requirements requirements) {
+	static AutoBuilder configure(SwerveDriveConfig drive,
+			NamedCommands bindings, wpi::cmd::Requirements requirements) {
 		return {std::move(drive), std::move(bindings), requirements};
 	}
 	AutoBuilder withBindings(NamedCommands bindings) const {
@@ -32,7 +33,7 @@ public:
 			const std::string &defaultAuto = "",
 			bool resetOdometry = false) const;
 private:
-	SwerveDrive m_drive;
+	SwerveDriveConfig m_drive;
 	NamedCommands m_bindings;
 	wpi::cmd::Requirements m_requirements;
 };

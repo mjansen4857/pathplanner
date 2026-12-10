@@ -8,8 +8,8 @@ class PathPlannerAuto: public wpi::cmd::CommandHelper<wpi::cmd::Command,
 		PathPlannerAuto> {
 public:
 	using PathLoader = std::function<std::shared_ptr<const PathPlannerPath>(const std::string&)>;
-	PathPlannerAuto(AutoGraph graph, SwerveDrive drive, NamedCommands bindings,
-			wpi::cmd::Requirements driveRequirements,
+	PathPlannerAuto(AutoGraph graph, SwerveDriveConfig drive,
+			NamedCommands bindings, wpi::cmd::Requirements driveRequirements,
 			bool resetOdometry = false, PathLoader load =
 					PathPlannerPath::fromPathFile);
 	void Initialize() override;
@@ -22,7 +22,7 @@ private:
 	void enter(const AutoNode &node);
 	void advance();
 	AutoGraph m_graph;
-	SwerveDrive m_drive;
+	SwerveDriveConfig m_drive;
 	NamedCommands m_bindings;
 	bool m_resetOdometry, m_flipped = false, m_finished = false;
 	std::map<std::string, std::shared_ptr<const PathPlannerPath>> m_paths;

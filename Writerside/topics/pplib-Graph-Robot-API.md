@@ -4,7 +4,7 @@ A path describes where a swerve robot should drive. An auto determines which pat
 
 ## Bind an autonomous routine
 
-Construct a Core `SwerveDrive` with your robot configuration, maximum module steering speed, pose and velocity suppliers, measured module states, setpoint consumer, odometry reset callback, and alliance-flip supplier. The setpoint contains robot-relative chassis velocities, four module states, and drive feedforwards. The examples below assume the drivetrain exposes this configured drive.
+Construct a Core `SwerveDriveConfig` with your robot configuration, maximum module steering speed, pose and velocity suppliers, measured module states, setpoint consumer, odometry reset callback, and alliance-flip supplier. The control loop defaults to 20 ms. For a different scheduler cadence, pass its period in seconds as the last Java constructor argument or set the C++ `loopPeriod` field (for example, `10_ms`). The setpoint contains robot-relative chassis velocities, four module states, and drive feedforwards. The examples below assume the drivetrain exposes this configured drive.
 
 <tabs>
 <tab title="Java Commands V2">
@@ -66,7 +66,7 @@ Each bindings instance owns its external command factories, named event triggers
 
 ## Core and pathfinding
 
-In Java, load a deployed path with `PathPlannerPath.fromPathFile("Pickup")` or build a linear graph with `PathPlannerPath.fromWaypoints(...)`. For a custom control loop, construct `PathFollower` with the path, robot pose and velocities, condition lookup, and event callback. Each 20 ms, call `calculate` with fresh measurements and pass the result through the swerve setpoint generator. The command adapters do this for you.
+In Java, load a deployed path with `PathPlannerPath.fromPathFile("Pickup")` or build a linear graph with `PathPlannerPath.fromWaypoints(...)`. For a custom control loop, construct `PathFollower` with the path, robot pose and velocities, condition lookup, and event callback. Once per configured loop period, call `calculate` with fresh measurements and pass the result through the swerve setpoint generator. The command adapters do this for you.
 
 In C++, use `pathplanner::PathPlannerPath::fromPathFile` or build a path with `fromWaypoints` or `fromPositions`, then construct `pathplanner::PathFollower` with the same inputs. Both languages also expose graph constructors for splits, merges, and parallel edges. An executable path has one root and only forward traversal through an acyclic graph. An empty auto finishes immediately.
 

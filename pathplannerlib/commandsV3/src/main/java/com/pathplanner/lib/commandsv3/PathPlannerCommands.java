@@ -1,6 +1,6 @@
 package com.pathplanner.lib.commandsv3;
 
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
 import com.pathplanner.lib.path.PathConstraints;
@@ -17,11 +17,11 @@ import org.wpilib.math.geometry.Pose2d;
 /** Commands V3 graph commands. Schedule them on the scheduler supplied to the bindings. */
 public final class PathPlannerCommands {
   private final Mechanism drivetrain;
-  private final SwerveDrive drive;
+  private final SwerveDriveConfig drive;
   private final AutoBindings bindings;
 
   /** Connects the swerve drive and its mechanism to a set of named bindings. */
-  public PathPlannerCommands(Mechanism drivetrain, SwerveDrive drive, AutoBindings bindings) {
+  public PathPlannerCommands(Mechanism drivetrain, SwerveDriveConfig drive, AutoBindings bindings) {
     this.drivetrain = Objects.requireNonNull(drivetrain);
     this.drive = Objects.requireNonNull(drive);
     this.bindings = Objects.requireNonNull(bindings);
@@ -50,9 +50,9 @@ public final class PathPlannerCommands {
                 path, constraints, drive.shouldFlip(), bindings::condition, bindings::pulse));
   }
 
-  private Command motion(String name, Supplier<SwerveDrive.Motion> start) {
+  private Command motion(String name, Supplier<SwerveDriveConfig.Motion> start) {
     class Run {
-      SwerveDrive.Motion active;
+      SwerveDriveConfig.Motion active;
 
       void execute(Coroutine co) {
         active = start.get();

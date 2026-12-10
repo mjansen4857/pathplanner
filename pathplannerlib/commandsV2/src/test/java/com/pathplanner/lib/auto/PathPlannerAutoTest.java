@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.pathplanner.lib.commands.PathPlannerAuto;
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import java.util.ArrayList;
 import java.util.List;
@@ -89,7 +89,7 @@ class PathPlannerAutoTest {
         () -> new PathPlannerAuto("Unbound", graph, drive, unrelated, false));
   }
 
-  private static SwerveDrive makeDrive(AtomicReference<Pose2d> pose) {
+  private static SwerveDriveConfig makeDrive(AtomicReference<Pose2d> pose) {
     var config =
         new RobotConfig(
             50,
@@ -99,7 +99,7 @@ class PathPlannerAutoTest {
             new Translation2d(.3, -.3),
             new Translation2d(-.3, .3),
             new Translation2d(-.3, -.3));
-    return new SwerveDrive(
+    return new SwerveDriveConfig(
         config,
         60,
         pose::get,

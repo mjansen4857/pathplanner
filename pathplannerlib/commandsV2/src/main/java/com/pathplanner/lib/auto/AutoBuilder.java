@@ -2,7 +2,7 @@ package com.pathplanner.lib.auto;
 
 import com.pathplanner.lib.commands.FollowPathCommand;
 import com.pathplanner.lib.commands.PathPlannerAuto;
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
@@ -19,12 +19,13 @@ import org.wpilib.tunable.Selectable;
 
 /** Builds commands for one drivetrain and a caller-selected set of named bindings. */
 public final class AutoBuilder {
-  private final SwerveDrive drive;
+  private final SwerveDriveConfig drive;
   private final NamedCommands bindings;
   private final Subsystem[] requirements;
 
   /** Configures a builder. All returned driving commands require the specified subsystems. */
-  public AutoBuilder(SwerveDrive drive, NamedCommands bindings, Subsystem... driveRequirements) {
+  public AutoBuilder(
+      SwerveDriveConfig drive, NamedCommands bindings, Subsystem... driveRequirements) {
     this.drive = Objects.requireNonNull(drive);
     this.bindings = Objects.requireNonNull(bindings);
     this.requirements = driveRequirements.clone();
@@ -32,7 +33,7 @@ public final class AutoBuilder {
 
   /** Configures a builder for the drivetrain and its default bindings. */
   public static AutoBuilder configure(
-      SwerveDrive drive, NamedCommands bindings, Subsystem... driveRequirements) {
+      SwerveDriveConfig drive, NamedCommands bindings, Subsystem... driveRequirements) {
     return new AutoBuilder(drive, bindings, driveRequirements);
   }
 

@@ -1,6 +1,6 @@
-package com.pathplanner.lib.controllers;
+package com.pathplanner.lib.config;
 
-import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.pathfinding.Pathfinding;
@@ -19,7 +19,12 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
 /** Measured swerve state and setpoint output shared by both command adapters. */
-public final class SwerveDrive {
+public final class SwerveDriveConfig {
+  public static final double DEFAULT_LOOP_PERIOD_SECONDS = 0.020;
+
+  /** Time between successive drive updates, in seconds. */
+  public final double loopPeriodSeconds;
+
   private final Supplier<Pose2d> pose;
   private final Consumer<Pose2d> resetPose;
   private final Supplier<ChassisVelocities> speeds;
@@ -29,7 +34,7 @@ public final class SwerveDrive {
   private final SwerveSetpointGenerator generator;
 
   /** Configures a four-module drivetrain. Module order is FL, FR, BL, BR. */
-  public SwerveDrive(
+  public SwerveDriveConfig(
       RobotConfig config,
       double maxSteerRadiansPerSecond,
       Supplier<Pose2d> pose,
@@ -38,6 +43,32 @@ public final class SwerveDrive {
       Supplier<SwerveModuleVelocity[]> modules,
       Consumer<SwerveSetpoint> output,
       BooleanSupplier flip) {
+    this(
+        config,
+        maxSteerRadiansPerSecond,
+        pose,
+        resetPose,
+        speeds,
+        modules,
+        output,
+        flip,
+        DEFAULT_LOOP_PERIOD_SECONDS);
+  }
+
+  /** Configures a drivetrain for a scheduler that runs once per loopPeriodSeconds. */
+  public SwerveDriveConfig(
+      RobotConfig config,
+      double maxSteerRadiansPerSecond,
+      Supplier<Pose2d> pose,
+      Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> speeds,
+      Supplier<SwerveModuleVelocity[]> modules,
+      Consumer<SwerveSetpoint> output,
+      BooleanSupplier flip,
+      double loopPeriodSeconds) {
+    if (!(loopPeriodSeconds > 0) || !Double.isFinite(loopPeriodSeconds))
+      throw new IllegalArgumentException("Loop period must be finite and positive");
+    this.loopPeriodSeconds = loopPeriodSeconds;
     this.pose = Objects.requireNonNull(pose);
     this.resetPose = Objects.requireNonNull(resetPose);
     this.speeds = Objects.requireNonNull(speeds);
@@ -90,7 +121,10 @@ public final class SwerveDrive {
     return motion;
   }
 
-  /** A single execution. Call tick at 20 ms and stop when relinquishing control. */
+  /**
+   * A single execution. Call tick at the configured loop period and stop when relinquishing
+   * control.
+   */
   public final class Motion {
     private final Predicate<String> conditions;
     private final Consumer<String> events;
@@ -112,7 +146,8 @@ public final class SwerveDrive {
     }
 
     private void startFollower(PathPlannerPath path) {
-      follower = new PathFollower(path, pose.get(), speeds.get(), conditions, events);
+      follower =
+          new PathFollower(path, pose.get(), speeds.get(), conditions, events, loopPeriodSeconds);
     }
 
     private void startPathfinding(Pose2d goal, PathConstraints constraints) {
@@ -144,7 +179,8 @@ public final class SwerveDrive {
       var measuredSpeeds = speeds.get();
       var desired = follower.calculate(measuredPose, measuredSpeeds);
       var pathfindingLimits = goal != null && !constraints.unlimited() ? constraints : null;
-      previous = generator.generateSetpoint(previous, desired, pathfindingLimits, 0.020);
+      previous =
+          generator.generateSetpoint(previous, desired, pathfindingLimits, loopPeriodSeconds);
       output.accept(previous);
       PPLibTelemetry.update(
           measuredPose,

@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <vector>
 #include <atomic>
+#include <condition_variable>
 #include <thread>
 #include <wpi/util/mutex.hpp>
 #include <wpi/math/geometry/Translation2d.hpp>
@@ -45,7 +46,11 @@ public:
 	explicit LocalADStar(const std::filesystem::path &navgrid);
 
 	~LocalADStar() override {
-		stopping = true;
+		{
+			std::scoped_lock lock { requestMutex };
+			stopping = true;
+		}
+		workRequested.notify_one();
 		if (planningThread.joinable())
 			planningThread.join();
 	}
@@ -106,12 +111,13 @@ private:
 	std::thread planningThread;
 	wpi::util::mutex pathMutex;
 	wpi::util::mutex requestMutex;
+	std::condition_variable_any workRequested;
 
 	bool requestMinor;
 	bool requestMajor;
 	bool requestReset;
 	std::atomic_bool newPathAvailable;
-	std::atomic_bool stopping { false };
+	bool stopping { false };
 	size_t generation = 0;
 
 	std::vector<wpi::math::Translation2d> currentWaypoints;

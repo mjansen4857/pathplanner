@@ -88,3 +88,16 @@ TEST_CASE("AD star smoothing keeps the cells on each side of a diagonal clear") 
 	auto corner = path->nodes().at(1).waypoint.position;
 	CHECK(corner.Y() > corner.X());
 }
+
+TEST_CASE("The heading profile advances by the supplied loop period") {
+	Waypoint goal;
+	goal.type = WaypointType::Pose;
+	goal.rotation = wpi::math::Rotation2d(90_deg);
+	goal.maxAngularAcceleration = 1_rad_per_s_sq;
+	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromWaypoints( {goal}));
+	for (auto period : {10_ms, 20_ms}) {
+		PathFollower follower(path, {}, {}, [](auto&) {return false;}, [](auto&) {}, period);
+		double seconds = wpi::units::second_t(period).value();
+		CHECK(follower.calculate( {}, {}).omega.value() == Catch::Approx(5.0 * 0.5 * seconds * seconds));
+	}
+}

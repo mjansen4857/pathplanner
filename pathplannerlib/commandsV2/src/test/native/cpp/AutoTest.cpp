@@ -22,7 +22,7 @@ TEST_CASE("Named events and external commands have separate bindings and lifecyc
 	names.event("work").OnTrue(wpi::cmd::RunOnce([&] {++pulses;}));
 	AutoGraph graph( { {"a", AutoNodeType::External, "work", {"work"}}, {"b", AutoNodeType::External, "next", {}}},
 			{	{	"edge", "a", "b", Transition::when("leave"), {}}});
-	SwerveDrive drive {};
+	SwerveDriveConfig drive {};
 	drive.shouldFlip = [] {return false;};
 	auto command = PathPlannerAuto(graph, drive, names, {}).ToPtr();
 	scheduler.Schedule(command);
@@ -50,7 +50,7 @@ TEST_CASE("An initial event may interrupt the auto and end the initialized child
 			}, {&drive});
 	bindings.event("takeover").OnTrue(wpi::cmd::RunOnce([&] {++takeovers;}, {&drive}));
 	AutoGraph graph( { {"a", AutoNodeType::External, "work", {"takeover"}}}, {});
-	SwerveDrive io {};
+	SwerveDriveConfig io {};
 	io.shouldFlip = [] {return false;};
 	auto command = PathPlannerAuto(graph, io, bindings, {}).ToPtr();
 	scheduler.Schedule(command);

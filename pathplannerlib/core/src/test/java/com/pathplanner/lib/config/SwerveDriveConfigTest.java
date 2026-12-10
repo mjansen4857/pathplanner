@@ -1,9 +1,7 @@
-package com.pathplanner.lib.controllers;
+package com.pathplanner.lib.config;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.pathplanner.lib.config.ModuleConfig;
-import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.Waypoint;
@@ -24,7 +22,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.util.Pair;
 
-class SwerveDriveTest {
+class SwerveDriveConfigTest {
   private static final double DT = 0.02;
 
   @BeforeAll
@@ -105,8 +103,9 @@ class SwerveDriveTest {
               List<Pair<Translation2d, Translation2d>> obstacles, Translation2d position) {}
         });
     try {
+      double loopPeriodSeconds = 0.01;
       var drive =
-          new SwerveDrive(
+          new SwerveDriveConfig(
               robot,
               20 * Math.PI,
               () -> Pose2d.ZERO,
@@ -114,12 +113,13 @@ class SwerveDriveTest {
               ChassisVelocities::new,
               () -> atRest(robot).moduleStates(),
               latest::set,
-              () -> false);
+              () -> false,
+              loopPeriodSeconds);
       var limits = new PathConstraints(4, .1, 3, 4);
       drive.pathfind(target, limits).tick();
-      assertEquals(.1 * DT, latest.get().robotRelativeSpeeds().vx, 1e-9);
+      assertEquals(.1 * loopPeriodSeconds, latest.get().robotRelativeSpeeds().vx, 1e-9);
       drive.pathfindThenFollow(path, limits, false, name -> false, event -> {}).tick();
-      assertEquals(.1 * DT, latest.get().robotRelativeSpeeds().vx, 1e-9);
+      assertEquals(.1 * loopPeriodSeconds, latest.get().robotRelativeSpeeds().vx, 1e-9);
     } finally {
       Pathfinding.setPathfinder(null);
     }

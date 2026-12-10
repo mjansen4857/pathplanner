@@ -20,10 +20,13 @@ double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
 
 PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::math::Pose2d pose, wpi::math::ChassisVelocities speeds,
-		Condition condition, EmitEvent emit) : m_path(std::move(path)), m_condition(
-		std::move(condition)), m_emit(std::move(emit)), m_target(
-		&m_path->root()), m_start(pose.Translation()), m_rotation(5, 0, 0, {
-		540_deg_per_s, 720_deg_per_s_sq }) {
+		Condition condition, EmitEvent emit, wpi::units::second_t period) : m_path(
+		std::move(path)), m_condition(std::move(condition)), m_emit(
+		std::move(emit)), m_target(&m_path->root()), m_start(
+		pose.Translation()), m_rotation(5, 0, 0, { 540_deg_per_s,
+		720_deg_per_s_sq }, period) {
+	if (!(period > 0_s) || !std::isfinite(period.value()))
+		throw std::invalid_argument("Loop period must be finite and positive");
 	m_rotation.EnableContinuousInput(-180_deg, 180_deg);
 	m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
 	enterTarget(pose.Rotation());

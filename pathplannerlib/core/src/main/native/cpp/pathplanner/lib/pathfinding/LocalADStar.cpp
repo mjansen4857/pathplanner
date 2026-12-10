@@ -3,7 +3,6 @@
 #include <wpi/system/Filesystem.hpp>
 #include <wpi/util/MemoryBuffer.hpp>
 #include <wpi/util/json.hpp>
-#include <chrono>
 #include <wpi/system/Errors.hpp>
 #include <queue>
 
@@ -61,33 +60,33 @@ LocalADStar::LocalADStar(const std::filesystem::path &navgrid) : nodeSize(0.2), 
 
 void LocalADStar::runThread() {
 	bool needsReset = false;
-	while (!stopping) {
+	while (true) {
 		size_t workGeneration;
 		bool reset, minor, major;
 		GridPosition start, goal;
 		wpi::math::Translation2d realStart, realGoal;
 		std::unordered_set < GridPosition > obstacles;
 		{
-			std::scoped_lock lock { requestMutex };
+			std::unique_lock lock { requestMutex };
+			workRequested.wait(lock, [this] {
+				return stopping || requestReset || requestMinor || requestMajor;
+			});
+			if (stopping)
+				return;
 			reset = requestReset;
 			minor = requestMinor;
 			major = requestMajor;
 			workGeneration = generation;
-			if (reset || minor || major) {
-				start = requestStart;
-				realStart = requestRealStartPos;
-				goal = requestGoal;
-				realGoal = requestRealGoalPos;
-				obstacles = requestObstacles;
-				requestReset = requestMinor = false;
-				if ((!minor && eps - 0.5 <= 1) || start.x < 0 || goal.x < 0)
-					requestMajor = false;
-			}
+			start = requestStart;
+			realStart = requestRealStartPos;
+			goal = requestGoal;
+			realGoal = requestRealGoalPos;
+			obstacles = requestObstacles;
+			requestReset = requestMinor = false;
+			if ((!minor && eps - 0.5 <= 1) || start.x < 0 || goal.x < 0)
+				requestMajor = false;
 		}
-		if (!reset && !minor && !major) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(10));
-			continue;
-		}
+
 		if (start.x >= 0 && goal.x >= 0) {
 			try {
 				doWork(workGeneration, needsReset || reset, minor, major, start,
@@ -188,6 +187,7 @@ void LocalADStar::setStartPosition(const wpi::math::Translation2d &start) {
 
 	if (startPos != requestStart || start != requestRealStartPos) {
 		++generation;
+		workRequested.notify_one();
 		if (requestStart.x < 0)
 			requestReset = true;
 		requestStart = startPos;
@@ -203,6 +203,7 @@ void LocalADStar::setGoalPosition(const wpi::math::Translation2d &goal) {
 	requestGoal = findClosestNonObstacle(getGridPos(goal), requestObstacles);
 	requestRealGoalPos = goal;
 	++generation;
+	workRequested.notify_one();
 	requestMinor = requestMajor = requestReset = true;
 	newPathAvailable = false;
 }
@@ -262,6 +263,7 @@ void LocalADStar::setDynamicObstacles(
 	requestGoal = findClosestNonObstacle(getGridPos(requestRealGoalPos),
 			requestObstacles);
 	++generation;
+	workRequested.notify_one();
 	newPathAvailable = false;
 	requestMinor = requestMajor = requestReset = true;
 }

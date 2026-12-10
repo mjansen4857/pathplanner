@@ -7,6 +7,7 @@ import com.pathplanner.lib.path.*;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.wpilib.math.geometry.Rotation2d;
@@ -65,6 +66,7 @@ public class LocalADStar implements Pathfinder {
   private final ReadWriteLock pathLock = new ReentrantReadWriteLock();
 
   private final ReadWriteLock requestLock = new ReentrantReadWriteLock();
+  private final Condition workRequested = requestLock.writeLock().newCondition();
 
   private List<Translation2d> currentWaypoints = new ArrayList<>();
 
@@ -187,6 +189,7 @@ public class LocalADStar implements Pathfinder {
       requestRealStartPos = startPosition;
       requestMinor = true;
       requestGeneration++;
+      workRequested.signal();
       newPathAvailable = false;
     } finally {
       requestLock.writeLock().unlock();
@@ -209,6 +212,7 @@ public class LocalADStar implements Pathfinder {
       requestMajor = true;
       requestReset = true;
       requestGeneration++;
+      workRequested.signal();
       newPathAvailable = false;
     } finally {
       requestLock.writeLock().unlock();
@@ -267,10 +271,10 @@ public class LocalADStar implements Pathfinder {
       Translation2d realGoal,
       Set<GridPosition> obstacles) {}
 
-  private Work takeWork() {
+  private Work takeWork() throws InterruptedException {
     requestLock.writeLock().lock();
     try {
-      if (!requestReset && !requestMinor && !requestMajor) return null;
+      while (!requestReset && !requestMinor && !requestMajor) workRequested.await();
       var work =
           new Work(
               requestGeneration,
@@ -293,18 +297,15 @@ public class LocalADStar implements Pathfinder {
     }
   }
 
-  @SuppressWarnings("BusyWait")
   private void runThread() {
     boolean needsReset = false;
     while (!Thread.currentThread().isInterrupted()) {
-      Work work = takeWork();
-      if (work == null) {
-        try {
-          Thread.sleep(10);
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
-        }
-        continue;
+      Work work;
+      try {
+        work = takeWork();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
       }
       try {
         if (work.start() == null || work.goal() == null) {

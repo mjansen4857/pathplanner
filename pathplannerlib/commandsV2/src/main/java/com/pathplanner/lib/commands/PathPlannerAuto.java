@@ -1,7 +1,7 @@
 package com.pathplanner.lib.commands;
 
 import com.pathplanner.lib.auto.NamedCommands;
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
 import com.pathplanner.lib.path.PathPlannerPath;
@@ -13,7 +13,7 @@ import org.wpilib.command2.Subsystem;
 
 /** An executable GUI auto graph with one active composed child at a time. */
 public final class PathPlannerAuto extends Command {
-  private final SwerveDrive drive;
+  private final SwerveDriveConfig drive;
   private final NamedCommands bindings;
   private final AutoGraph graph;
   private final Map<String, PathPlannerPath> paths;
@@ -27,7 +27,7 @@ public final class PathPlannerAuto extends Command {
   public PathPlannerAuto(
       String name,
       AutoGraph graph,
-      SwerveDrive drive,
+      SwerveDriveConfig drive,
       NamedCommands bindings,
       boolean resetOdometry,
       Subsystem... driveRequirements)

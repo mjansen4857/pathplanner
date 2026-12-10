@@ -1,4 +1,5 @@
 #pragma once
+#include "pathplanner/lib/config/SwerveDriveConfig.h"
 
 #include "pathplanner/lib/path/PathPlannerPath.h"
 #include <functional>
@@ -15,7 +16,8 @@ public:
 	PathFollower(std::shared_ptr<const PathPlannerPath> path,
 			wpi::math::Pose2d initialPose,
 			wpi::math::ChassisVelocities initialSpeeds, Condition condition,
-			EmitEvent emit);
+			EmitEvent emit, wpi::units::second_t period =
+					SwerveDriveConfig::kDefaultLoopPeriod);
 	wpi::math::ChassisVelocities calculate(wpi::math::Pose2d pose,
 			wpi::math::ChassisVelocities speeds);
 	bool isFinished() const {

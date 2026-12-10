@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import java.util.ArrayList;
 import java.util.List;
@@ -72,7 +72,7 @@ class PathPlannerCommandsTest {
             new Translation2d(-.3, .3),
             new Translation2d(-.3, -.3));
     var drive =
-        new SwerveDrive(
+        new SwerveDriveConfig(
             config,
             60,
             () -> Pose2d.ZERO,

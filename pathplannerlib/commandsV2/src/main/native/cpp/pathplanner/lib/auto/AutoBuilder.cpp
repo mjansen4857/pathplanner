@@ -14,7 +14,8 @@ void validate(const PathPlannerPath &path, const NamedCommands &bindings) {
 					"Missing path condition: " + edge.transition.condition);
 	}
 }
-SwerveMotion motion(const SwerveDrive &drive, const NamedCommands &bindings) {
+SwerveMotion motion(const SwerveDriveConfig &drive,
+		const NamedCommands &bindings) {
 	return {drive, [bindings](const std::string& key) {return bindings.condition(key);},
 		[bindings](const std::string& key) {bindings.pulse(key);}};
 }
@@ -96,7 +97,7 @@ wpi::tunables::Selectable<std::shared_ptr<wpi::cmd::Command>> AutoBuilder::build
 	return chooser;
 }
 
-PathPlannerAuto::PathPlannerAuto(AutoGraph graph, SwerveDrive drive,
+PathPlannerAuto::PathPlannerAuto(AutoGraph graph, SwerveDriveConfig drive,
 		NamedCommands bindings, wpi::cmd::Requirements requirements,
 		bool resetOdometry, PathLoader load) : m_graph(std::move(graph)), m_drive(
 		std::move(drive)), m_bindings(std::move(bindings)), m_resetOdometry(

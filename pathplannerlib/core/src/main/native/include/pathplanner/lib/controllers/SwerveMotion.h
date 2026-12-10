@@ -1,24 +1,13 @@
 #pragma once
+#include "pathplanner/lib/config/SwerveDriveConfig.h"
 #include "pathplanner/lib/controllers/PathFollower.h"
 #include "pathplanner/lib/util/swerve/SwerveSetpointGenerator.h"
 
 namespace pathplanner {
-/** Robot I/O. Module velocities and setpoints are in FL, FR, BL, BR order. */
-struct SwerveDrive {
-	RobotConfig config;
-	std::function<wpi::math::Pose2d()> pose;
-	std::function<void(wpi::math::Pose2d)> resetPose;
-	std::function<wpi::math::ChassisVelocities()> speeds;
-	std::function<std::vector<wpi::math::SwerveModuleVelocity>()> modules;
-	std::function<void(const SwerveSetpoint&)> output;
-	std::function<bool()> shouldFlip;
-	wpi::units::turns_per_second_t maxSteerVelocity = 10_tps;
-};
-
-/** A per-run, scheduler-independent swerve follower. Call tick once every 20 ms. */
+/** A per-run, scheduler-independent swerve follower. Call tick at the configured loop period. */
 class SwerveMotion {
 public:
-	SwerveMotion(SwerveDrive drive, Condition condition, EmitEvent emit);
+	SwerveMotion(SwerveDriveConfig drive, Condition condition, EmitEvent emit);
 	void follow(std::shared_ptr<const PathPlannerPath> path);
 	void pathfind(wpi::math::Pose2d goal, PathConstraints constraints,
 			std::shared_ptr<const PathPlannerPath> continuation = { });
@@ -28,7 +17,7 @@ public:
 	}
 	void stop();
 private:
-	SwerveDrive m_drive;
+	SwerveDriveConfig m_drive;
 	Condition m_condition;
 	EmitEvent m_emit;
 	SwerveSetpointGenerator m_generator;

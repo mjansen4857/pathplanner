@@ -1,5 +1,6 @@
 package com.pathplanner.lib.controllers;
 
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.*;
 import com.pathplanner.lib.path.Waypoint;
@@ -39,7 +40,24 @@ public final class PathFollower {
       ChassisVelocities initialSpeeds,
       Predicate<String> condition,
       Consumer<String> event) {
-    this(path, initialPose, initialSpeeds, condition, event, 4, 2, 5, 0.02);
+    this(
+        path,
+        initialPose,
+        initialSpeeds,
+        condition,
+        event,
+        SwerveDriveConfig.DEFAULT_LOOP_PERIOD_SECONDS);
+  }
+
+  /** Uses the default feedback gains and the caller's control loop period. */
+  public PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      Consumer<String> event,
+      double periodSeconds) {
+    this(path, initialPose, initialSpeeds, condition, event, 4, 2, 5, periodSeconds);
   }
 
   public PathFollower(
@@ -52,6 +70,8 @@ public final class PathFollower {
       double crossTrackGain,
       double rotationGain,
       double periodSeconds) {
+    if (!(periodSeconds > 0) || !Double.isFinite(periodSeconds))
+      throw new IllegalArgumentException("Loop period must be finite and positive");
     this.path = Objects.requireNonNull(path);
     this.condition = Objects.requireNonNull(condition);
     this.event = Objects.requireNonNull(event);

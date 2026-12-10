@@ -1,7 +1,7 @@
 package frc.robot;
 
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.SwerveDrive;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.util.swerve.SwerveSetpoint;
 import java.io.IOException;
 import org.wpilib.driverstation.Alliance;
@@ -21,10 +21,10 @@ public final class SimulatedSwerve {
     new SwerveModuleVelocity(), new SwerveModuleVelocity()
   };
 
-  public SwerveDrive configure() {
+  public SwerveDriveConfig configure() {
     try {
       var config = RobotConfig.fromGUISettings();
-      return new SwerveDrive(config, 10 * 2 * Math.PI, () -> pose, next -> pose = next,
+      return new SwerveDriveConfig(config, 10 * 2 * Math.PI, () -> pose, next -> pose = next,
           () -> speeds, () -> modules, this::setSetpoint,
           () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED);
     } catch (IOException e) {
@@ -37,9 +37,9 @@ public final class SimulatedSwerve {
     modules = setpoint.moduleStates();
   }
 
-  public void simulate() {
-    var translation = new Translation2d(speeds.vx * 0.02, speeds.vy * 0.02);
+  public void simulate(double loopPeriodSeconds) {
+    var translation = new Translation2d(speeds.vx * loopPeriodSeconds, speeds.vy * loopPeriodSeconds);
     pose = new Pose2d(pose.getTranslation().plus(translation.rotateBy(pose.getRotation())),
-        pose.getRotation().plus(Rotation2d.fromRadians(speeds.omega * 0.02)));
+        pose.getRotation().plus(Rotation2d.fromRadians(speeds.omega * loopPeriodSeconds)));
   }
 }

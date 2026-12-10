@@ -56,5 +56,12 @@ public:
 			wpi::math::Rotation2d endRotation,
 			const PathConstraints &constraints);
 	PathPlannerPath flipPath() const;
+	/** Shortest distance along directed branches from this waypoint to any leaf. */
+	wpi::units::meter_t distanceToEnd(const std::string &nodeId) const {
+		return m_distancesToEnd.at(nodeId);
+	}
+
+private:
+	std::unordered_map<std::string, wpi::units::meter_t> m_distancesToEnd;
 };
 }

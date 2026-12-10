@@ -51,6 +51,14 @@ wpi.sim.addGui().defaultEnabled = true
 // Enable DS but not by default
 wpi.sim.addDriverstation()
 
+// In the checkout, compile PathPlanner alongside the robot. Release CI uses the vendordeps.
+def localLibrary = file('../../pathplannerlib')
+def useLocalLibrary = new File(localLibrary, 'settings.gradle').isFile() &&
+    !providers.gradleProperty('pathplannerRepo').isPresent()
+def nativeSourceRoots = useLocalLibrary ?
+    ['core', 'commandsV2'].collect { new File(localLibrary, "${it}/src/main/native") } : []
+def ignoredVendors = (useLocalLibrary ? ['PathPlannerLibCore', 'PathPlannerLibCommandsV2'] : []) as String[]
+
 model {
     components {
         wpilibUserProgram(NativeExecutableSpec) {
@@ -62,10 +70,12 @@ model {
             sources.cpp {
                 source {
                     srcDir 'src/main/cpp'
+                    nativeSourceRoots.each { srcDir new File(it, 'cpp') }
                     include '**/*.cpp', '**/*.cc'
                 }
                 exportedHeaders {
                     srcDir 'src/main/include'
+                    nativeSourceRoots.each { srcDir new File(it, 'include') }
                 }
             }
 
@@ -78,7 +88,7 @@ model {
             // Enable simulation for this component
             wpi.sim.enable(it)
             // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
-            wpi.cpp.vendor.cpp(it)
+            wpi.cpp.vendor.cpp(it, ignoredVendors)
             wpi.cpp.deps.wpilib(it)
         }
     }
@@ -96,7 +106,7 @@ model {
             // Enable run tasks for this component
             wpi.cpp.enableExternalTasks(it)
 
-            wpi.cpp.vendor.cpp(it)
+            wpi.cpp.vendor.cpp(it, ignoredVendors)
             wpi.cpp.deps.wpilib(it)
             wpi.cpp.deps.catch2(it)
         }

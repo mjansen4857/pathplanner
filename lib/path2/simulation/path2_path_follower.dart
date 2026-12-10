@@ -59,6 +59,10 @@ class Path2SimulationWaypoint {
   final double maxAngularVelocityRadiansPerSecond;
   final double maxAngularAccelerationRadiansPerSecondSquared;
 
+  /// Shortest distance along graph branches from this waypoint to a leaf.
+  /// For a standalone waypoint list the follower sums the remaining segments.
+  final double? distanceToEnd;
+
   const Path2SimulationWaypoint({
     required this.position,
     required this.rotation,
@@ -67,6 +71,7 @@ class Path2SimulationWaypoint {
     this.unprofiled = false,
     required this.maxVelocity,
     required this.handoffDistance,
+    this.distanceToEnd,
     required this.maxAngularVelocityRadiansPerSecond,
     required this.maxAngularAccelerationRadiansPerSecondSquared,
   });
@@ -81,9 +86,11 @@ class Path2SimulationWaypoint {
   factory Path2SimulationWaypoint.fromWaypoint(
     Waypoint waypoint, {
     required num handoffDistance,
+    double? distanceToEnd,
   }) {
     return Path2SimulationWaypoint(
       position: waypoint.position,
+      distanceToEnd: distanceToEnd,
       rotation: waypoint is PoseWaypoint ? waypoint.rotation : null,
       pointTowardsTarget: waypoint is PointTowardsWaypoint
           ? waypoint.targetPosition
@@ -130,6 +137,7 @@ class Path2SimulationWaypoint {
       unprofiled: map['unprofiled'] as bool? ?? false,
       maxVelocity: (map['maxVelocity'] as num).toDouble(),
       handoffDistance: (map['handoffDistance'] as num).toDouble(),
+      distanceToEnd: (map['distanceToEnd'] as num?)?.toDouble(),
       maxAngularVelocityRadiansPerSecond:
           (map['maxAngularVelocityRadiansPerSecond'] as num).toDouble(),
       maxAngularAccelerationRadiansPerSecondSquared:
@@ -149,6 +157,7 @@ class Path2SimulationWaypoint {
     'unprofiled': unprofiled,
     'maxVelocity': maxVelocity,
     'handoffDistance': handoffDistance,
+    if (distanceToEnd != null) 'distanceToEnd': distanceToEnd,
     'maxAngularVelocityRadiansPerSecond': maxAngularVelocityRadiansPerSecond,
     'maxAngularAccelerationRadiansPerSecondSquared':
         maxAngularAccelerationRadiansPerSecondSquared,
@@ -183,6 +192,7 @@ class Path2PathFollower {
   late final _ProfiledPidController _rotationController;
 
   late int _targetWaypointIndex;
+  late final List<double> _distancesToEnd;
   late Translation2d _segmentStart;
   late Translation2d _segmentEnd;
   late Rotation2d _heldHeading;
@@ -199,6 +209,15 @@ class Path2PathFollower {
   }) {
     if (waypoints.isEmpty) {
       throw ArgumentError.value(waypoints, 'waypoints', 'Must not be empty');
+    }
+
+    _distancesToEnd = List.filled(waypoints.length, 0.0);
+    for (var i = waypoints.length - 2; i >= 0; --i) {
+      final nextSegment = waypoints[i].position.getDistance(
+        waypoints[i + 1].position,
+      );
+      _distancesToEnd[i] =
+          waypoints[i].distanceToEnd ?? _distancesToEnd[i + 1] + nextSegment;
     }
 
     _targetWaypointIndex = targetFirstWaypoint || waypoints.length == 1 ? 0 : 1;
@@ -263,20 +282,18 @@ class Path2PathFollower {
       _trapezoidConstraints(activeConstraints),
     );
 
-    final remainingDistance = currentPose.translation
-        .getDistance(_segmentEnd)
-        .toDouble();
     final toTarget = _segmentEnd - currentPose.translation;
+    final distanceToTarget = toTarget.norm.toDouble();
     final angleToTarget = toTarget.angle;
 
     var translationOutput = -_translationController.calculate(
-      remainingDistance,
+      distanceToTarget + _distancesToEnd[_targetWaypointIndex],
       0.0,
     );
     final maxVelocity = activeConstraints.maxVelocity;
-    translationOutput = translationOutput
-        .clamp(-maxVelocity, maxVelocity)
-        .toDouble();
+    translationOutput = distanceToTarget == 0
+        ? 0
+        : translationOutput.clamp(-maxVelocity, maxVelocity).toDouble();
 
     var vx = translationOutput * angleToTarget.cosine;
     var vy = translationOutput * angleToTarget.sine;
@@ -293,7 +310,7 @@ class Path2PathFollower {
     final headingError = (targetHeading - currentPose.rotation).radians.abs();
     _finished =
         _targetWaypointIndex == waypoints.length - 1 &&
-        remainingDistance <= endToleranceMeters &&
+        distanceToTarget <= endToleranceMeters &&
         headingError <= endAngleToleranceRadians;
 
     if (_finished) return const ChassisSpeeds();

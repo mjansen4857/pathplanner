@@ -375,7 +375,49 @@ void main() {
     },
   );
 
-  test('a translation target holds its entry heading and limits distance to itself', () {
+  test('preview speed uses the shortest reachable route', () {
+    final file = io.File(
+      'pathplannerlib/core/src/test/resources/pathplanner/paths/DistanceToEnd.path',
+    );
+    final path = path2.Path.fromJson(
+      jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
+      'DistanceToEnd',
+      '/paths',
+      MemoryFileSystem(),
+    );
+    const start = Pose2d(Translation2d(-0.05, 0), Rotation2d());
+    final routes = Path2Simulator.previewTraversals(path);
+    expect(routes, hasLength(2));
+    for (final route in routes) {
+      final snapshot = Path2SimulationPathSnapshot.fromMap(route.toMap());
+      final follower = Path2PathFollower(
+        waypoints: snapshot.waypoints,
+        endToleranceMeters: snapshot.endToleranceMeters,
+        endAngleToleranceRadians: snapshot.endAngleToleranceRadians,
+        initialPose: start,
+        initialRobotRelativeSpeeds: const ChassisSpeeds(),
+        targetFirstWaypoint: true,
+      );
+      expect(
+        follower.calculate(start).vx,
+        closeTo(4 * (0.05 + 0.1 + 0.1), 1e-9),
+      );
+      if (route.branchIds.first == 'takeLong') {
+        follower.calculate(const Pose2d(Translation2d(), Rotation2d()));
+        final speed = follower.calculate(
+          const Pose2d(Translation2d(0.15, 0), Rotation2d()),
+        );
+        expect(speed.vx, closeTo(4 * (0.15 + 0.4), 1e-9));
+        follower.calculate(const Pose2d(Translation2d(0.3, 0), Rotation2d()));
+        final approach = follower.calculate(
+          const Pose2d(Translation2d(0.3, 0.35), Rotation2d()),
+        );
+        expect(approach.vy, closeTo(4 * 0.05, 1e-9));
+      }
+    }
+  });
+
+  test('a translation target holds heading and carries speed through', () {
     final follower = Path2PathFollower(
       waypoints: [
         simulationWaypoint(0, 0, handoffDistance: 0.1),
@@ -397,7 +439,7 @@ void main() {
       const Pose2d(Translation2d(), Rotation2d()),
     );
     expect(follower.targetWaypointIndex, 1);
-    expect(speeds.vx, closeTo(0.8, 1e-9));
+    expect(speeds.vx, closeTo(3, 1e-9));
     expect(speeds.omega, closeTo(0, 1e-9));
   });
 

@@ -1,5 +1,7 @@
 #include "pathplanner/lib/path/PathPlannerPath.h"
 #include "pathplanner/lib/util/FlippingUtil.h"
+#include <algorithm>
+#include <limits>
 
 using namespace pathplanner;
 
@@ -31,6 +33,22 @@ PathPlannerPath::PathPlannerPath(std::vector<PathNode> nodes,
 				throw std::invalid_argument(
 						"Invalid event on branch " + edge.id);
 		}
+	}
+	for (auto it = m_topologicalOrder.rbegin(); it != m_topologicalOrder.rend();
+			++it) {
+		const auto &node = this->nodes()[*it];
+		const auto &edges = outgoing(node.id);
+		auto shortest =
+				edges.empty() ?
+						0_m : wpi::units::meter_t {
+								std::numeric_limits<double>::infinity() };
+		for (auto edge : edges) {
+			const auto &next = this->node(this->branches()[edge].targetId);
+			auto length = node.waypoint.position.Distance(
+					next.waypoint.position);
+			shortest = std::min(shortest, length + distanceToEnd(next.id));
+		}
+		m_distancesToEnd.emplace(node.id, shortest);
 	}
 }
 

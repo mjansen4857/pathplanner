@@ -21,3 +21,14 @@ Both command projects build against the Core sources in this checkout. Run `./gr
 ```
 
 The generated vendordep manifests are under `build/release`. The staged Maven repository is under `build/release/repo`. Native artifacts are built per platform and combined by the library release workflow.
+
+## Running the examples locally
+
+The examples build against PathPlannerLib in this checkout. Run these commands from the repository root to start the C++ simulator.
+
+```sh
+cd examples/cpp
+./gradlew simulateNative -Ptoolchain-optional-systemCore
+```
+
+For Java, run `./gradlew run` from `examples/java` (Commands V2) or `examples/java-v3` (Commands V3). In the simulator, enable Autonomous to watch the robot follow the pickup and scoring paths on Field2d.

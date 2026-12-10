@@ -36,3 +36,13 @@ pluginManagement {
 
 Properties props = System.getProperties();
 props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");
+
+def localLibrary = file('../../pathplannerlib')
+if (new File(localLibrary, 'settings.gradle').isFile() && !providers.gradleProperty('pathplannerRepo').isPresent()) {
+    includeBuild(localLibrary) {
+        dependencySubstitution {
+            substitute module('com.pathplanner.lib:PathPlannerLibCore-java') using project(':core')
+            substitute module('com.pathplanner.lib:PathPlannerLibCommandsV3-java') using project(':commandsV3')
+        }
+    }
+}

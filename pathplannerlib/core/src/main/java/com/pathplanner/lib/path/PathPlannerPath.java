@@ -64,8 +64,25 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
     }
   }
 
+  private final Map<String, Double> distancesToEnd = new HashMap<>();
+
   public PathPlannerPath(List<Node> nodes, List<Branch> branches) {
     super(nodes, branches, false);
+    for (Node node : topologicalOrder.reversed()) {
+      var edges = outgoing(node.id());
+      double shortest = edges.isEmpty() ? 0 : Double.POSITIVE_INFINITY;
+      for (Branch edge : edges) {
+        var next = node(edge.targetId());
+        double length = node.waypoint().position().getDistance(next.waypoint().position());
+        shortest = Math.min(shortest, length + distancesToEnd.get(next.id()));
+      }
+      distancesToEnd.put(node.id(), shortest);
+    }
+  }
+
+  /** Shortest distance in meters along directed branches from this waypoint to any leaf. */
+  public double distanceToEnd(String nodeId) {
+    return distancesToEnd.get(nodeId);
   }
 
   /** Build a simple path with the default 0.25 m handoff and GUI endpoint tolerances. */

@@ -186,7 +186,9 @@ public final class PathFollower {
     double crossTrackError = pos.getDistance(segmentStart.plus(segment.times(progress(pos))));
     double correction = Math.copySign(crossTrackGain * crossTrackError, cross);
     var direction = toTarget.getAngle().orElse(Rotation2d.ZERO);
-    double linear = Math.min(distance * translationGain, waypoint.limits().maxVelocity());
+    double remaining = distance + path.distanceToEnd(target.id());
+    double linear =
+        distance == 0 ? 0 : Math.min(remaining * translationGain, waypoint.limits().maxVelocity());
     double vx = linear * direction.getCos() + correction * direction.getSin();
     double vy = linear * direction.getSin() - correction * direction.getCos();
     double omega;

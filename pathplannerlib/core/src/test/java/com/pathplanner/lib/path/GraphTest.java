@@ -40,6 +40,22 @@ class GraphTest {
   }
 
   @Test
+  void speedUsesShortestReachablePolylineAfterEachHandoff() throws Exception {
+    var path = PathPlannerPath.fromFile(fixture("paths/DistanceToEnd.path"));
+    var start = pose(-0.05, 0, 0);
+    var speeds = new ChassisVelocities();
+    var follower = new PathFollower(path, start, speeds, name -> false, name -> {});
+
+    // 5 cm to the fork, then two 10 cm legs along the shortest branch.
+    assertEquals(4 * (0.05 + 0.1 + 0.1), follower.calculate(start, speeds).vx, 1e-9);
+    follower.calculate(pose(0, 0, 0), speeds);
+    // The other ending is now unreachable. Follow the long branch around its corner.
+    assertEquals(4 * (0.15 + 0.4), follower.calculate(pose(0.15, 0, 0), speeds).vx, 1e-9);
+    follower.calculate(pose(0.3, 0, 0), speeds);
+    assertEquals(4 * 0.05, follower.calculate(pose(0.3, 0.35, 0), speeds).vy, 1e-9);
+  }
+
+  @Test
   void readsGuiUnitsAndFiresOnlySelectedBranchEvents() throws Exception {
     var path = PathPlannerPath.fromFile(fixture("paths/Branching.path"));
     assertEquals(Set.of("pickupReady"), path.conditionNames());

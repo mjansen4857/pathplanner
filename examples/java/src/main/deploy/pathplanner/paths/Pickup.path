@@ -6,13 +6,13 @@
       "waypoint": {
         "type": "pose",
         "position": {
-          "x": -5.0,
+          "x": -6.0,
           "y": 0
         },
         "rotation": {
           "value": 0.0
         },
-        "maxVelocity": 2.0,
+        "maxVelocity": 3.0,
         "maxAngularVelocity": 540.0,
         "maxAngularAcceleration": 720.0,
         "useDefaultConstraints": false,
@@ -32,13 +32,13 @@
       "waypoint": {
         "type": "pose",
         "position": {
-          "x": -3.0,
+          "x": -2.0,
           "y": 0
         },
         "rotation": {
           "value": 0.0
         },
-        "maxVelocity": 2.0,
+        "maxVelocity": 3.0,
         "maxAngularVelocity": 540.0,
         "maxAngularAcceleration": 720.0,
         "useDefaultConstraints": false,

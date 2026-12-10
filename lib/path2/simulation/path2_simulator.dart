@@ -214,11 +214,29 @@ abstract final class Path2Simulator {
       return const [];
     }
 
+    final nodesById = {for (final node in path.nodes) node.id: node};
     final outgoing = <String, List<path2.PathBranch>>{};
     for (final branch in path.branches) {
       outgoing.putIfAbsent(branch.sourceId, () => []).add(branch);
     }
     final traversals = <Path2SimulationPathSnapshot>[];
+    // Each preview follows one branch, but approach speeds depend on all reachable leaves.
+    final distancesToEnd = <String, double>{};
+    double distanceToEnd(path2.PathNode node) {
+      final cached = distancesToEnd[node.id];
+      if (cached != null) return cached;
+      final edges = outgoing[node.id] ?? const [];
+      var shortest = edges.isEmpty ? 0.0 : double.infinity;
+      for (final edge in edges) {
+        final next = nodesById[edge.targetId];
+        if (next == null) continue;
+        final length = node.waypoint.position.getDistance(
+          next.waypoint.position,
+        );
+        shortest = math.min(shortest, length + distanceToEnd(next));
+      }
+      return distancesToEnd[node.id] = shortest;
+    }
 
     void visit(
       path2.PathNode node,
@@ -227,11 +245,13 @@ abstract final class Path2Simulator {
     ) {
       final allOutgoing = outgoing[node.id] ?? const [];
       if (allOutgoing.isEmpty) {
-        traversals.add(_snapshotForTraversal(path, nodes, branches));
+        traversals.add(
+          _snapshotForTraversal(path, nodes, branches, distancesToEnd),
+        );
         return;
       }
       for (final branch in allOutgoing) {
-        final target = path.nodeById(branch.targetId);
+        final target = nodesById[branch.targetId];
         if (target == null) {
           continue;
         }
@@ -240,6 +260,7 @@ abstract final class Path2Simulator {
     }
 
     final root = roots.single;
+    distanceToEnd(root);
     visit(root, [root], const []);
     return List.unmodifiable(traversals);
   }
@@ -340,6 +361,7 @@ abstract final class Path2Simulator {
     path2.Path path,
     List<path2.PathNode> nodes,
     List<path2.PathBranch> branches,
+    Map<String, double> distancesToEnd,
   ) {
     final leaf = nodes.last;
     return Path2SimulationPathSnapshot(
@@ -351,6 +373,7 @@ abstract final class Path2Simulator {
         for (var index = 0; index < nodes.length; index++)
           Path2SimulationWaypoint.fromWaypoint(
             nodes[index].waypoint,
+            distanceToEnd: distancesToEnd[nodes[index].id]!,
             handoffDistance: index < branches.length
                 ? _previewDistance(branches[index].transition)
                 : 0,

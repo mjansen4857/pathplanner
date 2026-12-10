@@ -21,6 +21,7 @@ public class Graph<N extends Graph.Vertex, B extends Graph.Edge> {
   private final Map<String, N> byId = new HashMap<>();
   private final Map<String, List<B>> outgoing = new HashMap<>();
   private final N root;
+  protected final List<N> topologicalOrder;
 
   protected Graph(List<N> nodes, List<B> branches, boolean allowEmpty) {
     this.nodes = List.copyOf(nodes);
@@ -50,17 +51,19 @@ public class Graph<N extends Graph.Vertex, B extends Graph.Edge> {
       throw new IllegalArgumentException("Executable graph must have exactly one root");
     }
     root = queue.peek();
-    int visited = 0;
+    var ordered = new ArrayList<N>(nodes.size());
     while (!queue.isEmpty()) {
       N node = queue.remove();
-      visited++;
+      ordered.add(node);
       for (B edge : outgoing.get(node.id())) {
         if (incoming.merge(edge.targetId(), -1, Integer::sum) == 0) {
           queue.add(byId.get(edge.targetId()));
         }
       }
     }
-    if (visited != nodes.size()) throw new IllegalArgumentException("Graph contains a cycle");
+    if (ordered.size() != nodes.size())
+      throw new IllegalArgumentException("Graph contains a cycle");
+    topologicalOrder = List.copyOf(ordered);
   }
 
   private static void addId(Set<String> ids, String id) {

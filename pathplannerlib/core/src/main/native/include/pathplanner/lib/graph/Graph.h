@@ -63,6 +63,8 @@ public:
 	}
 
 protected:
+	std::vector<size_t> m_topologicalOrder;
+
 	OrderedGraph(std::vector<Node> nodes, std::vector<Branch> branches,
 			bool allowEmpty = false) : m_nodes(std::move(nodes)), m_branches(
 			std::move(branches)), m_outgoing(m_nodes.size()) {
@@ -86,7 +88,7 @@ protected:
 		}
 		if (allowEmpty && m_nodes.empty())
 			return;
-		std::vector < size_t > ready;
+		auto &ready = m_topologicalOrder;
 		for (size_t i = 0; i < incoming.size(); ++i)
 			if (!incoming[i])
 				ready.push_back(i);

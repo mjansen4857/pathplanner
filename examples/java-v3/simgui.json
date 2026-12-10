@@ -1,23 +1,27 @@
 {
   "NTProvider": {
     "types": {
-      "/Telemetry/Field": "Field2d"
+      "\/DriverStation": "DriverStation",
+      "\/Telemetry\/Field": "Field2d"
     },
-    "windows": {
-      "/Telemetry/Field": {
-        "builtin": "2024 FRC Crescendo",
-        "Robot": {
-          "length": 0.9,
-          "width": 0.9
-        },
-        "Path": {
-          "arrows": false,
-          "style": "Line"
-        },
-        "window": {
-          "visible": true
-        }
-      }
-    }
-  }
+    "windows": {"\/Telemetry\/Field": {
+      "Path": {
+        "arrows": false,
+        "style": "Line"
+      },
+      "Robot": {
+        "length": 0.9,
+        "width": 0.9
+      },
+      "bottom": 1477,
+      "builtin": "2024 FRC Crescendo",
+      "height": 8.211,
+      "left": 151,
+      "right": 2962,
+      "top": 80,
+      "width": 16.541,
+      "window": {"visible": true}
+    }}
+  },
+  "NetworkTables Info": {"visible": true}
 }

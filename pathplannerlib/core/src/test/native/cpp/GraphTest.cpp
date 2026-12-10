@@ -22,6 +22,17 @@ void waitForRoute(LocalADStar &planner) {
 }
 }
 
+TEST_CASE("Speed uses the shortest reachable polyline after each handoff") {
+	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/DistanceToEnd.path"));
+	wpi::math::Pose2d start {-0.05_m, 0_m, {}};
+	PathFollower follow(path, start, {}, [](auto&) {return false;}, [](auto&) {});
+	CHECK(follow.calculate(start, {}).vx.value() == Catch::Approx(4 * (0.05 + 0.1 + 0.1)));
+	follow.calculate( {0_m, 0_m, {}}, {});
+	CHECK(follow.calculate( {0.15_m, 0_m, {}}, {}).vx.value() == Catch::Approx(4 * (0.15 + 0.4)));
+	follow.calculate( {0.3_m, 0_m, {}}, {});
+	CHECK(follow.calculate( {0.3_m, 0.35_m, {}}, {}).vy.value() == Catch::Approx(4 * 0.05));
+}
+
 TEST_CASE("GUI fixtures resolve branches in file order and emit only traversed events") {
 	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/Branching.path"));
 	std::vector<std::string> events;

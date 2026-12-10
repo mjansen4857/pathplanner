@@ -98,7 +98,11 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 	auto cross = line.X() * offset.Y() - line.Y() * offset.X();
 	double correction = 2.0 * position.Distance(closest).value()
 			* (cross.value() < 0 ? -1.0 : 1.0);
-	double forward = std::min(4.0 * distance.value(), w.maxVelocity.value());
+	auto remaining = distance + m_path->distanceToEnd(m_target->id);
+	double forward =
+			distance == 0_m ?
+					0.0 :
+					std::min(4.0 * remaining.value(), w.maxVelocity.value());
 
 	m_targetHeading = m_heldHeading;
 	if (w.type == WaypointType::Pose)

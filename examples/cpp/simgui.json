@@ -4,7 +4,7 @@
       "/FMSInfo": "FMSInfo",
       "/SmartDashboard/Auto Mode": "String Chooser",
       "/SmartDashboard/Example Auto": "Command",
-      "/SmartDashboard/Field": "Field2d",
+      "/Telemetry/Field": "Field2d",
       "/SmartDashboard/On-the-fly path": "Command",
       "/SmartDashboard/Pathfind to Pickup Pos": "Command",
       "/SmartDashboard/Pathfind to Scoring Pos": "Command"
@@ -15,21 +15,16 @@
           "visible": true
         }
       },
-      "/SmartDashboard/Field": {
+      "/Telemetry/Field": {
+        "builtin": "2024 FRC Crescendo",
         "Robot": {
-          "length": 0.8999999761581421,
-          "width": 0.8999999761581421
+          "length": 0.9,
+          "width": 0.9
         },
-        "bottom": 1476,
-        "height": 8.210550308227539,
-        "left": 150,
-        "path": {
+        "Path": {
           "arrows": false,
           "style": "Line"
         },
-        "right": 2961,
-        "top": 79,
-        "width": 16.541748046875,
         "window": {
           "visible": true
         }

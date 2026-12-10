@@ -381,7 +381,7 @@ abstract final class Path2Simulator {
       endAngleToleranceRadians: path.endAngleToleranceRadians,
       initialPose: initialState.pose,
       initialRobotRelativeSpeeds: initialState.robotRelativeSpeeds,
-      targetFirstWaypoint: false,
+      targetFirstWaypoint: true,
     );
     final generator = SwerveSetpointGenerator(robotConfig);
     var setpoint = Path2SwerveSetpoint.fromSimulationState(initialState);
@@ -546,9 +546,9 @@ abstract final class Path2Simulator {
           !waypoint.handoffDistance.isFinite ||
           waypoint.handoffDistance < 0 ||
           !waypoint.maxAngularVelocityRadiansPerSecond.isFinite ||
-          waypoint.maxAngularVelocityRadiansPerSecond <= 0 ||
+          waypoint.maxAngularVelocityRadiansPerSecond < 0 ||
           !waypoint.maxAngularAccelerationRadiansPerSecondSquared.isFinite ||
-          waypoint.maxAngularAccelerationRadiansPerSecondSquared <= 0) {
+          waypoint.maxAngularAccelerationRadiansPerSecondSquared < 0) {
         throw Path2SimulationFailure(
           Path2SimulationFailureKind.invalidPath,
           'Path "${path.name}" contains invalid waypoint values.',

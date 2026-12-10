@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io' as io;
 import 'dart:math' as math;
 
 import 'package:file/memory.dart';
@@ -66,6 +68,33 @@ void main() {
       pathDir: '/paths',
     );
   }
+
+  test('shared robot fixture requests the same first pickup setpoint', () {
+    final file = io.File(
+      'pathplannerlib/core/src/test/resources/pathplanner/paths/Branching.path',
+    );
+    final path = path2.Path.fromJson(
+      jsonDecode(file.readAsStringSync()) as Map<String, dynamic>,
+      'Branching',
+      '/paths',
+      MemoryFileSystem(),
+    );
+    final route = Path2Simulator.previewTraversals(path)
+        .singleWhere((route) => route.branchIds.single == 'pickupEdge');
+    const start = Pose2d(Translation2d(-2, 0), Rotation2d());
+    final follower = Path2PathFollower(
+      waypoints: route.waypoints,
+      endToleranceMeters: route.endToleranceMeters,
+      endAngleToleranceRadians: route.endAngleToleranceRadians,
+      initialPose: start,
+      initialRobotRelativeSpeeds: const ChassisSpeeds(),
+      targetFirstWaypoint: true,
+    );
+    final speed = follower.calculate(start);
+    expect(speed.vx, closeTo(5 / math.sqrt(5), 1e-8));
+    expect(speed.vy, closeTo(2.5 / math.sqrt(5), 1e-8));
+    expect(speed.omega, closeTo(5 * math.pi / 3, 1e-8));
+  });
 
   test(
     'branch event markers use the first evaluation pose and survive transport',
@@ -346,6 +375,32 @@ void main() {
     },
   );
 
+  test('a translation target holds its entry heading and limits distance to itself', () {
+    final follower = Path2PathFollower(
+      waypoints: [
+        simulationWaypoint(0, 0, handoffDistance: 0.1),
+        simulationWaypoint(0.2, 0, handoffDistance: 0.01, rotation: null),
+        simulationWaypoint(
+          4,
+          0,
+          handoffDistance: 0,
+          rotation: Rotation2d.fromDegrees(90),
+        ),
+      ],
+      endToleranceMeters: 0.1,
+      endAngleToleranceRadians: 0.03,
+      initialPose: const Pose2d(Translation2d(), Rotation2d()),
+      initialRobotRelativeSpeeds: const ChassisSpeeds(),
+      targetFirstWaypoint: true,
+    );
+    final speeds = follower.calculate(
+      const Pose2d(Translation2d(), Rotation2d()),
+    );
+    expect(follower.targetWaypointIndex, 1);
+    expect(speeds.vx, closeTo(0.8, 1e-9));
+    expect(speeds.omega, closeTo(0, 1e-9));
+  });
+
   test('active point target dynamically overrides future pose lookahead', () {
     double omegaAt(double robotY) {
       final currentPose = Pose2d(Translation2d(0, robotY), const Rotation2d());
@@ -509,6 +564,41 @@ void main() {
     );
     expect(follower.targetWaypointIndex, 3);
     expect(output.omega, closeTo(0, 1e-12));
+  });
+
+  test('zero rotation limits preserve translation and a finished follower stays stopped', () {
+    final frozen = Path2PathFollower(
+      waypoints: [
+        Path2SimulationWaypoint(
+          position: const Translation2d(1, 0),
+          rotation: Rotation2d.fromDegrees(90),
+          maxVelocity: 2,
+          handoffDistance: 0,
+          maxAngularVelocityRadiansPerSecond: 0,
+          maxAngularAccelerationRadiansPerSecondSquared: 0,
+        ),
+      ],
+      endToleranceMeters: 0.1,
+      endAngleToleranceRadians: math.pi / 90,
+      initialPose: const Pose2d(Translation2d(), Rotation2d()),
+      initialRobotRelativeSpeeds: const ChassisSpeeds(),
+      targetFirstWaypoint: true,
+    );
+    final request = frozen.calculate(
+      const Pose2d(Translation2d(), Rotation2d()),
+    );
+    expect(request.vx, 2);
+    expect(request.omega, 0);
+    final goal = Pose2d(
+      const Translation2d(1.05, 0),
+      Rotation2d.fromDegrees(90),
+    );
+    final stopped = frozen.calculate(goal);
+    expect(frozen.isFinished, isTrue);
+    expect(stopped.vx, 0);
+    expect(stopped.vy, 0);
+    expect(stopped.omega, 0);
+    expect(frozen.calculate(const Pose2d(Translation2d(), Rotation2d())).vx, 0);
   });
 
   test('completion uses the active unprofiled controller tolerance', () {

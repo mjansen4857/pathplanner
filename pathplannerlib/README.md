@@ -1,16 +1,23 @@
 # PathPlannerLib
 
-This is the robot-side library of PathPlanner, which handles generation of each path.
+The Gradle build produces three vendordeps. PathPlannerLibCore provides the graph model, loaders, path follower, swerve setpoint generator, and pathfinding in Java and C++. PathPlannerLibCommandsV2 provides WPILib Commands V2 integration in both languages. PathPlannerLibCommandsV3 provides WPILib Commands V3 integration for Java.
 
-This library can be installed into your robot code using this JSON URL:
-`https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json`
+Install Core and the adapter for your command framework. A robot using its own scheduler can use Core directly. See [installation and migration](../Writerside/topics/pplib-Getting-Started.md) and [running a graph on the robot](../Writerside/topics/pplib-Graph-Robot-API.md).
 
-## Building Manually
+## Building from source
 
-If you attempt to work with this project in VSCode with WPILib plugins, it will ask you if you want to import the project. Click no. This will change the project into a robot code project and break everything.
+Run the Gradle wrapper from this directory. The Java build uses JDK 25. The native build uses the WPILib toolchain for the target platform.
 
-Build against the released WPILib dependencies using `./gradlew build -PreleaseMode`.
+```sh
+./gradlew :core:build
+./gradlew :commandsV2:build
+./gradlew :commandsV3:build
+```
 
-The maven artifacts can be built using `./gradlew publish -PreleaseMode`.
+Both command projects build against the Core sources in this checkout. Run `./gradlew build` to build and test all three. To stage an unpublished release locally, supply the desired artifact version, for example:
 
-The built library will be located in `/build/repos`
+```sh
+./gradlew stageRelease -PreleaseVersion=2027.1.0
+```
+
+The generated vendordep manifests are under `build/release`. The staged Maven repository is under `build/release/repo`. Native artifacts are built per platform and combined by the library release workflow.

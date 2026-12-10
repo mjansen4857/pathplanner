@@ -1,5 +1,7 @@
 # Pathfinding
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 PathPlannerLib now includes a set of commands that will automatically plan a path between two points while avoiding
 obstacles on the field. They can also be used to generate a path to another path, allowing you to chain together a
 generated and pre-planned path for finer control.

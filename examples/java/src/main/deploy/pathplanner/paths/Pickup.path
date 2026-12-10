@@ -1,73 +1,75 @@
 {
-  "version": "2025.0",
-  "waypoints": [
+  "version": "2027.1",
+  "nodes": [
     {
-      "anchor": {
-        "x": 1.4267285779652068,
-        "y": 1.8797673373522068
+      "id": "13903799-c0eb-50cb-afe9-a8a2515f5f55",
+      "waypoint": {
+        "type": "pose",
+        "position": {
+          "x": -5.0,
+          "y": 0
+        },
+        "rotation": {
+          "value": 0.0
+        },
+        "maxVelocity": 2.0,
+        "maxAngularVelocity": 540.0,
+        "maxAngularAcceleration": 720.0,
+        "useDefaultConstraints": false,
+        "events": []
       },
-      "prevControl": null,
-      "nextControl": {
-        "x": 3.820494796624656,
-        "y": 1.2776543621065766
+      "editorPosition": {
+        "x": 100,
+        "y": 80
       },
-      "isLocked": false,
-      "linkedName": null
+      "endTolerance": {
+        "distanceMeters": 0.05,
+        "angleDegrees": 2
+      }
     },
     {
-      "anchor": {
-        "x": 7.726886294559709,
-        "y": 0.8077125277685265
+      "id": "cf727805-d049-5eb9-873d-4eefc0cf4978",
+      "waypoint": {
+        "type": "pose",
+        "position": {
+          "x": -3.0,
+          "y": 0
+        },
+        "rotation": {
+          "value": 0.0
+        },
+        "maxVelocity": 2.0,
+        "maxAngularVelocity": 540.0,
+        "maxAngularAcceleration": 720.0,
+        "useDefaultConstraints": false,
+        "events": []
       },
-      "prevControl": {
-        "x": 5.891321406971974,
-        "y": 0.8077125277685268
+      "editorPosition": {
+        "x": 100,
+        "y": 520
       },
-      "nextControl": null,
-      "isLocked": false,
-      "linkedName": "game piece 1"
-    }
-  ],
-  "rotationTargets": [],
-  "constraintZones": [],
-  "pointTowardsZones": [],
-  "eventMarkers": [
-    {
-      "name": "Example Marker",
-      "waypointRelativePos": 0.5,
-      "endWaypointRelativePos": null,
-      "command": {
-        "type": "sequential",
-        "data": {
-          "commands": [
-            {
-              "type": "named",
-              "data": {
-                "name": "marker1"
-              }
-            }
-          ]
-        }
+      "endTolerance": {
+        "distanceMeters": 0.05,
+        "angleDegrees": 2
       }
     }
   ],
-  "globalConstraints": {
-    "maxVelocity": 3.0,
-    "maxAcceleration": 3.0,
-    "maxAngularVelocity": 540.0,
-    "maxAngularAcceleration": 720.0,
-    "nominalVoltage": 12.0,
-    "unlimited": false
-  },
-  "goalEndState": {
-    "velocity": 0,
-    "rotation": 0.0
-  },
-  "reversed": false,
-  "folder": null,
-  "idealStartingState": {
-    "velocity": 0,
-    "rotation": 0.0
-  },
-  "useDefaultConstraints": false
+  "branches": [
+    {
+      "id": "3f953244-6f1c-59c1-bab5-426558a288e2",
+      "sourceId": "13903799-c0eb-50cb-afe9-a8a2515f5f55",
+      "targetId": "cf727805-d049-5eb9-873d-4eefc0cf4978",
+      "transition": {
+        "type": "distance",
+        "distanceMeters": 0.2
+      },
+      "events": [
+        {
+          "name": "Halfway",
+          "position": 0.5
+        }
+      ]
+    }
+  ],
+  "folder": null
 }

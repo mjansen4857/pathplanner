@@ -1,175 +1,81 @@
-import org.gradle.internal.os.OperatingSystem
+// Shared native configuration for the two C++ publications.
+apply plugin: 'cpp'
+apply plugin: 'google-test'
+apply plugin: 'org.wpilib.NativeUtils'
+
+def libraryName = rootProject.ext.libraryNames[project.name]
+def commandsV2 = project.name == 'commandsV2'
 
 nativeUtils.addWpiNativeUtils()
 nativeUtils.withCrossSystemCore()
 nativeUtils.withCrossLinuxArm64()
-
-nativeUtils {
-    wpi {
-        configureDependencies {
-            wpiVersion = "2026.1.1"
-            niLibVersion = "2026.1.0"
-        }
-    }
+nativeUtils.wpi.configureDependencies {
+    wpiVersion = rootProject.ext.wpilibVersion
+    mrcLibVersion = '2027.1.0-alpha-1-116-g5288562'
 }
-
 nativeUtils.wpi.addWarnings()
 nativeUtils.wpi.addWarningsAsErrors()
-
 nativeUtils.setSinglePrintPerPlatform()
+nativeUtils.exportsConfigs.create(libraryName) {
+    def crtSymbols = [
+        '_CT??_R0?AV_System_error',
+        '_CT??_R0?AVexception',
+        '_CT??_R0?AVfailure',
+        '_CT??_R0?AVruntime_error',
+        '_CT??_R0?AVsystem_error',
+        '_CTA5?AVfailure',
+        '_TI5?AVfailure',
+        '_CT??_R0?AVout_of_range',
+        '_CTA3?AVout_of_range',
+        '_TI3?AVout_of_range',
+        '_CT??_R0?AVbad_cast'
+    ]
+    x86ExcludeSymbols = crtSymbols
+    x64ExcludeSymbols = crtSymbols
+}
 
-nativeUtils.wpi.addVendorDeps()
-nativeUtils.wpi.getVendorDeps().getFixedVersion().set(rootProject.ext.wpilibVersion)
-nativeUtils.wpi.getVendorDeps().getWpilibYear().set("2027_alpha7")
-nativeUtils.wpi.getVendorDeps().loadAll()
-nativeUtils.wpi.getVendorDeps().getNativeVendor().initializeNativeDependencies()
-nativeUtils.wpi.getVendorDeps().addVendorReposToMaven(false)
+if (commandsV2) {
+    nativeUtils.wpi.addVendorDeps()
+    def vendors = nativeUtils.wpi.getVendorDeps()
+    vendors.fixedVersion.set(rootProject.ext.wpilibVersion)
+    vendors.wpilibYear.set('2027_alpha7')
+    vendors.loadAll()
+    vendors.nativeVendor.initializeNativeDependencies()
+    vendors.addVendorReposToMaven(false)
+}
 
 model {
     components {
-        all {
+        create(libraryName, NativeLibrarySpec) {
+            sources.cpp {
+                source.srcDir 'src/main/native/cpp'
+                exportedHeaders.srcDir 'src/main/native/include'
+                if (commandsV2) {
+                    lib project: ':core', library: 'PathPlannerLibCore', linkage: 'shared'
+                }
+            }
             nativeUtils.useAllPlatforms(it)
+            nativeUtils.useRequiredLibrary(it, 'wpilib_shared', 'datalog_shared')
         }
     }
     binaries {
         withType(NativeBinarySpec).all {
             nativeUtils.usePlatformArguments(it)
-            nativeUtils.wpi.getVendorDeps().getNativeVendor().cpp(it)
-        }
-    }
-}
-
-ext.appendDebugPathToBinaries = { binaries->
-    binaries.withType(StaticLibraryBinarySpec) {
-        if (it.buildType.name.contains('debug')) {
-            def staticFileDir = it.staticLibraryFile.parentFile
-            def staticFileName = it.staticLibraryFile.name
-            def staticFileExtension = staticFileName.substring(staticFileName.lastIndexOf('.'))
-            staticFileName = staticFileName.substring(0, staticFileName.lastIndexOf('.'))
-            staticFileName = staticFileName + 'd' + staticFileExtension
-            def newStaticFile = new File(staticFileDir, staticFileName)
-            it.staticLibraryFile = newStaticFile
-        }
-    }
-    binaries.withType(SharedLibraryBinarySpec) {
-        if (it.buildType.name.contains('debug')) {
-            def sharedFileDir = it.sharedLibraryFile.parentFile
-            def sharedFileName = it.sharedLibraryFile.name
-            def sharedFileExtension = sharedFileName.substring(sharedFileName.lastIndexOf('.'))
-            sharedFileName = sharedFileName.substring(0, sharedFileName.lastIndexOf('.'))
-            sharedFileName = sharedFileName + 'd' + sharedFileExtension
-            def newSharedFile = new File(sharedFileDir, sharedFileName)
-
-            def sharedLinkFileDir = it.sharedLibraryLinkFile.parentFile
-            def sharedLinkFileName = it.sharedLibraryLinkFile.name
-            def sharedLinkFileExtension = sharedLinkFileName.substring(sharedLinkFileName.lastIndexOf('.'))
-            sharedLinkFileName = sharedLinkFileName.substring(0, sharedLinkFileName.lastIndexOf('.'))
-            sharedLinkFileName = sharedLinkFileName + 'd' + sharedLinkFileExtension
-            def newLinkFile = new File(sharedLinkFileDir, sharedLinkFileName)
-
-            it.sharedLibraryLinkFile = newLinkFile
-            it.sharedLibraryFile = newSharedFile
-        }
-    }
-}
-
-ext.createComponentZipTasks = { components, names, base, type, project, func ->
-    def stringNames = names.collect {it.toString()}
-    def configMap = [:]
-    components.each {
-        if (it in NativeLibrarySpec && stringNames.contains(it.name)) {
-            it.binaries.each {
-                if (!it.buildable) return
-                    def target = nativeUtils.getPublishClassifier(it)
-                if (configMap.containsKey(target)) {
-                    configMap.get(target).add(it)
-                } else {
-                    configMap.put(target, [])
-                    configMap.get(target).add(it)
-                }
+            if (commandsV2) {
+                nativeUtils.wpi.getVendorDeps().nativeVendor.cpp(it)
             }
         }
     }
-    def taskList = []
-    def outputsFolder = file("$project.buildDir/outputs")
-    configMap.each { key, value ->
-        def task = project.tasks.create(base + "-${key}", type) {
-            description = 'Creates component archive for platform ' + key
-            destinationDirectory = outputsFolder
-            archiveClassifier = key
-            archiveBaseName = '_M_' + base
-            duplicatesStrategy = 'exclude'
-
-            from(licenseFile) {
-                into '/'
-            }
-
-            func(it, value)
-        }
-        taskList.add(task)
-
-        project.build.dependsOn task
-
-        project.artifacts {
-            task
-        }
-        addTaskToCopyAllOutputs(task)
-    }
-    return taskList
-}
-
-ext.createAllCombined = { list, name, base, type, project ->
-    def outputsFolder = file("$project.buildDir/outputs")
-
-    def task = project.tasks.create(base + "-all", type) {
-        description = "Creates component archive for all classifiers"
-        destinationDirectory = outputsFolder
-        classifier = "all"
-        archiveBaseName = base
-        duplicatesStrategy = 'exclude'
-
-        list.each {
-            if (it.name.endsWith('debug')) return
-                from project.zipTree(it.archiveFile)
-            dependsOn it
-        }
-    }
-
-    project.build.dependsOn task
-
-    project.artifacts {
-        task
-    }
-
-    return task
-}
-
-ext.includeStandardZipFormat = { task, value ->
-    value.each { binary ->
-        if (binary.buildable) {
-            if (binary instanceof SharedLibraryBinarySpec) {
-                task.dependsOn binary.tasks.link
-                task.from(new File(binary.sharedLibraryFile.absolutePath + ".debug")) {
-                    into nativeUtils.getPlatformPath(binary) + '/shared'
-                }
-                def sharedPath = binary.sharedLibraryFile.absolutePath
-                sharedPath = sharedPath.substring(0, sharedPath.length() - 4)
-
-                task.from(new File(sharedPath + '.pdb')) {
-                    into nativeUtils.getPlatformPath(binary) + '/shared'
-                }
-                task.from(binary.sharedLibraryFile) {
-                    into nativeUtils.getPlatformPath(binary) + '/shared'
-                }
-                task.from(binary.sharedLibraryLinkFile) {
-                    into nativeUtils.getPlatformPath(binary) + '/shared'
-                }
-            } else  if (binary instanceof StaticLibraryBinarySpec) {
-                task.dependsOn binary.tasks.createStaticLib
-                task.from(binary.staticLibraryFile) {
-                    into nativeUtils.getPlatformPath(binary) + '/static'
+    testSuites {
+        withType(GoogleTestTestSuiteSpec).all {
+            sources.cpp {
+                source.srcDir 'src/test/native/cpp'
+                if (commandsV2) {
+                    lib project: ':core', library: 'PathPlannerLibCore', linkage: 'shared'
                 }
             }
+            nativeUtils.useRequiredLibrary(it, 'catch2_static', 'wpilib_shared', 'datalog_shared')
         }
     }
 }
+apply from: rootProject.file('publish.gradle')

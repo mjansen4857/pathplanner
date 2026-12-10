@@ -1,0 +1,75 @@
+{
+  "version": "2027.1",
+  "nodes": [
+    {
+      "id": "13903799-c0eb-50cb-afe9-a8a2515f5f55",
+      "waypoint": {
+        "type": "pose",
+        "position": {
+          "x": -5.0,
+          "y": 0
+        },
+        "rotation": {
+          "value": 0.0
+        },
+        "maxVelocity": 2.0,
+        "maxAngularVelocity": 540.0,
+        "maxAngularAcceleration": 720.0,
+        "useDefaultConstraints": false,
+        "events": []
+      },
+      "editorPosition": {
+        "x": 100,
+        "y": 80
+      },
+      "endTolerance": {
+        "distanceMeters": 0.05,
+        "angleDegrees": 2
+      }
+    },
+    {
+      "id": "cf727805-d049-5eb9-873d-4eefc0cf4978",
+      "waypoint": {
+        "type": "pose",
+        "position": {
+          "x": -3.0,
+          "y": 0
+        },
+        "rotation": {
+          "value": 0.0
+        },
+        "maxVelocity": 2.0,
+        "maxAngularVelocity": 540.0,
+        "maxAngularAcceleration": 720.0,
+        "useDefaultConstraints": false,
+        "events": []
+      },
+      "editorPosition": {
+        "x": 100,
+        "y": 520
+      },
+      "endTolerance": {
+        "distanceMeters": 0.05,
+        "angleDegrees": 2
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "3f953244-6f1c-59c1-bab5-426558a288e2",
+      "sourceId": "13903799-c0eb-50cb-afe9-a8a2515f5f55",
+      "targetId": "cf727805-d049-5eb9-873d-4eefc0cf4978",
+      "transition": {
+        "type": "distance",
+        "distanceMeters": 0.2
+      },
+      "events": [
+        {
+          "name": "Halfway",
+          "position": 0.5
+        }
+      ]
+    }
+  ],
+  "folder": null
+}

@@ -1,209 +1,155 @@
-import edu.wpi.first.toolchain.*
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.wpilib.toolchain.NativePlatforms
 
 plugins {
-    id 'cpp'
-    id 'java'
-    id 'google-test'
-    id 'edu.wpi.first.wpilib.repositories.WPILibRepositoriesPlugin' version '2025.0'
-    id 'edu.wpi.first.NativeUtils' version '2026.0.1'
-    id 'edu.wpi.first.GradleJni' version '1.1.0'
-    id 'edu.wpi.first.GradleVsCode' version '2.1.0'
-    id 'com.diffplug.spotless' version '8.0.0'
-    id 'jacoco'
-}
-
-ext.getCurrentArch = {
-    return NativePlatforms.desktop
-}
-
-def systemArch = getCurrentArch()
-
-// WPILib Version
-ext.wpilibVersion = "2026.+"
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-    sourceCompatibility = JavaVersion.toVersion("25")
-    targetCompatibility = JavaVersion.toVersion("25")
+    id 'base'
+    id 'org.wpilib.WPILibRepositoriesPlugin' version '2027.0.0' apply false
+    id 'org.wpilib.NativeUtils' version '2027.14.3' apply false
+    id 'com.diffplug.spotless' version '8.6.0'
 }
 
 repositories {
     mavenCentral()
 }
-if (project.hasProperty('releaseMode')) {
-    wpilibRepositories.addAllReleaseRepositories(project)
-} else {
-    wpilibRepositories.addAllDevelopmentRepositories(project)
+
+ext.wpilibVersion = '2027.0.0-alpha-8'
+ext.libraryNames = [core: 'PathPlannerLibCore', commandsV2: 'PathPlannerLibCommandsV2',
+    commandsV3: 'PathPlannerLibCommandsV3']
+
+allprojects {
+    group = 'com.pathplanner.lib'
+    version = providers.gradleProperty('releaseVersion').getOrElse('0.0.0')
 }
 
-// Apply C++ configuration
-apply from: 'config.gradle'
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'maven-publish'
+    apply plugin: 'org.wpilib.WPILibRepositoriesPlugin'
 
-// Apply Java configuration
-dependencies {
-    implementation "edu.wpi.first.cscore:cscore-java:$wpilibVersion"
-    implementation "edu.wpi.first.cameraserver:cameraserver-java:$wpilibVersion"
-    implementation "edu.wpi.first.ntcore:ntcore-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpilibj:wpilibj-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpiutil:wpiutil-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpimath:wpimath-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpiunits:wpiunits-java:$wpilibVersion"
-    implementation "edu.wpi.first.hal:hal-java:$wpilibVersion"
-    implementation "edu.wpi.first.wpilibNewCommands:wpilibNewCommands-java:$wpilibVersion"
-    implementation "org.ejml:ejml-simple:0.44.0"
-    implementation "com.fasterxml.jackson.core:jackson-annotations:2.19.2"
-    implementation "com.fasterxml.jackson.core:jackson-core:2.19.2"
-    implementation "com.fasterxml.jackson.core:jackson-databind:2.19.2"
-    implementation 'edu.wpi.first.thirdparty.frc2025.opencv:opencv-java:4.10.0-2'
+    repositories {
+        mavenCentral()
+        wpilibRepositories.addAllReleaseRepositories(project)
+    }
 
-    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.13.4'
-    testImplementation 'org.junit.jupiter:junit-jupiter-params:5.13.4'
-    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.13.4'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-    testRuntimeOnly "us.hebi.quickbuf:quickbuf-runtime:1.4"
-}
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+        withSourcesJar()
+        withJavadocJar()
+    }
+    base.archivesName = libraryNames[name] + '-java'
+    def moduleName = name.toLowerCase(Locale.ROOT)
+    jar {
+        manifest.attributes('Automatic-Module-Name': "com.pathplanner.lib.$moduleName")
+        from(rootProject.file('LICENSE')) { into 'META-INF' }
+    }
+    javadoc {
+        exclude 'org/json/simple/**'
+        options.addBooleanOption('Xdoclint:none', true)
+    }
+    dependencies {
+        testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.13.4'
+    }
 
-// Set up exports properly
-nativeUtils {
-    exportsConfigs {
-        PathplannerLib {
-            x86ExcludeSymbols = [
-                '_CT??_R0?AV_System_error',
-                '_CT??_R0?AVexception',
-                '_CT??_R0?AVfailure',
-                '_CT??_R0?AVruntime_error',
-                '_CT??_R0?AVsystem_error',
-                '_CTA5?AVfailure',
-                '_TI5?AVfailure',
-                '_CT??_R0?AVout_of_range',
-                '_CTA3?AVout_of_range',
-                '_TI3?AVout_of_range',
-                '_CT??_R0?AVbad_cast'
-            ]
-            x64ExcludeSymbols = [
-                '_CT??_R0?AV_System_error',
-                '_CT??_R0?AVexception',
-                '_CT??_R0?AVfailure',
-                '_CT??_R0?AVruntime_error',
-                '_CT??_R0?AVsystem_error',
-                '_CTA5?AVfailure',
-                '_TI5?AVfailure',
-                '_CT??_R0?AVout_of_range',
-                '_CTA3?AVout_of_range',
-                '_TI3?AVout_of_range',
-                '_CT??_R0?AVbad_cast'
-            ]
+    def host = NativePlatforms.desktop
+    def crossOnly = project.properties.keySet().any { it.startsWith('only') && it != "only$host" }
+    test {
+        useJUnitPlatform()
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+        systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+        enabled = !crossOnly
+        if (!crossOnly) {
+            def libs = rootProject.file('core/build/testJni')
+            dependsOn ':core:extractTestJni'
+            systemProperty 'java.library.path', libs.absolutePath
+            environment 'LD_LIBRARY_PATH', libs.absolutePath
+            environment 'DYLD_LIBRARY_PATH', libs.absolutePath
+            environment 'PATH', libs.absolutePath + File.pathSeparator + System.getenv('PATH')
+        }
+    }
+    publishing {
+        repositories {
+            maven {
+                name = 'staging'
+                url = rootProject.layout.buildDirectory.dir('release/repo')
+            }
+        }
+        publications {
+            javaLibrary(MavenPublication) {
+                from components.java
+                artifactId = rootProject.ext.libraryNames[project.name] + '-java'
+            }
         }
     }
 }
 
-model {
-    components {
-        PathplannerLib(NativeLibrarySpec) {
-            sources {
-                cpp {
-                    source {
-                        srcDirs 'src/main/native/cpp'
-                        include '**/*.cpp'
-                    }
-                    exportedHeaders {
-                        srcDirs 'src/main/native/include'
-                    }
-                }
-            }
-            nativeUtils.useRequiredLibrary(it, 'wpilib_shared')
-            nativeUtils.useRequiredLibrary(it, "datalog_shared")
+project(':commandsV2').tasks.named('build') { dependsOn ':core:build' }
+project(':commandsV3').tasks.named('build') {
+    dependsOn ':core:jar', ':core:test', ':core:javadocJar', ':core:sourcesJar'
+}
+
+tasks.register('aggregateJavadoc', Javadoc) {
+    javadocTool = project(':core').javaToolchains.javadocToolFor(project(':core').java.toolchain)
+    source subprojects.collect { it.sourceSets.main.allJava }
+    classpath = files(subprojects.collect { it.sourceSets.main.compileClasspath })
+    destinationDir = layout.buildDirectory.dir('docs/javadoc').get().asFile
+    exclude 'org/json/simple/**'
+    options.addBooleanOption('Xdoclint:none', true)
+}
+
+tasks.register('generateVendordeps') {
+    def templates = layout.projectDirectory.dir('vendordeps')
+    def output = layout.buildDirectory.dir('release')
+    inputs.dir templates
+    inputs.property 'releaseVersion', version.toString()
+    outputs.files libraryNames.values().collect { output.get().file("${it}.json") }
+    doLast {
+        libraryNames.values().each { library ->
+            def manifest = new JsonSlurper().parse(templates.file("${library}.json").asFile)
+            manifest.version = project.version.toString()
+            (manifest.javaDependencies + manifest.cppDependencies).each { it.version = manifest.version }
+            def file = output.get().file("${library}.json").asFile
+            file.parentFile.mkdirs()
+            file.text = JsonOutput.prettyPrint(JsonOutput.toJson(manifest)) + '\n'
         }
     }
-    testSuites {
-        PathplannerLibTest {
-            sources.cpp {
-                source {
-                    srcDir 'src/test/native/cpp'
-                    include '**/*.cpp'
-                }
-            }
-
-            nativeUtils.useRequiredLibrary(it, "wpilib_executable_shared", "googletest_static")
-
-            binaries.all {
-                def arch = it.targetPlatform.name
-                if (systemArch == arch && it.buildType.name == 'debug') {
-                    def filePath = it.tasks.install.installDirectory.get().toString() + File.separatorChar + 'lib'
-                    test.dependsOn it.tasks.install
-                    test.systemProperty 'java.library.path', filePath
-                    test.environment 'LD_LIBRARY_PATH', filePath
-                    test.workingDir filePath
-                }
-            }
-        }
+}
+tasks.register('stageRelease') {
+    dependsOn 'generateVendordeps', subprojects.collect { it.path + ':publishAllPublicationsToStagingRepository' }
+}
+tasks.named('build') {
+    dependsOn subprojects.collect { it.path + ':build' }, 'generateVendordeps'
+}
+tasks.named('clean') {
+    dependsOn subprojects.collect {
+        it.path + ':clean'
     }
 }
 
 spotless {
     java {
-        target fileTree('.') {
-            include '**/*.java'
-            exclude '**/build/**', '**/build-*/**'
-        }
-        toggleOffOn()
-        googleJavaFormat('1.10.0')
+        target '*/src/**/*.java'
+        googleJavaFormat()
         removeUnusedImports()
         trimTrailingWhitespace()
         endWithNewline()
     }
     cpp {
-        target fileTree('.') {
-            include '**/*.cpp', '**/*.h'
-            exclude '**/build/**', '**/build-*/**'
-        }
+        target '*/src/**/*.cpp', '*/src/**/*.h'
         eclipseCdt()
     }
     groovyGradle {
-        target fileTree('.') {
-            include '**/*.gradle'
-            exclude '**/build/**', '**/build-*/**'
-        }
+        target '*.gradle', '*/build.gradle'
         greclipse()
         leadingTabsToSpaces(4)
         trimTrailingWhitespace()
         endWithNewline()
     }
     format 'misc', {
-        target fileTree('.') {
-            include '**/*.md', '**/.gitignore'
-            exclude '**/build/**', '**/build-*/**'
-        }
+        target '*.md', '.gitignore'
         trimTrailingWhitespace()
         leadingTabsToSpaces(4)
         endWithNewline()
     }
-}
-
-javadoc {
-    exclude 'org/json/simple/**'
-    options {
-        links 'https://docs.oracle.com/en/java/javase/11/docs/api/', 'https://github.wpilib.org/allwpilib/docs/release/java/'
-    }
-}
-
-apply from: 'publish.gradle'
-
-wrapper {
-    gradleVersion = '8.14.3'
-}
-
-test {
-    useJUnitPlatform()
-    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
-    testLogging {
-        events "failed"
-        exceptionFormat = "full"
-    }
-}
-
-if (project.hasProperty('onlylinuxathena') || project.hasProperty('onlylinuxarm32') || project.hasProperty('onlylinuxarm64') || project.hasProperty('onlywindowsarm64')) {
-    test.enabled = false
 }

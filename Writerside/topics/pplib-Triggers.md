@@ -1,5 +1,7 @@
 # Triggers
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 > **Warning**
 >
 > Due to the nature of Triggers, if you bind a command to an Event Trigger that shares requirements with commands in the

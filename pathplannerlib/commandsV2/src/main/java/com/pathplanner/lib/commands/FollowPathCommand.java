@@ -1,0 +1,43 @@
+package com.pathplanner.lib.commands;
+
+import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.controllers.SwerveDrive;
+import java.util.Objects;
+import java.util.function.Supplier;
+import org.wpilib.command2.Command;
+import org.wpilib.command2.Subsystem;
+
+/** Runs one graph-following or AD* motion using the Commands V2 lifecycle. */
+public final class FollowPathCommand extends Command {
+  private final Supplier<SwerveDrive.Motion> start;
+  private final NamedCommands bindings;
+  private SwerveDrive.Motion motion;
+
+  /** Creates a command that starts a fresh motion each time it is scheduled. */
+  public FollowPathCommand(
+      Supplier<SwerveDrive.Motion> start, NamedCommands bindings, Subsystem... driveRequirements) {
+    this.start = Objects.requireNonNull(start);
+    this.bindings = Objects.requireNonNull(bindings);
+    addRequirements(driveRequirements);
+  }
+
+  @Override
+  public void initialize() {
+    bindings.withEvents(() -> motion = start.get());
+  }
+
+  @Override
+  public void execute() {
+    bindings.withEvents(motion::tick);
+  }
+
+  @Override
+  public boolean isFinished() {
+    return motion.isFinished();
+  }
+
+  @Override
+  public void end(boolean interrupted) {
+    motion.stop();
+  }
+}

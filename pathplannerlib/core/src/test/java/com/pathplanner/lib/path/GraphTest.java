@@ -1,0 +1,260 @@
+package com.pathplanner.lib.path;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.pathplanner.lib.controllers.PathFollower;
+import com.pathplanner.lib.graph.AutoGraph;
+import com.pathplanner.lib.graph.AutoRunner;
+import com.pathplanner.lib.path.PathPlannerPath.*;
+import com.pathplanner.lib.pathfinding.LocalADStar;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+
+class GraphTest {
+  private static Path fixture(String name) throws Exception {
+    return Path.of(GraphTest.class.getResource("/pathplanner/" + name).toURI());
+  }
+
+  private static Pose2d pose(double x, double y, double degrees) {
+    return new Pose2d(x, y, Rotation2d.fromDegrees(degrees));
+  }
+
+  @Test
+  void readsGuiUnitsAndFiresOnlySelectedBranchEvents() throws Exception {
+    var path = PathPlannerPath.fromFile(fixture("paths/Branching.path"));
+    assertEquals(Set.of("pickupReady"), path.conditionNames());
+    assertEquals(Math.PI, path.node("pickup").waypoint().limits().maxAngularVelocity(), 1e-9);
+    assertEquals(15, path.node("pickup").waypoint().rotation().getDegrees(), 1e-9);
+    assertEquals(90, path.node("finish").waypoint().rotation().getDegrees(), 1e-9);
+    var events = new ArrayList<String>();
+    var speeds = new ChassisVelocities();
+    var follower = new PathFollower(path, pose(-4, 0, 12), speeds, name -> false, events::add);
+    follower.calculate(pose(-4, 0, 12), speeds);
+    assertEquals("start", follower.targetNode().id());
+    assertEquals(12, follower.targetPose().getRotation().getDegrees(), 1e-9);
+    follower.calculate(pose(-2, 0, 12), speeds);
+    assertEquals("finish", follower.targetNode().id());
+    follower.calculate(pose(-1, 0, 12), speeds);
+    follower.calculate(pose(-1.5, 0, 12), speeds);
+    follower.calculate(pose(-0.5, 0, 12), speeds);
+    follower.calculate(pose(0, 0, 12), speeds);
+    assertFalse(follower.isFinished());
+    follower.calculate(pose(0, 0, 90), speeds);
+    assertTrue(follower.isFinished());
+    assertEquals(List.of("rootTarget", "finishTarget", "midpoint", "atFinish"), events);
+  }
+
+  @Test
+  void firstEligibleBranchWinsAndPointTowardsUsesLivePose() throws Exception {
+    var path = PathPlannerPath.fromFile(fixture("paths/Branching.path"));
+    var events = new ArrayList<String>();
+    var follower =
+        new PathFollower(path, pose(-2, 0, 0), new ChassisVelocities(), name -> true, events::add);
+    var first = follower.calculate(pose(-2, 0, 0), new ChassisVelocities());
+    assertEquals(5 / Math.sqrt(5), first.vx, 1e-8);
+    assertEquals(2.5 / Math.sqrt(5), first.vy, 1e-8);
+    assertEquals(5 * Math.PI / 3, first.omega, 1e-8);
+    assertEquals(List.of("rootTarget", "pickupTarget"), events);
+    assertEquals("pickup", follower.targetNode().id());
+    assertEquals(60, follower.targetPose().getRotation().getDegrees(), 1e-9);
+    var request = follower.calculate(pose(0, 1, 0), new ChassisVelocities());
+    assertEquals(105, follower.targetPose().getRotation().getDegrees(), 1e-9);
+    assertEquals(5 * Math.toRadians(105), request.omega, 1e-8);
+  }
+
+  @Test
+  void zeroAngularLimitsAndCompletedTicksProduceFiniteOutputs() {
+    var waypoint =
+        Waypoint.pose(
+            new Translation2d(1, 0), Rotation2d.fromDegrees(90), new Waypoint.Limits(2, 0, 0));
+    var follower =
+        new PathFollower(
+            PathPlannerPath.fromWaypoints(List.of(waypoint)),
+            pose(0, 0, 0),
+            new ChassisVelocities(),
+            name -> false,
+            name -> {});
+    var request = follower.calculate(pose(0, 0, 0), new ChassisVelocities());
+    assertEquals(2, request.vx, 1e-9);
+    assertEquals(0, request.omega, 1e-9);
+    assertFalse(follower.isFinished());
+    var stopped = follower.calculate(pose(1.05, 0, 90), new ChassisVelocities());
+    assertEquals(0, stopped.vx, 1e-9);
+    assertEquals(0, stopped.vy, 1e-9);
+    assertTrue(follower.isFinished());
+    assertEquals(0, follower.calculate(pose(0, 0, 0), new ChassisVelocities()).vx, 1e-9);
+  }
+
+  @Test
+  void draftsAndCyclesCannotRunAndParallelEdgesKeepTheirOrder() {
+    var wp = Waypoint.translation(Translation2d.ZERO, Waypoint.Limits.DEFAULT);
+    var a = new Node("a", wp, EndTolerance.DEFAULT);
+    var b = new Node("b", wp, EndTolerance.DEFAULT);
+    var ab = new Branch("ab", "a", "b", new Distance(0.1), List.of());
+    var ab2 = new Branch("ab2", "a", "b", new Condition("override"), List.of());
+    assertThrows(
+        IllegalArgumentException.class, () -> new PathPlannerPath(List.of(a, b), List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> new PathPlannerPath(List.of(a), List.of(ab)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new PathPlannerPath(
+                List.of(a, b),
+                List.of(ab, new Branch("ba", "b", "a", new Distance(1), List.of()))));
+    var path = new PathPlannerPath(List.of(b, a), List.of(ab2, ab));
+    assertEquals(a, path.root());
+    assertEquals(List.of(ab2, ab), path.outgoing("a"));
+  }
+
+  @Test
+  void autoInterruptsImmediatelyAndEndsChildrenOnlyOnce() throws Exception {
+    var graph = AutoGraph.fromFile(fixture("autos/Branching.auto"));
+    assertTrue(graph.startingPoseInitialized());
+    assertEquals(0.5, graph.startingPose().getRotation().getRadians(), 1e-8);
+    assertEquals(Set.of("abort"), graph.conditionNames());
+    var done = new AtomicBoolean(false);
+    var calls = new ArrayList<String>();
+    AutoRunner.Actions actions =
+        new AutoRunner.Actions() {
+          public void start(AutoGraph.Node n) {
+            calls.add("start " + n.name());
+          }
+
+          public boolean isFinished() {
+            return done.get();
+          }
+
+          public void end(boolean interrupted) {
+            calls.add("end " + interrupted);
+          }
+        };
+    var runner = new AutoRunner(graph, name -> true, calls::add, actions);
+    runner.start();
+    runner.advance();
+    assertEquals(
+        List.of("autoStarted", "start Branching", "end true", "aborted", "stopping", "start Stop"),
+        calls);
+    done.set(true);
+    runner.advance();
+    runner.interrupt();
+    assertTrue(runner.isFinished());
+    assertEquals(7, calls.size());
+    assertEquals("end false", calls.getLast());
+
+    var waitForSignal =
+        new AutoGraph(
+            graph.nodes().subList(0, 2),
+            List.of(graph.branches().getFirst()),
+            graph.startingPose(),
+            false);
+    var signal = new AtomicBoolean();
+    runner = new AutoRunner(waitForSignal, name -> signal.get(), calls::add, actions);
+    calls.clear();
+    runner.start();
+    runner.advance();
+    runner.advance();
+    assertFalse(runner.isFinished());
+    assertFalse(runner.isChildRunning());
+    assertEquals(List.of("autoStarted", "start Branching", "end false"), calls);
+    signal.set(true);
+    runner.advance();
+    assertTrue(runner.isChildRunning());
+    assertEquals("start Stop", calls.getLast());
+  }
+
+  @Test
+  void pathfindingUsesCenteredGridAndReturnsGraph(@TempDir Path dir) throws Exception {
+    var grid = dir.resolve("navgrid.json");
+    java.nio.file.Files.writeString(
+        grid,
+        """
+        {"field_size":{"x":5,"y":3},"nodeSizeMeters":1,
+         "grid":[[false,false,false,false,false],[false,false,true,false,false],[false,false,false,false,false]]}
+        """);
+    var planner = new LocalADStar(grid.toFile());
+    planner.setStartPosition(new Translation2d(-2, 0));
+    planner.setGoalPosition(new Translation2d(2, 0));
+    var path = awaitPath(planner);
+    assertEquals(-2, path.root().waypoint().position().getX(), 1e-8);
+    assertTrue(path.nodes().stream().anyMatch(n -> Math.abs(n.waypoint().position().getY()) >= 1));
+    assertEquals(2, path.nodes().getLast().waypoint().position().getX(), 1e-8);
+    planner.setStartPosition(new Translation2d(2.1, 0));
+    planner.setGoalPosition(new Translation2d(2.2, 0));
+    var shortPath = awaitPath(planner);
+    assertEquals(2.2, shortPath.nodes().getLast().waypoint().position().getX(), 1e-8);
+
+    planner.setStartPosition(new Translation2d(-99, 0));
+    planner.setGoalPosition(new Translation2d(2, 0));
+    waitForResult(planner);
+    assertNull(planner.getCurrentPath(new PathConstraints(2, 2, 3, 4), Rotation2d.ZERO));
+    planner.setStartPosition(new Translation2d(-2, 0));
+    assertNotNull(awaitPath(planner));
+  }
+
+  @Test
+  void pathfindingSimplificationRespectsDiagonalCornerObstacles(@TempDir Path dir)
+      throws Exception {
+    var grid = dir.resolve("navgrid.json");
+    java.nio.file.Files.writeString(
+        grid,
+        """
+        {"field_size":{"x":3,"y":3},"nodeSizeMeters":1,
+         "grid":[[false,true,false],[false,false,false],[false,false,false]]}
+        """);
+    var planner = new LocalADStar(grid.toFile());
+    planner.setStartPosition(new Translation2d(-1, -1));
+    planner.setGoalPosition(new Translation2d(1, 1));
+    var path = awaitPath(planner);
+    assertTrue(path.nodes().size() >= 3, "An exact diagonal would clip the blocked side cell");
+    assertTrue(
+        path.nodes().get(1).waypoint().position().getY()
+            > path.nodes().get(1).waypoint().position().getX());
+  }
+
+  @Test
+  void malformedGridDoesNotLeavePartialDimensionsOrObstacles(@TempDir Path dir) throws Exception {
+    var grid = dir.resolve("navgrid.json");
+    java.nio.file.Files.writeString(
+        grid,
+        """
+        {"field_size":{"x":2,"y":2},"nodeSizeMeters":1,
+         "grid":[[true,true],[true,"malformed"]]}
+        """);
+    var planner = new LocalADStar(grid.toFile());
+    planner.setStartPosition(Translation2d.ZERO);
+    planner.setGoalPosition(new Translation2d(2, 0));
+    var path = awaitPath(planner);
+    assertEquals(2, path.nodes().size());
+    assertEquals(2, path.nodes().getLast().waypoint().position().getX(), 1e-8);
+
+    planner.setGoalPosition(new Translation2d(100, 0));
+    waitForResult(planner);
+    assertNull(planner.getCurrentPath(new PathConstraints(2, 2, 3, 4), Rotation2d.ZERO));
+    Thread.sleep(50);
+    assertFalse(
+        planner.isNewPathAvailable(), "An invalid request publishes a single no-route result");
+    planner.setGoalPosition(new Translation2d(1, 0));
+    assertEquals(1, awaitPath(planner).nodes().getLast().waypoint().position().getX(), 1e-8);
+  }
+
+  private static PathPlannerPath awaitPath(LocalADStar planner) throws InterruptedException {
+    waitForResult(planner);
+    var path = planner.getCurrentPath(new PathConstraints(2, 2, 3, 4), Rotation2d.ZERO);
+    assertNotNull(path);
+    return path;
+  }
+
+  private static void waitForResult(LocalADStar planner) throws InterruptedException {
+    long deadline = System.nanoTime() + 2_000_000_000L;
+    while (!planner.isNewPathAvailable() && System.nanoTime() < deadline) Thread.sleep(2);
+    assertTrue(planner.isNewPathAvailable());
+  }
+}

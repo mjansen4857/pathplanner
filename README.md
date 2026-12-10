@@ -12,34 +12,19 @@ Download from the Microsoft Store to receive auto-updates for stable releases. M
 ![PathPlanner](https://github.com/user-attachments/assets/5b87c1a4-8fdb-4eb9-bf29-71f79a826a82)
 
 
-PathPlanner is a motion profile generator for FRC robots created by team 3015. The main features of PathPlanner include:
-* Each path is made with Bézier curves, allowing fine tuning of the exact path shape.
-* Holonomic mode supports decoupling the robot's rotation from its direction of travel.
-* Real-time path preview
-* Allows placing "event markers" along the path which can be used to trigger other code while path following.
-* Build modular autonomous routines using other paths.
-* Automatic saving and file management
-* Robot-side vendor library for path generation and custom path following commands/controllers
-* Full autonomous command generation with PathPlannerLib auto builder
-* Real time path following telemetry
-* Hot reload (paths and autos can be updated and regenerated on the robot without redeploying code)
-* Automatic pathfinding in PathPlannerLib with AD*
+PathPlanner lets FRC teams author autonomous routines for four-module swerve robots. Draw a graph of waypoints, choose how each transition is triggered, and preview each route on the field. An auto can combine paths with commands from the robot project.
 
-## Usage and Documentation
-### [pathplanner.dev](https://pathplanner.dev)
+## Robot libraries
 
-<br/>
+| Vendordep | Languages | Use |
+| --- | --- | --- |
+| [PathPlannerLibCore](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json) | Java, C++ | Load and construct graphs, run a holonomic follower, calculate swerve setpoints, and plan routes using AD*. |
+| [PathPlannerLibCommandsV2](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json) | Java, C++ | Follow paths, run autos, and bind events with WPILib Commands V2. |
+| [PathPlannerLibCommandsV3](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json) | Java | Run graph autos and bind events on a WPILib Commands V3 scheduler. |
 
-Make sure you [install PathPlannerLib](https://pathplanner.dev/pplib-getting-started.html) to generate your paths.
-```
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json
-```
+Use the WPILib vendor dependency manager to install the JSON for your command framework, Core, and the matching WPILib Commands vendordep. Core can also be installed on its own. The graph libraries read files authored by the GUI in format `2027.1` and later compatible versions.
 
-[Java API Docs](https://pathplanner.dev/api/java/)
-
-[C++ API Docs](https://pathplanner.dev/api/cpp/)
-
-[Python API Docs](https://pathplanner.dev/api/python/)
+See the [installation and migration guide](Writerside/topics/pplib-Getting-Started.md), the [graph API guide](Writerside/topics/pplib-Graph-Robot-API.md), or the [robot examples](examples). RobotPy documentation is available in the [Python API reference](https://pathplanner.dev/api/python/).
 
 ## How to build manually:
 * [Install Flutter](https://flutter.dev/docs/get-started/install)

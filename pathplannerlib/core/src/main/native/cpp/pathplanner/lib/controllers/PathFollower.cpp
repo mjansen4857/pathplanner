@@ -1,0 +1,141 @@
+#include "pathplanner/lib/controllers/PathFollower.h"
+#include <algorithm>
+#include <numbers>
+
+using namespace pathplanner;
+
+namespace {
+double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
+		wpi::math::Translation2d position) {
+	auto dx = (end.X() - start.X()).value(), dy = (end.Y() - start.Y()).value();
+	double lengthSquared = dx * dx + dy * dy;
+	if (lengthSquared < 1e-6)
+		return 0.0;
+	return std::clamp(
+			((position.X() - start.X()).value() * dx
+					+ (position.Y() - start.Y()).value() * dy) / lengthSquared,
+			0.0, 1.0);
+}
+}
+
+PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
+		wpi::math::Pose2d pose, wpi::math::ChassisVelocities speeds,
+		Condition condition, EmitEvent emit) : m_path(std::move(path)), m_condition(
+		std::move(condition)), m_emit(std::move(emit)), m_target(
+		&m_path->root()), m_start(pose.Translation()), m_rotation(5, 0, 0, {
+		540_deg_per_s, 720_deg_per_s_sq }) {
+	m_rotation.EnableContinuousInput(-180_deg, 180_deg);
+	m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
+	enterTarget(pose.Rotation());
+}
+
+void PathFollower::enterTarget(wpi::math::Rotation2d heading) {
+	m_heldHeading = heading;
+	m_targetHeading = heading;
+	for (const auto &event : m_target->waypoint.events)
+		m_emit(event);
+}
+
+void PathFollower::emitMarkers(wpi::math::Translation2d position) {
+	if (!m_edge)
+		return;
+	auto end = m_target->waypoint.position;
+	auto length = m_start.Distance(end);
+	if (length == 0_m)
+		return;
+	double ratio = position.Distance(end) / length;
+	for (size_t i = 0; i < m_edge->events.size(); ++i) {
+		const auto &event = m_edge->events[i];
+		if (!m_fired[i] && ratio <= 1.0 - event.position) {
+			m_fired[i] = true;
+			m_emit(event.name);
+		}
+	}
+}
+
+wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
+		wpi::math::ChassisVelocities speeds) {
+	if (m_finished)
+		return {};
+	auto position = pose.Translation();
+	emitMarkers(position);
+	for (size_t index : m_path->outgoing(m_target->id)) {
+		const auto &edge = m_path->branches()[index];
+		const auto &t = edge.transition;
+		auto end = m_target->waypoint.position;
+		auto length = m_start.Distance(end);
+		bool ready =
+				t.kind == TransitionKind::Condition ?
+						m_condition(t.condition) :
+						(position.Distance(end) <= t.distance
+								|| (length >= 1e-6_m
+										&& progress(m_start, end, position)
+												> std::clamp(
+														1.0
+																- t.distance.value()
+																		/ length.value(),
+														0.0, 1.0)));
+		if (!ready)
+			continue;
+		m_edge = &edge;
+		m_start = end;
+		m_target = &m_path->node(edge.targetId);
+		m_fired.assign(edge.events.size(), false);
+		enterTarget(pose.Rotation());
+		emitMarkers(position);
+		break;
+	}
+	const auto &w = m_target->waypoint;
+	auto delta = w.position - position;
+	auto distance = delta.Norm();
+	auto direction = delta.Angle().value_or(wpi::math::Rotation2d { });
+	auto line = w.position - m_start;
+	auto offset = position - m_start;
+	auto closest = m_start + line * progress(m_start, w.position, position);
+	auto cross = line.X() * offset.Y() - line.Y() * offset.X();
+	double correction = 2.0 * position.Distance(closest).value()
+			* (cross.value() < 0 ? -1.0 : 1.0);
+	double forward = std::min(4.0 * distance.value(), w.maxVelocity.value());
+
+	m_targetHeading = m_heldHeading;
+	if (w.type == WaypointType::Pose)
+		m_targetHeading = w.rotation;
+	if (w.type == WaypointType::PointTowards) {
+		auto toTarget = w.targetPosition - position;
+		if (auto bearing = toTarget.Angle()) {
+			m_targetHeading = *bearing + w.rotation;
+		} else {
+			m_targetHeading = pose.Rotation();
+		}
+	}
+	bool direct = w.type == WaypointType::PointTowards && w.unprofiled;
+	if (m_unprofiled && !direct)
+		m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
+	m_unprofiled = direct;
+	double angleError = std::remainder(
+			(m_targetHeading - pose.Rotation()).Radians().value(),
+			2 * std::numbers::pi);
+	m_finished = m_path->outgoing(m_target->id).empty()
+			&& distance <= m_target->endTolerance.distance
+			&& std::abs(angleError) <= m_target->endTolerance.angle.value();
+	if (m_finished)
+		return {};
+	double omega = 0;
+	if (direct) {
+		omega = 5.0 * angleError;
+	} else if (w.maxAngularVelocity.value() == 0
+			|| w.maxAngularAcceleration.value() == 0) {
+		m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
+	} else {
+		m_rotation.SetConstraints(
+				{ w.maxAngularVelocity, w.maxAngularAcceleration });
+		omega = m_rotation.Calculate(pose.Rotation().Radians(),
+				m_targetHeading.Radians());
+	}
+	return wpi::math::ChassisVelocities { wpi::units::meters_per_second_t {
+			forward * direction.Cos() + correction * direction.Sin() },
+			wpi::units::meters_per_second_t { forward * direction.Sin()
+					- correction * direction.Cos() },
+			wpi::units::radians_per_second_t { omega } }.ToRobotRelative(
+			pose.Rotation());
+}

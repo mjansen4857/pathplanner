@@ -185,8 +185,9 @@ class Path2PathFollower {
   late int _targetWaypointIndex;
   late Translation2d _segmentStart;
   late Translation2d _segmentEnd;
-  Rotation2d? _heldHeading;
+  late Rotation2d _heldHeading;
   bool _usingUnprofiledRotation = false;
+  bool _finished = false;
 
   Path2PathFollower({
     required this.waypoints,
@@ -228,23 +229,19 @@ class Path2PathFollower {
       ..enableContinuousInput(-math.pi, math.pi)
       ..setTolerance(endAngleToleranceRadians)
       ..reset();
-    _updateHeldHeading(initialPose.rotation);
+    _heldHeading = initialPose.rotation;
   }
 
   int get targetWaypointIndex => _targetWaypointIndex;
 
-  bool get isFinished =>
-      _targetWaypointIndex == waypoints.length - 1 &&
-      _translationController.atSetpoint &&
-      (_usingUnprofiledRotation
-          ? _unprofiledRotationController.atSetpoint
-          : _rotationController.atSetpoint);
+  bool get isFinished => _finished;
 
   /// Calculate the unconstrained robot-relative request for one 20 ms tick.
   ChassisSpeeds calculate(
     Pose2d currentPose, [
     ChassisSpeeds currentRobotRelativeSpeeds = const ChassisSpeeds(),
   ]) {
+    if (_finished) return const ChassisSpeeds();
     _advanceTargetIfNeeded(currentPose);
     final activeWaypoint = waypoints[_targetWaypointIndex];
     final useUnprofiledRotation =
@@ -266,7 +263,9 @@ class Path2PathFollower {
       _trapezoidConstraints(activeConstraints),
     );
 
-    final remainingDistance = _calculateRemainingPathDistance(currentPose);
+    final remainingDistance = currentPose.translation
+        .getDistance(_segmentEnd)
+        .toDouble();
     final toTarget = _segmentEnd - currentPose.translation;
     final angleToTarget = toTarget.angle;
 
@@ -291,15 +290,32 @@ class Path2PathFollower {
     vy += crossTrackOutput * perpendicular.sine;
 
     final targetHeading = _rotationTarget(currentPose);
-    final rotationOutput = _usingUnprofiledRotation
-        ? _unprofiledRotationController.calculate(
-            currentPose.rotation.radians.toDouble(),
-            targetHeading.radians.toDouble(),
-          )
-        : _rotationController.calculate(
-            currentPose.rotation.radians.toDouble(),
-            targetHeading.radians.toDouble(),
-          );
+    final headingError = (targetHeading - currentPose.rotation).radians.abs();
+    _finished =
+        _targetWaypointIndex == waypoints.length - 1 &&
+        remainingDistance <= endToleranceMeters &&
+        headingError <= endAngleToleranceRadians;
+
+    if (_finished) return const ChassisSpeeds();
+    final double rotationOutput;
+    if (_usingUnprofiledRotation) {
+      rotationOutput = _unprofiledRotationController.calculate(
+        currentPose.rotation.radians.toDouble(),
+        targetHeading.radians.toDouble(),
+      );
+    } else if (activeConstraints.maxAngularVelocityRadiansPerSecond == 0 ||
+        activeConstraints.maxAngularAccelerationRadiansPerSecondSquared == 0) {
+      _rotationController.reset(
+        currentPose.rotation.radians.toDouble(),
+        currentRobotRelativeSpeeds.omega.toDouble(),
+      );
+      rotationOutput = 0;
+    } else {
+      rotationOutput = _rotationController.calculate(
+        currentPose.rotation.radians.toDouble(),
+        targetHeading.radians.toDouble(),
+      );
+    }
 
     return ChassisSpeeds.fromFieldRelativeSpeeds(
       ChassisSpeeds(vx: vx, vy: vy, omega: rotationOutput),
@@ -330,7 +346,7 @@ class Path2PathFollower {
       _targetWaypointIndex++;
       _segmentStart = _segmentEnd;
       _segmentEnd = waypoints[_targetWaypointIndex].position;
-      _updateHeldHeading(currentPose.rotation);
+      _heldHeading = currentPose.rotation;
     }
   }
 
@@ -339,26 +355,13 @@ class Path2PathFollower {
     final pointTowardsTarget = activeWaypoint.pointTowardsTarget;
     if (pointTowardsTarget != null) {
       final toTarget = pointTowardsTarget - currentPose.translation;
-      if (toTarget.norm <= 1e-9) {
+      if (toTarget.norm <= 1e-6) {
         return currentPose.rotation;
       }
       return toTarget.angle + activeWaypoint.pointTowardsRotationOffset;
     }
 
-    for (var i = _targetWaypointIndex; i < waypoints.length; i++) {
-      final rotation = waypoints[i].rotation;
-      if (rotation != null) {
-        return rotation;
-      }
-    }
-    return _heldHeading ??= currentPose.rotation;
-  }
-
-  void _updateHeldHeading(Rotation2d currentHeading) {
-    final hasFuturePose = waypoints
-        .skip(_targetWaypointIndex)
-        .any((waypoint) => waypoint.rotation != null);
-    _heldHeading = hasFuturePose ? null : currentHeading;
+    return activeWaypoint.rotation ?? _heldHeading;
   }
 
   static _TrapezoidConstraints _trapezoidConstraints(
@@ -368,18 +371,6 @@ class Path2PathFollower {
       constraints.maxAngularVelocityRadiansPerSecond,
       constraints.maxAngularAccelerationRadiansPerSecondSquared,
     );
-  }
-
-  double _calculateRemainingPathDistance(Pose2d currentPose) {
-    var currentPosition = currentPose.translation;
-    var remainingDistance = 0.0;
-    for (var i = _targetWaypointIndex; i < waypoints.length; i++) {
-      remainingDistance += currentPosition
-          .getDistance(waypoints[i].position)
-          .toDouble();
-      currentPosition = waypoints[i].position;
-    }
-    return remainingDistance;
   }
 
   double _calculateCrossTrackError(Pose2d currentPose) {

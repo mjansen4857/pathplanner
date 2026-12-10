@@ -1,5 +1,7 @@
 # Swerve Setpoint Generator
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 Swerve setpoint generator based on a version created by FRC team 254.
 
 Takes a prior setpoint, a desired setpoint, and outputs a new setpoint that respects all the kinematic constraints on

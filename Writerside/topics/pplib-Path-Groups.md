@@ -1,5 +1,7 @@
 # Path Groups
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 Using `AutoBuilder` and `PathPlannerAuto` is the preferred way to utilize autos created in PathPlanner.
 See [Build an Auto](pplib-Build-an-Auto.md). However, you can still use autos to mimic the path group functionality
 available in previous PathPlanner

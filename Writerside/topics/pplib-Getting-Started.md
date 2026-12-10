@@ -5,18 +5,24 @@
 <tabs>
 <tab title="Java/C++">
 
-The easiest way to install PathPlannerLib is to find and install it via the WPILib Vendor Dependency Manager in VSCode.
+For a 2027 robot project, open the WPILib Vendor Dependency Manager in VS Code and choose **Install New Libraries (online)**. These manifests use WPILib 2027.0.0-alpha-8. Select the libraries for your robot language and command framework.
 
-![](vendor_dep_manager.png)
+| Library | Languages | Manifest |
+| --- | --- | --- |
+| PathPlannerLibCore | Java, C++ | [Core vendordep](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json) |
+| PathPlannerLibCommandsV2 | Java, C++ | [Commands V2 vendordep](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json) |
+| PathPlannerLibCommandsV3 | Java | [Commands V3 vendordep](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json) |
 
-Alternatively, PathPlannerLib can be added to your robot code project using the "Install New Libraries (online)" feature
-in VSCode using the following JSON file URL:
+Install Core for graph loading, the path follower, swerve setpoints, and AD* pathfinding. For command-based robots, also install the PathPlanner adapter for your command framework and the corresponding WPILib Commands vendordep listed in that adapter's requirements.
 
-<br/>
+### Migrating a Java or C++ robot project
 
-```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json
-```
+1. Remove the monolithic PathPlannerLib vendordep when you install its replacements.
+2. Recreate legacy Bézier paths and command-tree autos in the graph editor. The robot reads GUI graph files at version `2027.1` or later, under `src/main/deploy/pathplanner/paths` and `src/main/deploy/pathplanner/autos`.
+3. Set the robot model in GUI settings. Supply odometry in the GUI's field-centered coordinates, robot-relative velocity, and measured swerve module states in front-left, front-right, back-left, back-right order. Apply the generated setpoint and feedforwards using the same module order.
+4. Register external command factories and live Boolean conditions in a bindings object. Attach event handlers to the named triggers. Choose whether the auto should reset the robot to its saved starting pose.
+
+The robot examples show each supported combination. See [running a graph on the robot](pplib-Graph-Robot-API.md).
 
 **Legacy Versions**
 
@@ -93,5 +99,3 @@ pip install robotpy-pathplannerlib --pre
 
 </tab>
 </tabs>
-
-<include from="pplib-Build-an-Auto.md" element-id="build-an-auto"></include>

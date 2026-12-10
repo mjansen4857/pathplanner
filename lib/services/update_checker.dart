@@ -9,8 +9,11 @@ import 'package:http/http.dart' as http;
 
 class UpdateChecker {
   final GitHub _github;
-  static const String _jsonURL =
-      'https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json';
+  static const _libraries = [
+    'PathPlannerLibCore',
+    'PathPlannerLibCommandsV2',
+    'PathPlannerLibCommandsV3',
+  ];
 
   UpdateChecker() : _github = GitHub();
 
@@ -43,35 +46,26 @@ class UpdateChecker {
     required Directory projectDir,
     required FileSystem fs,
   }) async {
-    File vendorDepFile = fs.file(
-      join(projectDir.path, 'vendordeps', 'PathplannerLib.json'),
-    );
-
-    // Keep project file access off the UI thread.
-    // ignore: avoid_slow_async_io
-    if (await vendorDepFile.exists()) {
-      String fileContent = await vendorDepFile.readAsString();
-      Map<String, dynamic> localJson = jsonDecode(fileContent);
-
+    for (final library in _libraries) {
+      final file = fs.file(
+        join(projectDir.path, 'vendordeps', '$library.json'),
+      );
+      if (!await file.exists()) continue;
       try {
-        String remote = await http.read(Uri.parse(_jsonURL));
-        Map<String, dynamic> remoteJson = jsonDecode(remote);
-
-        String localVersion = localJson['version'];
-        String remoteVersion = remoteJson['version'];
-
-        Log.verbose(
-          'Current PPLib Version: $localVersion, Latest Release: $remoteVersion',
+        final local = jsonDecode(await file.readAsString());
+        final uri = Uri.https(
+          '3015rangerrobotics.github.io',
+          '/pathplannerlib/$library.json',
         );
-
-        if (Version.parse(remoteVersion) > Version.parse(localVersion)) {
+        final remote = jsonDecode(await http.read(uri));
+        if (Version.parse(remote['version']) >
+            Version.parse(local['version'])) {
           return true;
         }
-      } catch (e) {
-        // Can't get file. Probably not connected to internet
+      } catch (error) {
+        Log.debug('Could not check $library for updates: $error');
       }
     }
-
     return false;
   }
 }

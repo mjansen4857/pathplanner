@@ -1,0 +1,90 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+#include "pathplanner/lib/controllers/PathFollower.h"
+#include "pathplanner/lib/graph/AutoGraph.h"
+#include "pathplanner/lib/pathfinding/LocalADStar.h"
+#include <chrono>
+#include <thread>
+
+using namespace pathplanner;
+
+namespace {
+const auto fixtures =
+		std::filesystem::path(__FILE__).parent_path().parent_path().parent_path()
+				/ "resources/pathplanner";
+void waitForRoute(LocalADStar &planner) {
+	auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+	while (!planner.isNewPathAvailable()
+			&& std::chrono::steady_clock::now() < deadline) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	REQUIRE(planner.isNewPathAvailable());
+}
+}
+
+TEST_CASE("GUI fixtures resolve branches in file order and emit only traversed events") {
+	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/Branching.path"));
+	std::vector<std::string> events;
+	wpi::math::Pose2d start {-2_m, 0_m, wpi::math::Rotation2d {}};
+	auto emit = [&](const std::string& name) {events.push_back(name);};
+	PathFollower follow(path, start, {}, [](auto&) {return false;}, emit);
+	follow.calculate(start, {});
+	follow.calculate( {-1_m, 0_m, {}}, {});
+	follow.calculate( {-1_m, 0_m, {}}, {});
+	follow.calculate( {0_m, 0_m, {}}, {});
+	CHECK_FALSE(follow.isFinished());
+	follow.calculate( {0_m, 0_m, wpi::math::Rotation2d(90_deg)}, {});
+	CHECK(follow.isFinished());
+	CHECK(events == std::vector<std::string> {"rootTarget","finishTarget","midpoint","atFinish"});
+	events.clear();
+	PathFollower alternate(path, start, {}, [](auto&) {return true;}, emit);
+	auto speeds = alternate.calculate(start, {});
+	CHECK(speeds.vx.value() == Catch::Approx(5.0 / std::sqrt(5.0)));
+	CHECK(speeds.vy.value() == Catch::Approx(2.5 / std::sqrt(5.0)));
+	CHECK(speeds.omega.value() == Catch::Approx(5.0 * std::numbers::pi / 3.0));
+	CHECK(alternate.target().id == "pickup");
+	CHECK(events == std::vector<std::string> {"rootTarget","pickupTarget"});
+	auto graph = AutoGraph::fromFile(fixtures / "autos/Branching.auto");
+	REQUIRE(graph.startingPose());
+	CHECK(graph.select(graph.root(), true, [](auto&) {return true;})->id == "abortEdge");
+	CHECK(graph.select(graph.root(), true, [](auto&) {return false;})->id == "complete");
+	CHECK(graph.select(graph.root(), false, [](auto&) {return false;}) == nullptr);
+}
+
+TEST_CASE("AD star supplies a graph for two points in one centered grid cell") {
+	LocalADStar planner;
+	wpi::math::Translation2d start {-1.0_m, 0_m}, goal {-0.99_m, 0_m};
+	planner.setStartPosition(start);
+	planner.setGoalPosition(goal);
+
+	waitForRoute(planner);
+	const PathConstraints limits {2_mps, 2_mps_sq, 180_deg_per_s, 360_deg_per_s_sq};
+	auto path = planner.getCurrentPath(limits, {});
+	REQUIRE(path);
+	CHECK(path->root().waypoint.position == start);
+	CHECK(path->nodes().back().waypoint.position == goal);
+	planner.setGoalPosition( {100_m, 100_m});
+	waitForRoute(planner);
+	CHECK_FALSE(planner.getCurrentPath(limits, {}));
+	planner.setGoalPosition(goal);
+	planner.setDynamicObstacles( { { {-20_m, -20_m}, {20_m, 20_m}}}, start);
+	waitForRoute(planner);
+	CHECK_FALSE(planner.getCurrentPath(limits, {}));
+	planner.setDynamicObstacles( {}, start);
+	waitForRoute(planner);
+	CHECK(planner.getCurrentPath(limits, {}));
+}
+
+TEST_CASE("AD star smoothing keeps the cells on each side of a diagonal clear") {
+	LocalADStar planner;
+	wpi::math::Translation2d start {-0.2_m, -0.2_m}, goal {0.2_m, 0.2_m}, blocked {0_m, -0.2_m};
+	planner.setStartPosition(start);
+	planner.setGoalPosition(goal);
+	planner.setDynamicObstacles( { {blocked, blocked}}, start);
+	waitForRoute(planner);
+	auto path = planner.getCurrentPath( {2_mps, 2_mps_sq, 180_deg_per_s, 360_deg_per_s_sq}, {});
+	REQUIRE(path);
+	REQUIRE(path->nodes().size() >= 3);
+	auto corner = path->nodes().at(1).waypoint.position;
+	CHECK(corner.Y() > corner.X());
+}

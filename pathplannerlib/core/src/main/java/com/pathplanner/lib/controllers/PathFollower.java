@@ -1,0 +1,203 @@
+package com.pathplanner.lib.controllers;
+
+import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.*;
+import com.pathplanner.lib.path.Waypoint;
+import java.util.BitSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import org.wpilib.math.controller.ProfiledPIDController;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+
+/** Per-run graph traversal and holonomic feedback, independent of the WPILib scheduler. */
+public final class PathFollower {
+  private final PathPlannerPath path;
+  private final Predicate<String> condition;
+  private final Consumer<String> event;
+  private final double translationGain;
+  private final double crossTrackGain;
+  private final double rotationGain;
+  private final ProfiledPIDController rotationController;
+  private Translation2d segmentStart;
+  private Rotation2d heldHeading;
+  private Node target;
+  private Branch incoming;
+  private final BitSet emitted = new BitSet();
+  private boolean finished;
+  private Pose2d targetPose;
+
+  /** Uses the GUI's 20 ms loop and default feedback gains. Starts by targeting the root. */
+  public PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      Consumer<String> event) {
+    this(path, initialPose, initialSpeeds, condition, event, 4, 2, 5, 0.02);
+  }
+
+  public PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      Consumer<String> event,
+      double translationGain,
+      double crossTrackGain,
+      double rotationGain,
+      double periodSeconds) {
+    this.path = Objects.requireNonNull(path);
+    this.condition = Objects.requireNonNull(condition);
+    this.event = Objects.requireNonNull(event);
+    this.translationGain = translationGain;
+    this.crossTrackGain = crossTrackGain;
+    this.rotationGain = rotationGain;
+    target = path.root();
+    segmentStart = initialPose.getTranslation();
+    rotationController =
+        new ProfiledPIDController(
+            rotationGain, 0, 0, constraints(target.waypoint()), periodSeconds);
+    rotationController.enableContinuousInput(-Math.PI, Math.PI);
+    rotationController.reset(initialPose.getRotation().getRadians(), initialSpeeds.omega);
+    enterNode(initialPose);
+  }
+
+  private static TrapezoidProfile.Constraints constraints(Waypoint wp) {
+    var limits = wp.limits();
+    // WPILib requires positive profile constraints. A zero limit bypasses this profile in
+    // calculate.
+    if (limits.maxAngularVelocity() == 0 || limits.maxAngularAcceleration() == 0) {
+      limits = Waypoint.Limits.DEFAULT;
+    }
+    return new TrapezoidProfile.Constraints(
+        limits.maxAngularVelocity(), limits.maxAngularAcceleration());
+  }
+
+  private void enterNode(Pose2d pose) {
+    heldHeading = pose.getRotation();
+    updateTargetPose(pose);
+    target.waypoint().events().forEach(event);
+  }
+
+  private void updateTargetPose(Pose2d pose) {
+    Waypoint wp = target.waypoint();
+    Rotation2d fallback =
+        wp.type() == Waypoint.Type.POINT_TOWARDS ? pose.getRotation() : heldHeading;
+    targetPose = new Pose2d(wp.position(), wp.headingAt(pose.getTranslation(), fallback));
+  }
+
+  private void emitBranchEvents(Translation2d position) {
+    if (incoming == null) return;
+    Translation2d end = target.waypoint().position();
+    double length = segmentStart.getDistance(end);
+    if (length == 0) return;
+    double ratio = position.getDistance(end) / length;
+    for (int i = 0; i < incoming.events().size(); i++) {
+      var assignment = incoming.events().get(i);
+      if (!emitted.get(i) && ratio <= 1.0 - assignment.position()) {
+        emitted.set(i);
+        event.accept(assignment.name());
+      }
+    }
+  }
+
+  private double progress(Translation2d pos) {
+    Translation2d delta = target.waypoint().position().minus(segmentStart);
+    double lengthSquared = delta.getX() * delta.getX() + delta.getY() * delta.getY();
+    if (lengthSquared < 1e-6) return 0;
+    Translation2d fromStart = pos.minus(segmentStart);
+    return Math.clamp(
+        (delta.getX() * fromStart.getX() + delta.getY() * fromStart.getY()) / lengthSquared, 0, 1);
+  }
+
+  private boolean eligible(Transition transition, Translation2d pos) {
+    if (transition instanceof Condition named) return condition.test(named.name());
+    double distance = ((Distance) transition).meters();
+    Translation2d end = target.waypoint().position();
+    double length = segmentStart.getDistance(end);
+    return pos.getDistance(end) <= distance
+        || (length >= 1e-6 && progress(pos) > Math.clamp(1 - distance / length, 0, 1));
+  }
+
+  /**
+   * Evaluate the active node and return the desired robot-relative chassis velocity for one tick.
+   */
+  public ChassisVelocities calculate(Pose2d pose, ChassisVelocities speeds) {
+    if (finished) return new ChassisVelocities();
+    var pos = pose.getTranslation();
+    emitBranchEvents(pos);
+    for (Branch edge : path.outgoing(target.id())) {
+      if (eligible(edge.transition(), pos)) {
+        boolean wasUnprofiled = target.waypoint().unprofiled();
+        segmentStart = target.waypoint().position();
+        incoming = edge;
+        target = path.node(edge.targetId());
+        emitted.clear();
+        if (wasUnprofiled && !target.waypoint().unprofiled()) {
+          rotationController.reset(pose.getRotation().getRadians(), speeds.omega);
+        }
+        rotationController.setConstraints(constraints(target.waypoint()));
+        enterNode(pose);
+        emitBranchEvents(pos);
+        break;
+      }
+    }
+    updateTargetPose(pose);
+    var waypoint = target.waypoint();
+    var toTarget = waypoint.position().minus(pos);
+    double distance = toTarget.getNorm();
+    double angleError = targetPose.getRotation().minus(pose.getRotation()).getRadians();
+    if (path.outgoing(target.id()).isEmpty()
+        && distance <= target.endTolerance().distanceMeters()
+        && Math.abs(angleError) <= target.endTolerance().angleRadians()) {
+      finished = true;
+      return new ChassisVelocities();
+    }
+
+    var segment = waypoint.position().minus(segmentStart);
+    var fromStart = pos.minus(segmentStart);
+    double cross = segment.getX() * fromStart.getY() - segment.getY() * fromStart.getX();
+    double crossTrackError = pos.getDistance(segmentStart.plus(segment.times(progress(pos))));
+    double correction = Math.copySign(crossTrackGain * crossTrackError, cross);
+    var direction = toTarget.getAngle().orElse(Rotation2d.ZERO);
+    double linear = Math.min(distance * translationGain, waypoint.limits().maxVelocity());
+    double vx = linear * direction.getCos() + correction * direction.getSin();
+    double vy = linear * direction.getSin() - correction * direction.getCos();
+    double omega;
+    if (waypoint.unprofiled()) {
+      omega = rotationGain * angleError;
+    } else if (waypoint.limits().maxAngularAcceleration() == 0
+        || waypoint.limits().maxAngularVelocity() == 0) {
+      omega = 0;
+      rotationController.reset(pose.getRotation().getRadians(), speeds.omega);
+    } else {
+      omega =
+          rotationController.calculate(
+              pose.getRotation().getRadians(), targetPose.getRotation().getRadians());
+    }
+    return new ChassisVelocities(vx, vy, omega).toRobotRelative(pose.getRotation());
+  }
+
+  public boolean isFinished() {
+    return finished;
+  }
+
+  public Node targetNode() {
+    return target;
+  }
+
+  public Pose2d targetPose() {
+    return targetPose;
+  }
+
+  /** The segment currently being tracked, in the coordinate frame of the path. */
+  public List<Pose2d> activePathPoses() {
+    return List.of(new Pose2d(segmentStart, heldHeading), targetPose);
+  }
+}

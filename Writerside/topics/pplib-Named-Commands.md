@@ -1,5 +1,7 @@
 # Named Commands
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 You must register your named commands so that they can be used in the creation of Event Markers and Autos. All of your
 named commands need to be registered before you create a PathPlanner path or auto in your code. Failure to do so would
 mean that any named command registered after path/auto creation will not be used in those paths and autos.

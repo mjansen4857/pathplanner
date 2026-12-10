@@ -1,5 +1,7 @@
 # Build an Auto
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 <snippet id="build-an-auto">
 ## Configure AutoBuilder
 

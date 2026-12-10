@@ -26,6 +26,7 @@ class DCMotor {
         freeSpeedRadPerSec / (nominalVoltageVolts - rOhms * freeCurrentAmps);
   }
 
+  // Robot settings use the same motor specifications as WPILib 2027.0.0-alpha-8.
   DCMotor.getCIM(int numMotors)
     : this(12, 2.42, 133, 2.7, Units.rpmToRadsPerSec(5310), numMotors);
 
@@ -42,13 +43,13 @@ class DCMotor {
     : this(12, 5.84, 304, 1.5, Units.rpmToRadsPerSec(6080), numMotors);
 
   DCMotor.getKrakenX60(int numMotors)
-    : this(12, 7.09, 366, 2, Units.rpmToRadsPerSec(6000), numMotors);
+    : this(12, 7.157, 374.4, 2, Units.rpmToRadsPerSec(6065), numMotors);
 
   DCMotor.getKrakenX60FOC(int numMotors)
-    : this(12, 9.37, 483, 2, Units.rpmToRadsPerSec(5800), numMotors);
+    : this(12, 9.362, 476.1, 2, Units.rpmToRadsPerSec(5785), numMotors);
 
   DCMotor.getNeoVortex(int numMotors)
-    : this(12, 3.6, 211, 3.6, Units.rpmToRadsPerSec(6784), numMotors);
+    : this(12, 3.6, 211, 3.615, Units.rpmToRadsPerSec(6784), numMotors);
 
   num getCurrent(num speedRadPerSec, num voltage) {
     return -1.0 / kVRadPerSecPerVolt / rOhms * speedRadPerSec +

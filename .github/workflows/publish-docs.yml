@@ -78,11 +78,9 @@ jobs:
           java-version: '25'
           distribution: 'zulu'
 
-      - name: Build PathPlannerLib
+      - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib
-        run: |
-          ./gradlew build
-          ./gradlew publish
+        run: ./gradlew aggregateJavadoc
 
       - name: Get Doxygen theme
         working-directory: pathplannerlib

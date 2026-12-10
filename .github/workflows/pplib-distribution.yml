@@ -1,0 +1,88 @@
+name: Build PathPlannerLib distribution
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
+jobs:
+  publish:
+    name: Package ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linuxx86-64
+            os: ubuntu-24.04
+            container: wpilib/systemcore-cross-debian:trixie
+          - platform: linuxsystemcore
+            os: ubuntu-24.04
+            container: wpilib/systemcore-cross-debian:trixie
+          - platform: linuxarm64
+            os: ubuntu-24.04
+            container: wpilib/aarch64-cross-debian:trixie
+          - platform: windowsx86-64
+            os: windows-2025
+          - platform: osxuniversal
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: pathplannerlib
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        if: ${{ !matrix.container }}
+        with:
+          distribution: zulu
+          java-version: '25'
+      - name: Stage Java, native libraries and vendordeps
+        if: matrix.platform == 'linuxx86-64'
+        run: ./gradlew stageRelease "-PreleaseVersion=$RELEASE_VERSION" -Ponlylinuxx86-64
+      - name: Stage native libraries
+        if: matrix.platform != 'linuxx86-64'
+        run: >-
+          ./gradlew :core:publishCppPublicationToStagingRepository
+          :commandsV2:publishCppPublicationToStagingRepository
+          "-PreleaseVersion=$RELEASE_VERSION" "-Ponly${{ matrix.platform }}"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.platform }}
+          path: pathplannerlib/build/release/
+          if-no-files-found: error
+
+  combine:
+    needs: publish
+    runs-on: ubuntu-24.04
+    container: wpilib/systemcore-cross-debian:trixie
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          path: staging
+          pattern: '{linux*,windows*,osx*}'
+      - name: Verify and combine staged publications
+        run: python3 .github/scripts/combine-pplib-release.py staging release "$RELEASE_VERSION"
+      - name: Run Core-only Java and C++ robot consumers
+        run: python3 .github/scripts/test-pplib-core.py release linuxx86-64
+      - name: Build GradleRIO V2 and V3 examples against the release
+        shell: bash
+        run: |
+          repo="$PWD/release/repo"
+          for project in examples/java examples/java-v3 examples/cpp; do
+            for manifest in "$project"/vendordeps/PathPlannerLib*.json; do
+              cp "release/${manifest##*/}" "$manifest"
+            done
+            (cd "$project" && ./gradlew build "-PpathplannerRepo=$repo" -Ponlylinuxx86-64)
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: PathPlannerLib-${{ inputs.version }}
+          path: release/

@@ -1,0 +1,168 @@
+package com.pathplanner.lib.path;
+
+import static com.pathplanner.lib.path.GraphJson.*;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.stream.Collectors;
+import org.json.simple.JSONObject;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.system.Filesystem;
+
+/**
+ * A swerve path authored in the GUI or constructed directly from waypoints and directed branches.
+ */
+public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlannerPath.Branch> {
+  public record EndTolerance(double distanceMeters, double angleRadians) {
+    public static final EndTolerance DEFAULT = new EndTolerance(0.1, Math.toRadians(2));
+
+    public EndTolerance {
+      nonnegative(distanceMeters, "distance tolerance");
+      nonnegative(angleRadians, "angle tolerance");
+    }
+  }
+
+  public record Node(String id, Waypoint waypoint, EndTolerance endTolerance)
+      implements Graph.Vertex {
+    public Node {
+      Objects.requireNonNull(waypoint);
+      Objects.requireNonNull(endTolerance);
+    }
+  }
+
+  public sealed interface Transition permits Distance, Condition {}
+
+  /** Hand off when within this radius or past its threshold along the incoming segment. */
+  public record Distance(double meters) implements Transition {
+    public Distance {
+      nonnegative(meters, "handoff distance");
+    }
+  }
+
+  public record Condition(String name) implements Transition {
+    public Condition {
+      GraphJson.name(name, "condition");
+    }
+  }
+
+  public record BranchEvent(String name, double position) {
+    public BranchEvent {
+      GraphJson.name(name, "branch event");
+      nonnegative(position, "branch event position");
+      if (position > 1) throw new IllegalArgumentException("Branch event position exceeds 1");
+    }
+  }
+
+  public record Branch(
+      String id, String sourceId, String targetId, Transition transition, List<BranchEvent> events)
+      implements Graph.Edge {
+    public Branch {
+      Objects.requireNonNull(transition);
+      events = List.copyOf(events);
+    }
+  }
+
+  public PathPlannerPath(List<Node> nodes, List<Branch> branches) {
+    super(nodes, branches, false);
+  }
+
+  /** Build a simple path with the default 0.25 m handoff and GUI endpoint tolerances. */
+  public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints) {
+    return fromWaypoints(waypoints, new Distance(0.25));
+  }
+
+  /** Build a linear graph with a specified distance handoff at each intermediate waypoint. */
+  public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints, Distance handoff) {
+    var nodes = new ArrayList<Node>();
+    var edges = new ArrayList<Branch>();
+    for (int i = 0; i < waypoints.size(); i++) {
+      String id = "node-" + i;
+      if (i > 0) {
+        edges.add(new Branch("branch-" + i, nodes.get(i - 1).id(), id, handoff, List.of()));
+      }
+      nodes.add(new Node(id, waypoints.get(i), EndTolerance.DEFAULT));
+    }
+    return new PathPlannerPath(nodes, edges);
+  }
+
+  public static PathPlannerPath fromPathFile(String name) throws IOException {
+    return fromFile(
+        Filesystem.getDeployDirectory()
+            .toPath()
+            .resolve("pathplanner/paths")
+            .resolve(deployName(name) + ".path"));
+  }
+
+  public static PathPlannerPath fromFile(Path file) throws IOException {
+    return GraphJson.read(file, PathPlannerPath::fromJson);
+  }
+
+  public static PathPlannerPath fromJson(JSONObject file) {
+    checkVersion(file);
+    var nodes = new ArrayList<Node>();
+    for (Object item : array(file, "nodes")) {
+      var node = object(item, "node");
+      var tolerance = object(node.get("endTolerance"), "endTolerance");
+      nodes.add(
+          new Node(
+              string(node, "id"),
+              Waypoint.fromJson(object(node.get("waypoint"), "waypoint")),
+              new EndTolerance(
+                  number(tolerance, "distanceMeters"),
+                  Math.toRadians(number(tolerance, "angleDegrees")))));
+    }
+    var branches = new ArrayList<Branch>();
+    for (Object item : array(file, "branches")) {
+      var branch = object(item, "branch");
+      var transition = object(branch.get("transition"), "transition");
+      Transition handoff =
+          switch (string(transition, "type")) {
+            case "distance" -> new Distance(number(transition, "distanceMeters"));
+            case "condition" -> new Condition(string(transition, "conditionName"));
+            default ->
+                throw new IllegalArgumentException(
+                    "Unknown path transition " + transition.get("type"));
+          };
+      var events = new ArrayList<BranchEvent>();
+      if (branch.get("events") != null) {
+        for (Object assignment : array(branch, "events")) {
+          var event = object(assignment, "branch event");
+          events.add(new BranchEvent(string(event, "name"), number(event, "position")));
+        }
+      }
+      branches.add(
+          new Branch(
+              string(branch, "id"),
+              string(branch, "sourceId"),
+              string(branch, "targetId"),
+              handoff,
+              events));
+    }
+    return new PathPlannerPath(nodes, branches);
+  }
+
+  public Set<String> conditionNames() {
+    return branches().stream()
+        .map(Branch::transition)
+        .filter(Condition.class::isInstance)
+        .map(Condition.class::cast)
+        .map(Condition::name)
+        .collect(Collectors.toUnmodifiableSet());
+  }
+
+  public Pose2d getStartingPose() {
+    var waypoint = root().waypoint();
+    return new Pose2d(
+        waypoint.position(), waypoint.headingAt(waypoint.position(), Rotation2d.ZERO));
+  }
+
+  public PathPlannerPath flipPath() {
+    return new PathPlannerPath(
+        nodes().stream()
+            .map(n -> new Node(n.id(), n.waypoint().flipped(), n.endTolerance()))
+            .toList(),
+        branches());
+  }
+}

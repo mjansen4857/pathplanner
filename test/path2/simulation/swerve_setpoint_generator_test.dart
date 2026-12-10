@@ -161,6 +161,7 @@ Path2RobotConfigSnapshot _testConfig({
     maxDriveVelocityMetersPerSecond: 4.5,
     driveCurrentLimitAmps: currentLimitAmps,
     wheelCoefficientOfFriction: coefficientOfFriction,
+    // Fixed motor inputs isolate the setpoint math from changes to WPILib presets.
     motorNominalVoltage: 12.0,
     motorStallTorqueNewtonMeters: 7.09 * 6.75,
     motorStallCurrentAmps: 366.0,

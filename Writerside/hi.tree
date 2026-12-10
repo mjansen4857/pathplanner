@@ -20,17 +20,20 @@
     </toc-element>
     <toc-element topic="PathPlannerLib.topic">
         <toc-element topic="pplib-Getting-Started.md"/>
-        <toc-element topic="pplib-Build-an-Auto.md"/>
-        <toc-element topic="pplib-Named-Commands.md"/>
-        <toc-element topic="pplib-Triggers.md"/>
-        <toc-element topic="pplib-Follow-a-Single-Path.md"/>
-        <toc-element topic="pplib-Create-a-Path-On-the-fly.md"/>
-        <toc-element topic="pplib-Path-Groups.md"/>
-        <toc-element topic="pplib-Custom-Logging.md"/>
-        <toc-element topic="pplib-Swerve-Setpoint-Generator.md"/>
-        <toc-element topic="pplib-Pathfinding.md"/>
-        <toc-element topic="pplib-Choreo-Interop.md"/>
-        <toc-element topic="pplib-Override-Feedback.md"/>
+        <toc-element topic="pplib-Graph-Robot-API.md"/>
+        <toc-element toc-title="Previous Java/C++ APIs and RobotPy">
+            <toc-element topic="pplib-Build-an-Auto.md"/>
+            <toc-element topic="pplib-Named-Commands.md"/>
+            <toc-element topic="pplib-Triggers.md"/>
+            <toc-element topic="pplib-Follow-a-Single-Path.md"/>
+            <toc-element topic="pplib-Create-a-Path-On-the-fly.md"/>
+            <toc-element topic="pplib-Path-Groups.md"/>
+            <toc-element topic="pplib-Custom-Logging.md"/>
+            <toc-element topic="pplib-Swerve-Setpoint-Generator.md"/>
+            <toc-element topic="pplib-Pathfinding.md"/>
+            <toc-element topic="pplib-Choreo-Interop.md"/>
+            <toc-element topic="pplib-Override-Feedback.md"/>
+        </toc-element>
     </toc-element>
 
     <toc-element toc-title="PPLib Java API" href="https://pathplanner.dev/api/java"/>

@@ -1,5 +1,7 @@
 # Create a Path On-the-fly
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 You can create a PathPlannerPath on-the-fly using the available constructors, however, there is a simplified constructor
 and a helper method available that makes doing so a lot easier.
 

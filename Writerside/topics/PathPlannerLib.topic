@@ -8,7 +8,7 @@
     <section-starting-page>
         <title>PathPlannerLib</title>
         <description>
-            PathPlanner's powerful robot-side vendor library
+            Robot-side path graphs, swerve following, and command framework integrations.
         </description>
 
         <spotlight>
@@ -20,36 +20,12 @@
         </spotlight>
 
         <primary>
-            <title>Basic Examples</title>
-            <a href="pplib-Named-Commands.md" summary="Register named commands for use with autos and event markers">Named
-                Commands</a>
-            <a href="pplib-Build-an-Auto.md" summary="Configure and use AutoBuilder to build full autonomous routines">Build
-                an Auto</a>
-            <a href="pplib-Follow-a-Single-Path.md" summary="Follow a single path without building a full auto">Follow a
-                Single Path</a>
-            <a href="pplib-Create-a-Path-On-the-fly.md"
-               summary="Create new paths at runtime given a list of field positions">On-the-fly Paths</a>
-            <a href="pplib-Path-Groups.md"
-               summary="Get a list of paths from an auto file for building auto command groups manually">Path
-                Groups</a>
-            <a href="pplib-Custom-Logging.md"
-               summary="Set custom logging callbacks that will be used by built-in path following commands. This can be used for things like putting the active path on a Field2d widget">Logging</a>
+            <title>Graph libraries</title>
+            <a href="pplib-Graph-Robot-API.md" summary="Bind conditions and events, load paths, and run autonomous routines with Commands V2 or V3">Running a graph on the robot</a>
         </primary>
-
         <secondary>
-            <title>Advanced features</title>
-            <a href="pplib-Triggers.md"
-               summary="Bind commands to triggers tied to a variety of events">Triggers</a>
-            <a href="pplib-Swerve-Setpoint-Generator.md"
-               summary="Generate swerve setpoints that respect individual module kinematic, torque, and friction limits">Swerve
-                Setpoint Generator</a>
-            <a href="pplib-Pathfinding.md"
-               summary="Generate and follow paths from anywhere to anywhere on the field, and avoid obstacles along the way">Pathfinding</a>
-            <a href="pplib-Choreo-Interop.md" summary="Use PathPlannerLib to follow Choreo trajectories">Choreo
-                Interop</a>
-            <a href="pplib-Override-Feedback.md"
-               summary="Override the feedback while path following to aim at game pieces or scoring locations">Feedback
-                Override</a>
+            <title>Previous Java/C++ APIs and RobotPy</title>
+            <a href="pplib-Build-an-Auto.md" summary="Examples for the previous path format">Build a command-tree auto</a>
         </secondary>
     </section-starting-page>
 

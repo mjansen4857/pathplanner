@@ -1,5 +1,7 @@
 # Custom Logging
 
+> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+
 PathPlannerLib provides the ability to set custom logging callbacks that will be called when the built-in path following
 commands are running. You can set these callbacks through the `PathPlannerLogging` class.
 

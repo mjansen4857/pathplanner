@@ -3,6 +3,7 @@ import org.wpilib.toolchain.NativePlatforms
 apply from: rootProject.file('config.gradle')
 
 dependencies {
+    api 'com.google.code.gson:gson:2.13.1'
     api "org.wpilib.wpimath:wpimath-java:$wpilibVersion"
     api "org.wpilib.wpiunits:wpiunits-java:$wpilibVersion"
     api "org.wpilib.wpilibj:wpilibj-java:$wpilibVersion"

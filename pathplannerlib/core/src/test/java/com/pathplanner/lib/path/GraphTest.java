@@ -7,6 +7,8 @@ import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
 import com.pathplanner.lib.path.PathPlannerPath.*;
 import com.pathplanner.lib.pathfinding.LocalADStar;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,6 +26,17 @@ class GraphTest {
 
   private static Pose2d pose(double x, double y, double degrees) {
     return new Pose2d(x, y, Rotation2d.fromDegrees(degrees));
+  }
+
+  @Test
+  void rejectsInvalidSyntaxAndQuotedNumbers(@TempDir Path dir) throws IOException {
+    var file = dir.resolve("invalid.path");
+    Files.writeString(file, "{distance: 2}");
+    assertThrows(
+        IOException.class, () -> GraphJson.read(file, json -> GraphJson.number(json, "distance")));
+    Files.writeString(file, "{\"distance\": \"2\"}");
+    assertThrows(
+        IOException.class, () -> GraphJson.read(file, json -> GraphJson.number(json, "distance")));
   }
 
   @Test

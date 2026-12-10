@@ -2,13 +2,13 @@ package com.pathplanner.lib.graph;
 
 import static com.pathplanner.lib.path.GraphJson.*;
 
+import com.google.gson.JsonObject;
 import com.pathplanner.lib.path.Graph;
 import com.pathplanner.lib.path.GraphJson;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
-import org.json.simple.JSONObject;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
@@ -95,10 +95,10 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
     return GraphJson.read(file, AutoGraph::fromJson);
   }
 
-  public static AutoGraph fromJson(JSONObject file) {
+  public static AutoGraph fromJson(JsonObject file) {
     checkVersion(file);
     var nodes = new ArrayList<Node>();
-    for (Object item : array(file, "nodes")) {
+    for (var item : array(file, "nodes")) {
       var node = object(item, "auto node");
       Type type =
           switch (string(node, "type")) {
@@ -115,7 +115,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
               names(node)));
     }
     var branches = new ArrayList<Branch>();
-    for (Object item : array(file, "branches")) {
+    for (var item : array(file, "branches")) {
       var branch = object(item, "auto branch");
       var transition = object(branch.get("transition"), "transition");
       String condition =
@@ -135,9 +135,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
               names(branch)));
     }
     var pose = object(file.get("startingPose"), "startingPose");
-    if (!(file.get("startingPoseInitialized") instanceof Boolean initialized)) {
-      throw new IllegalArgumentException("Expected boolean for startingPoseInitialized");
-    }
+    boolean initialized = bool(file, "startingPoseInitialized");
     return new AutoGraph(
         nodes,
         branches,

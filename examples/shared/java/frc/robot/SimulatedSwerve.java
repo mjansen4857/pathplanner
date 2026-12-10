@@ -4,7 +4,6 @@ import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.controllers.SwerveDrive;
 import com.pathplanner.lib.util.swerve.SwerveSetpoint;
 import java.io.IOException;
-import org.json.simple.parser.ParseException;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.math.geometry.Pose2d;
@@ -28,7 +27,7 @@ public final class SimulatedSwerve {
       return new SwerveDrive(config, 10 * 2 * Math.PI, () -> pose, next -> pose = next,
           () -> speeds, () -> modules, this::setSetpoint,
           () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED);
-    } catch (IOException | ParseException e) {
+    } catch (IOException e) {
       throw new IllegalStateException("Cannot read deploy/pathplanner/settings.json", e);
     }
   }

@@ -2,11 +2,10 @@ package com.pathplanner.lib.config;
 
 import static org.wpilib.units.Units.*;
 
+import com.google.gson.JsonObject;
+import com.pathplanner.lib.path.GraphJson;
 import java.io.*;
 import org.ejml.simple.SimpleMatrix;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.*;
@@ -181,31 +180,27 @@ public class RobotConfig {
    * Load the robot config from the shared settings file created by the GUI
    *
    * @return RobotConfig matching the robot settings in the GUI
-   * @throws IOException if an I/O error occurs
-   * @throws ParseException if a JSON parsing error occurs
+   * @throws IOException if the settings file cannot be read or decoded
    */
-  public static RobotConfig fromGUISettings() throws IOException, ParseException {
-    try (var reader =
-        java.nio.file.Files.newBufferedReader(
-            Filesystem.getDeployDirectory().toPath().resolve("pathplanner/settings.json"))) {
-      return fromJson((JSONObject) new JSONParser().parse(reader));
-    }
+  public static RobotConfig fromGUISettings() throws IOException {
+    return GraphJson.read(
+        Filesystem.getDeployDirectory().toPath().resolve("pathplanner/settings.json"),
+        RobotConfig::fromJson);
   }
 
   /** Construct the swerve configuration saved by the GUI. */
-  public static RobotConfig fromJson(JSONObject json) {
-    double massKG = ((Number) json.get("robotMass")).doubleValue();
-    double MOI = ((Number) json.get("robotMOI")).doubleValue();
-    double wheelRadius = ((Number) json.get("driveWheelRadius")).doubleValue();
-    double gearing = ((Number) json.get("driveGearing")).doubleValue();
+  public static RobotConfig fromJson(JsonObject json) {
+    double massKG = GraphJson.number(json, "robotMass");
+    double MOI = GraphJson.number(json, "robotMOI");
+    double wheelRadius = GraphJson.number(json, "driveWheelRadius");
+    double gearing = GraphJson.number(json, "driveGearing");
     if (!(gearing > 0) || !Double.isFinite(gearing)) {
       throw new IllegalArgumentException("Expected positive drive gearing");
     }
-    double frictionCurrent =
-        ((Number) json.getOrDefault("frictionTorqueCurrent", 0.0)).doubleValue();
-    double wheelCOF = ((Number) json.get("wheelCOF")).doubleValue();
-    String driveMotor = (String) json.get("driveMotorType");
-    double driveCurrentLimit = ((Number) json.get("driveCurrentLimit")).doubleValue();
+    double frictionCurrent = GraphJson.number(json, "frictionTorqueCurrent", 0.0);
+    double wheelCOF = GraphJson.number(json, "wheelCOF");
+    String driveMotor = GraphJson.string(json, "driveMotorType");
+    double driveCurrentLimit = GraphJson.number(json, "driveCurrentLimit");
     org.wpilib.math.system.DCMotor gearbox =
         switch (driveMotor) {
           case "krakenX60" -> DCMotor.getKrakenX60(1);
@@ -226,8 +221,8 @@ public class RobotConfig {
     for (int i = 0; i < prefixes.length; i++) {
       offsets[i] =
           new Translation2d(
-              ((Number) json.get(prefixes[i] + "ModuleX")).doubleValue(),
-              ((Number) json.get(prefixes[i] + "ModuleY")).doubleValue());
+              GraphJson.number(json, prefixes[i] + "ModuleX"),
+              GraphJson.number(json, prefixes[i] + "ModuleY"));
     }
     return new RobotConfig(massKG, MOI, moduleConfig, offsets);
   }
@@ -243,7 +238,7 @@ public class RobotConfig {
     RobotConfig guiConfig;
     try {
       guiConfig = RobotConfig.fromGUISettings();
-    } catch (IOException | ParseException e) {
+    } catch (IOException e) {
       BAD_GUI_CONFIG.set(true);
       return false;
     }

@@ -2,10 +2,10 @@ package com.pathplanner.lib.path;
 
 import static com.pathplanner.lib.path.GraphJson.*;
 
+import com.google.gson.JsonObject;
 import com.pathplanner.lib.util.FlippingUtil;
 import java.util.List;
 import java.util.Objects;
-import org.json.simple.JSONObject;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 
@@ -61,7 +61,7 @@ public record Waypoint(
     return new Waypoint(Type.POINT_TOWARDS, p, offset, target, unprofiled, limits, List.of());
   }
 
-  static Waypoint fromJson(JSONObject json) {
+  static Waypoint fromJson(JsonObject json) {
     var pos = GraphJson.position(json, "position");
     var limits =
         new Limits(

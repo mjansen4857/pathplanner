@@ -2,11 +2,11 @@ package com.pathplanner.lib.path;
 
 import static com.pathplanner.lib.path.GraphJson.*;
 
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.stream.Collectors;
-import org.json.simple.JSONObject;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
@@ -99,10 +99,10 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
     return GraphJson.read(file, PathPlannerPath::fromJson);
   }
 
-  public static PathPlannerPath fromJson(JSONObject file) {
+  public static PathPlannerPath fromJson(JsonObject file) {
     checkVersion(file);
     var nodes = new ArrayList<Node>();
-    for (Object item : array(file, "nodes")) {
+    for (var item : array(file, "nodes")) {
       var node = object(item, "node");
       var tolerance = object(node.get("endTolerance"), "endTolerance");
       nodes.add(
@@ -114,7 +114,7 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
                   Math.toRadians(number(tolerance, "angleDegrees")))));
     }
     var branches = new ArrayList<Branch>();
-    for (Object item : array(file, "branches")) {
+    for (var item : array(file, "branches")) {
       var branch = object(item, "branch");
       var transition = object(branch.get("transition"), "transition");
       Transition handoff =
@@ -126,8 +126,8 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
                     "Unknown path transition " + transition.get("type"));
           };
       var events = new ArrayList<BranchEvent>();
-      if (branch.get("events") != null) {
-        for (Object assignment : array(branch, "events")) {
+      if (!absent(branch, "events")) {
+        for (var assignment : array(branch, "events")) {
           var event = object(assignment, "branch event");
           events.add(new BranchEvent(string(event, "name"), number(event, "position")));
         }

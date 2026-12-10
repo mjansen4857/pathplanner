@@ -1,16 +1,14 @@
 package com.pathplanner.lib.pathfinding;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.pathplanner.lib.path.*;
-import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
@@ -81,10 +79,9 @@ public class LocalADStar implements Pathfinder {
     requestRealStartPos = Translation2d.ZERO;
     requestRealGoalPos = Translation2d.ZERO;
     if (navGridFile.exists()) {
-      try (var reader = new BufferedReader(new FileReader(navGridFile))) {
-        var grid = GraphJson.object(new JSONParser().parse(reader), "navgrid");
-        loadGrid(grid);
-      } catch (IOException | ParseException | IllegalArgumentException ignored) {
+      try {
+        loadGrid(GraphJson.read(navGridFile.toPath(), json -> json));
+      } catch (IOException | IllegalArgumentException ignored) {
         // A missing or malformed file uses the default empty grid in its entirety.
       }
     }
@@ -96,7 +93,7 @@ public class LocalADStar implements Pathfinder {
     planningThread.start();
   }
 
-  private void loadGrid(JSONObject file) {
+  private void loadGrid(JsonObject file) {
     double size = GraphJson.number(file, "nodeSizeMeters");
     var field = GraphJson.position(file, "field_size");
     var rows = GraphJson.array(file, "grid");
@@ -111,15 +108,15 @@ public class LocalADStar implements Pathfinder {
 
     Set<GridPosition> obstacles = new HashSet<>();
     for (int row = 0; row < rows.size(); row++) {
-      if (!(rows.get(row) instanceof List<?> cells)
+      if (!(rows.get(row) instanceof JsonArray cells)
           || cells.isEmpty()
           || cells.size() != expectedCols) {
         throw new IllegalArgumentException("Invalid navgrid row " + row);
       }
       for (int col = 0; col < cells.size(); col++) {
-        if (!(cells.get(col) instanceof Boolean blocked))
+        if (!(cells.get(col) instanceof JsonPrimitive cell) || !cell.isBoolean())
           throw new IllegalArgumentException("Invalid navgrid cell");
-        if (blocked) obstacles.add(new GridPosition(col, row));
+        if (cell.getAsBoolean()) obstacles.add(new GridPosition(col, row));
       }
     }
     nodeSize = size;

@@ -1,5 +1,13 @@
 package com.pathplanner.lib.path;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -7,28 +15,27 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.regex.Pattern;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException;
 import org.wpilib.math.geometry.Translation2d;
 
 /** Common JSON readers for deployed graph files. All angles stay in their authored units here. */
 public final class GraphJson {
+  private static final Gson GSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+
   private GraphJson() {}
 
   private static final Pattern VERSION =
       Pattern.compile(
           "(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:\\.(0|[1-9][0-9]*))?(?:-([a-zA-Z0-9.-]+))?(?:\\+[a-zA-Z0-9.-]+)?");
 
-  public static <T> T read(Path file, Function<JSONObject, T> decode) throws IOException {
+  public static <T> T read(Path file, Function<JsonObject, T> decode) throws IOException {
     try (var reader = Files.newBufferedReader(file)) {
-      return decode.apply(object(new JSONParser().parse(reader), "file"));
-    } catch (ParseException | IllegalArgumentException e) {
+      return decode.apply(object(GSON.fromJson(reader, JsonElement.class), "file"));
+    } catch (JsonParseException | IllegalArgumentException e) {
       throw new IOException("Invalid PathPlanner file " + file + ": " + e.getMessage(), e);
     }
   }
 
-  public static void checkVersion(JSONObject json) {
+  public static void checkVersion(JsonObject json) {
     var version = string(json, "version");
     var parsed = VERSION.matcher(version);
     if (!parsed.matches()) throw new IllegalArgumentException("Invalid graph version: " + version);
@@ -44,13 +51,13 @@ public final class GraphJson {
     }
   }
 
-  public static JSONObject object(Object value, String label) {
-    if (value instanceof JSONObject obj) return obj;
+  public static JsonObject object(JsonElement value, String label) {
+    if (value instanceof JsonObject obj) return obj;
     throw new IllegalArgumentException("Expected object for " + label);
   }
 
-  public static List<?> array(JSONObject obj, String key) {
-    if (obj.get(key) instanceof List<?> list) return list;
+  public static JsonArray array(JsonObject obj, String key) {
+    if (obj.get(key) instanceof JsonArray list) return list;
     throw new IllegalArgumentException("Expected array for " + key);
   }
 
@@ -63,9 +70,9 @@ public final class GraphJson {
     return value;
   }
 
-  public static List<String> names(JSONObject obj) {
-    if (obj.get("events") == null) return List.of();
-    return array(obj, "events").stream().map(v -> name(v, "event")).toList();
+  public static List<String> names(JsonObject obj) {
+    if (absent(obj, "events")) return List.of();
+    return array(obj, "events").asList().stream().map(v -> stringValue(v, "event")).toList();
   }
 
   public static List<String> checkedNames(List<String> values) {
@@ -73,30 +80,43 @@ public final class GraphJson {
     return List.copyOf(values);
   }
 
-  public static String name(Object value, String key) {
-    if (value instanceof String s && !s.isBlank()) return s;
+  public static String name(String value, String key) {
+    if (value != null && !value.isBlank()) return value;
     throw new IllegalArgumentException("Expected nonempty name for " + key);
   }
 
-  public static String string(JSONObject obj, String key) {
-    return name(obj.get(key), key);
+  public static String string(JsonObject obj, String key) {
+    return stringValue(obj.get(key), key);
   }
 
-  public static boolean bool(JSONObject obj, String key, boolean fallback) {
-    Object value = obj.get(key);
-    if (value == null) return fallback;
-    if (value instanceof Boolean b) return b;
+  private static String stringValue(JsonElement value, String key) {
+    if (value instanceof JsonPrimitive p && p.isString()) return name(p.getAsString(), key);
+    throw new IllegalArgumentException("Expected string for " + key);
+  }
+
+  static boolean absent(JsonObject obj, String key) {
+    return !obj.has(key) || obj.get(key).isJsonNull();
+  }
+
+  public static boolean bool(JsonObject obj, String key, boolean fallback) {
+    return absent(obj, key) ? fallback : bool(obj, key);
+  }
+
+  public static boolean bool(JsonObject obj, String key) {
+    if (obj.get(key) instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
     throw new IllegalArgumentException("Expected boolean for " + key);
   }
 
-  public static double number(JSONObject obj, String key) {
-    if (obj.get(key) instanceof Number n && Double.isFinite(n.doubleValue()))
-      return n.doubleValue();
+  public static double number(JsonObject obj, String key) {
+    if (obj.get(key) instanceof JsonPrimitive p && p.isNumber()) {
+      double value = p.getAsDouble();
+      if (Double.isFinite(value)) return value;
+    }
     throw new IllegalArgumentException("Expected finite number for " + key);
   }
 
-  public static double number(JSONObject obj, String key, double fallback) {
-    return obj.get(key) == null ? fallback : number(obj, key);
+  public static double number(JsonObject obj, String key, double fallback) {
+    return absent(obj, key) ? fallback : number(obj, key);
   }
 
   public static double nonnegative(double value, String key) {
@@ -104,7 +124,7 @@ public final class GraphJson {
     return value;
   }
 
-  public static Translation2d position(JSONObject obj, String key) {
+  public static Translation2d position(JsonObject obj, String key) {
     var p = object(obj.get(key), key);
     return new Translation2d(number(p, "x"), number(p, "y"));
   }

@@ -44,7 +44,6 @@ subprojects {
         from(rootProject.file('LICENSE')) { into 'META-INF' }
     }
     javadoc {
-        exclude 'org/json/simple/**'
         options.addBooleanOption('Xdoclint:none', true)
     }
     dependencies {
@@ -94,7 +93,6 @@ tasks.register('aggregateJavadoc', Javadoc) {
     source subprojects.collect { it.sourceSets.main.allJava }
     classpath = files(subprojects.collect { it.sourceSets.main.compileClasspath })
     destinationDir = layout.buildDirectory.dir('docs/javadoc').get().asFile
-    exclude 'org/json/simple/**'
     options.addBooleanOption('Xdoclint:none', true)
 }
 

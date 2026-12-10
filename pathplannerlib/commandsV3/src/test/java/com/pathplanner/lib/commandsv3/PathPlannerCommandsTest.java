@@ -32,22 +32,17 @@ class PathPlannerCommandsTest {
     var scheduler = Scheduler.createIndependentScheduler();
     var bindings = new AutoBindings(scheduler);
     var trace = new ArrayList<String>();
-    var created = new AtomicInteger();
+    var starts = new AtomicInteger();
     var ready = new AtomicBoolean();
     bindings.registerCondition("Ready", ready::get);
     bindings.registerCommand(
-        "Collect",
-        () -> {
-          created.incrementAndGet();
-          return Command.noRequirements(
-                  co -> {
-                    while (true) {
-                      co.yield();
-                    }
-                  })
-              .whenCanceled(() -> trace.add("canceled"))
-              .named("Collect");
-        });
+        Command.noRequirements(
+                co -> {
+                  starts.incrementAndGet();
+                  while (true) co.yield();
+                })
+            .whenCanceled(() -> trace.add("canceled"))
+            .named("Collect"));
     bindings.registerCommand(
         "Score", () -> Command.noRequirements(co -> trace.add("score")).named("Score"));
     bindings
@@ -86,7 +81,7 @@ class PathPlannerCommandsTest {
     scheduler.schedule(auto);
     scheduler.run();
     assertTrue(scheduler.isRunning(auto));
-    assertEquals(1, created.get());
+    assertEquals(1, starts.get());
     ready.set(true);
     for (int i = 0; i < 4; i++) {
       scheduler.run();
@@ -98,7 +93,7 @@ class PathPlannerCommandsTest {
     scheduler.schedule(auto);
     scheduler.run();
     scheduler.cancel(auto);
-    assertEquals(2, created.get());
+    assertEquals(2, starts.get());
     assertEquals(List.of("pulse", "canceled", "score", "pulse", "canceled"), trace);
   }
 }

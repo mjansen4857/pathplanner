@@ -25,7 +25,7 @@ public class GraphBindings<C> {
     conditions.put(requireName(name), Objects.requireNonNull(condition));
   }
 
-  /** Creates a fresh external command for this activation of its node. */
+  /** Gets the external command for this activation of its node. */
   public final C getCommand(String name) {
     var factory = commands.get(name);
     if (factory == null) {

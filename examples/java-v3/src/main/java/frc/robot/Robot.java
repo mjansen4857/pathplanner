@@ -16,7 +16,7 @@ public final class Robot extends TimedRobot {
 
   public Robot() {
     var bindings = new AutoBindings();
-    bindings.registerCommand("Collect", () -> Command.noRequirements(
+    bindings.registerCommand(Command.noRequirements(
         co -> System.out.println("Collected game piece")).named("Collect"));
     bindings.event("Halfway").onTrue(Command.noRequirements(
         co -> System.out.println("Halfway to pickup")).named("Pickup progress"));

@@ -41,7 +41,7 @@ Keep the captured subsystems alive while the commands can run. To follow a singl
 
 ```java
 var bindings = new AutoBindings();
-bindings.registerCommand("Collect", intake::collectCommand);
+bindings.registerCommand(intake.collectCommand());
 bindings.registerCondition("Has piece", intake::hasPiece);
 bindings.event("Halfway").onTrue(
     Command.noRequirements(co -> System.out.println("Halfway to pickup")));
@@ -50,12 +50,14 @@ var paths = new PathPlannerCommands(drivetrainMechanism, drive, bindings);
 var auto = paths.auto("Example Auto", true);
 ```
 
+The command returned by `intake.collectCommand()` is named `Collect`. V3 uses that name to match the external node in the GUI and schedules the same command on each activation. Use `registerCommand("Collect", intake::collectCommand)` when each activation needs a fresh instance.
+
 `AutoBindings` uses WPILib's default scheduler, or accepts the scheduler your robot runs. Use the same scheduler for the returned command. Each active command owns its mechanism requirements. V3 examples use the `com.pathplanner.lib.commandsv3` package.
 
 </tab>
 </tabs>
 
-Each bindings instance owns its external command factories, named event triggers, and live conditions. Use separate instances when two autos should give the same name different meanings. An external node runs a fresh command from its factory. A named event pulses a trigger. Bind the trigger explicitly to run a command for that event.
+Each bindings instance owns its external command bindings, named event triggers, and live conditions. Use separate instances when two autos should give the same name different meanings. An external node runs its registered command. A named event pulses a trigger. Bind the trigger explicitly to run a command for that event.
 
 ## Path execution
 

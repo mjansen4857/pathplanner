@@ -66,7 +66,6 @@ jobs:
   build-api:
     name: "[Docs] Build API Docs"
     runs-on: ubuntu-24.04
-    container: wpilib/systemcore-cross-debian:trixie
     needs: test-docs
     steps:
       - name: Checkout repo
@@ -77,10 +76,19 @@ jobs:
         with:
           java-version: '25'
           distribution: 'zulu'
+          cache: gradle
+          cache-dependency-path: |
+            pathplannerlib/**/*.gradle
+            pathplannerlib/gradle/wrapper/gradle-wrapper.properties
 
       - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib
-        run: ./gradlew aggregateJavadoc
+        run: |
+          for delay in 0 30 90; do
+            sleep "$delay"
+            ./gradlew aggregateJavadoc -Ptoolchain-optional-systemCore -Ptoolchain-optional-arm64 && exit 0
+          done
+          exit 1
 
       - name: Get Doxygen theme
         working-directory: pathplannerlib

@@ -2,5 +2,7 @@
 
 using namespace pathplanner;
 
-FlippingUtil::FieldSymmetry FlippingUtil::symmetryType =
-		FlippingUtil::FieldSymmetry::kRotational;
+FlippingUtil::FieldSymmetry& FlippingUtil::sharedSymmetry() {
+	static FieldSymmetry symmetry = kRotational;
+	return symmetry;
+}

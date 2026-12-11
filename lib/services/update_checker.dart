@@ -50,7 +50,7 @@ class UpdateChecker {
       final file = fs.file(
         join(projectDir.path, 'vendordeps', '$library.json'),
       );
-      if (!await file.exists()) continue;
+      if (!file.existsSync()) continue;
       try {
         final local = jsonDecode(await file.readAsString());
         final uri = Uri.https(

@@ -13,7 +13,12 @@ public:
 		kRotational, kMirrored
 	};
 
-	static FieldSymmetry symmetryType;
+private:
+	static FieldSymmetry& sharedSymmetry();
+
+public:
+	// All consumers, including Windows DLLs, use the setting owned by Core.
+	static inline FieldSymmetry &symmetryType = sharedSymmetry();
 
 	/**
 	 * Flip a field position to the other side of the field, around the field center

@@ -43,6 +43,9 @@ jobs:
         with:
           distribution: zulu
           java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
       - name: Stage Java, native libraries and vendordeps
         if: matrix.platform == 'linuxx86-64'
         run: ./gradlew stageRelease "-PreleaseVersion=$RELEASE_VERSION" -Ponlylinuxx86-64
@@ -64,6 +67,9 @@ jobs:
     container: wpilib/systemcore-cross-debian:trixie
     steps:
       - uses: actions/checkout@v6
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
       - uses: actions/download-artifact@v7
         with:
           path: staging

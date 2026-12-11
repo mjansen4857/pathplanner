@@ -76,19 +76,14 @@ jobs:
         with:
           java-version: '25'
           distribution: 'zulu'
-          cache: gradle
-          cache-dependency-path: |
-            pathplannerlib/**/*.gradle
-            pathplannerlib/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: false
 
       - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib
-        run: |
-          for delay in 0 30 90; do
-            sleep "$delay"
-            ./gradlew aggregateJavadoc -Ptoolchain-optional-systemCore -Ptoolchain-optional-arm64 && exit 0
-          done
-          exit 1
+        run: ./gradlew aggregateJavadoc -Ptoolchain-optional-systemCore -Ptoolchain-optional-arm64
 
       - name: Get Doxygen theme
         working-directory: pathplannerlib

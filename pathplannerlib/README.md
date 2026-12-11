@@ -32,3 +32,5 @@ cd examples/cpp
 ```
 
 For Java, run `./gradlew run` from `examples/java` (Commands V2) or `examples/java-v3` (Commands V3). In the simulator, enable Autonomous to watch the robot follow the pickup and scoring paths on Field2d.
+
+Enable Teleop to run the path built in robot code. It takes the right branch by default. Set the **Take left teleop route** tunable before enabling Teleop to try the other branch. Both routes emit a midpoint event and merge at the same finish.

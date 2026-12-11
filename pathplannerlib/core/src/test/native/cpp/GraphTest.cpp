@@ -22,6 +22,37 @@ void waitForRoute(LocalADStar &planner) {
 }
 }
 
+TEST_CASE("Fluent chains preserve fork order, handoffs and shared destinations") {
+	auto start = PathNode::translation(0_m, 0_m);
+	auto fork = PathNode::translation(1_m, 0_m).withEventOnTarget("enter");
+	auto turn = PathNode::pointTowards(2_m, 1_m, {}).withMaxVelocity(1.5_mps);
+	auto end = PathNode::pose(0_m, 0_m, {}).withEndTolerance(0.04_m, 3_deg);
+	auto left = PathBranch::from(fork).to(turn).withCondition("left").withEventAt(0.5, "half").withWaypoint(end);
+	auto builder = PathPlannerPath::startAt(start).withWaypoint(fork, 0.6_m).withBranch(left)
+	.withBranch(PathBranch::from(fork).to(end));
+	left.withEventAt(0.8, "afterSnapshot");
+	auto path = builder.build();
+	REQUIRE(path->nodes().size() == 4);
+	CHECK(path->node(fork.id).waypoint.events == std::vector<std::string> {"enter"});
+	CHECK(path->node(turn.id).waypoint.maxVelocity == 1.5_mps);
+	CHECK(path->node(end.id).endTolerance.distance == 0.04_m);
+	const auto& edges = path->branches();
+	CHECK(edges.at(path->outgoing(start.id).at(0)).transition.distance == 0.25_m);
+	const auto& exits = path->outgoing(fork.id);
+	REQUIRE(exits.size() == 2);
+	const auto& first = edges.at(exits[0]);
+	CHECK(first.transition.condition == "left");
+	REQUIRE(first.events.size() == 1);
+	CHECK(first.events.front().name == "half");
+	CHECK(first.events.front().position == 0.5);
+	CHECK(edges.at(exits[1]).transition.distance == 0.6_m);
+	CHECK(edges.at(exits[1]).targetId == end.id);
+	const auto& merged = edges.at(path->outgoing(turn.id).at(0));
+	CHECK(merged.targetId == end.id);
+	CHECK(merged.events.empty());
+	CHECK_THROWS_AS(builder.withBranch(PathBranch::from(end).to(start)).build(), std::invalid_argument);
+}
+
 TEST_CASE("Speed uses the shortest reachable polyline after each handoff") {
 	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/DistanceToEnd.path"));
 	wpi::math::Pose2d start {-0.05_m, 0_m, {}};

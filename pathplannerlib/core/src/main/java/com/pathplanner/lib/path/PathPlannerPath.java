@@ -9,6 +9,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
 
 /**
@@ -29,6 +30,66 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
     public Node {
       Objects.requireNonNull(waypoint);
       Objects.requireNonNull(endTolerance);
+    }
+
+    private static Node create(Waypoint waypoint) {
+      return new Node(UUID.randomUUID().toString(), waypoint, EndTolerance.DEFAULT);
+    }
+
+    public static Node translation(double x, double y) {
+      return create(Waypoint.translation(new Translation2d(x, y), Waypoint.Limits.DEFAULT));
+    }
+
+    public static Node pose(double x, double y, Rotation2d heading) {
+      return create(Waypoint.pose(new Translation2d(x, y), heading, Waypoint.Limits.DEFAULT));
+    }
+
+    public static Node pointTowards(double x, double y, Translation2d target) {
+      return pointTowards(x, y, target, Rotation2d.ZERO, false);
+    }
+
+    public static Node pointTowards(
+        double x, double y, Translation2d target, Rotation2d offset, boolean unprofiled) {
+      return create(
+          Waypoint.pointTowards(
+              new Translation2d(x, y), target, offset, unprofiled, Waypoint.Limits.DEFAULT));
+    }
+
+    public Node withMaxVelocity(double metersPerSecond) {
+      var limits = waypoint.limits();
+      return new Node(
+          id,
+          new Waypoint(
+              waypoint.type(),
+              waypoint.position(),
+              waypoint.rotation(),
+              waypoint.targetPosition(),
+              waypoint.unprofiled(),
+              new Waypoint.Limits(
+                  metersPerSecond, limits.maxAngularVelocity(), limits.maxAngularAcceleration()),
+              waypoint.events()),
+          endTolerance);
+    }
+
+    /** Pulses the event when this waypoint becomes the active target. */
+    public Node withEventOnTarget(String name) {
+      var events = new ArrayList<>(waypoint.events());
+      events.add(name);
+      return new Node(
+          id,
+          new Waypoint(
+              waypoint.type(),
+              waypoint.position(),
+              waypoint.rotation(),
+              waypoint.targetPosition(),
+              waypoint.unprofiled(),
+              waypoint.limits(),
+              events),
+          endTolerance);
+    }
+
+    public Node withEndTolerance(double meters, Rotation2d angle) {
+      return new Node(id, waypoint, new EndTolerance(meters, angle.getRadians()));
     }
   }
 
@@ -62,6 +123,22 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
       Objects.requireNonNull(transition);
       events = List.copyOf(events);
     }
+
+    /** Starts a separate route at a named waypoint of the graph. */
+    public static BranchStart from(Node source) {
+      return new BranchStart(source);
+    }
+  }
+
+  public record BranchStart(Node source) {
+    public PathBuilder to(Node target) {
+      return startAt(source).withWaypoint(target);
+    }
+  }
+
+  /** Starts a fluent path in field-center coordinates. */
+  public static PathBuilder startAt(Node root) {
+    return new PathBuilder(root);
   }
 
   private final Map<String, Double> distancesToEnd = new HashMap<>();

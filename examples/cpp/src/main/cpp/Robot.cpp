@@ -14,6 +14,12 @@ void Robot::AutonomousExit() {
   m_autonomous.reset();
 }
 
+void Robot::TeleopInit() {
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(m_teleopPath);
+}
+
+void Robot::TeleopExit() { m_teleopPath.Cancel(); }
+
 #ifndef RUNNING_WPILIB_TESTS
 int main() { return wpi::StartRobot<Robot>(); }
 #endif

@@ -22,9 +22,19 @@ public final class Robot extends TimedRobot {
   }
 
   @Override
-  public void teleopInit() {
+  public void autonomousExit() {
     if (autonomous != null) {
       autonomous.cancel();
     }
+  }
+
+  @Override
+  public void teleopInit() {
+    CommandScheduler.getInstance().schedule(container.getTeleopPathCommand());
+  }
+
+  @Override
+  public void teleopExit() {
+    container.getTeleopPathCommand().cancel();
   }
 }

@@ -29,6 +29,38 @@ class GraphTest {
   }
 
   @Test
+  void fluentChainsPreserveForkOrderHandoffsAndSharedDestinations() {
+    var start = Node.translation(0, 0);
+    var fork = Node.translation(1, 0).withEventOnTarget("enter");
+    var turn = Node.pointTowards(2, 1, Translation2d.ZERO).withMaxVelocity(1.5);
+    var end = Node.pose(0, 0, Rotation2d.ZERO).withEndTolerance(0.04, Rotation2d.fromDegrees(3));
+    var left =
+        Branch.from(fork).to(turn).withCondition("left").withEventAt(0.5, "half").withWaypoint(end);
+    var builder =
+        PathPlannerPath.startAt(start)
+            .withWaypoint(fork, 0.6)
+            .withBranch(left)
+            .withBranch(Branch.from(fork).to(end));
+    left.withEventAt(0.8, "afterSnapshot");
+    var path = builder.build();
+    assertEquals(4, path.nodes().size());
+    assertEquals(List.of("enter"), path.node(fork.id()).waypoint().events());
+    assertEquals(1.5, path.node(turn.id()).waypoint().limits().maxVelocity());
+    assertEquals(0.04, path.node(end.id()).endTolerance().distanceMeters());
+    assertEquals(new Distance(0.25), path.outgoing(start.id()).getFirst().transition());
+    var exits = path.outgoing(fork.id());
+    assertEquals(new Condition("left"), exits.getFirst().transition());
+    assertEquals(List.of(new BranchEvent("half", 0.5)), exits.getFirst().events());
+    assertEquals(new Distance(0.6), exits.getLast().transition());
+    assertEquals(end.id(), exits.getLast().targetId());
+    assertEquals(end.id(), path.outgoing(turn.id()).getFirst().targetId());
+    assertTrue(path.outgoing(turn.id()).getFirst().events().isEmpty());
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> builder.withBranch(Branch.from(end).to(start)).build());
+  }
+
+  @Test
   void rejectsInvalidSyntaxAndQuotedNumbers(@TempDir Path dir) throws IOException {
     var file = dir.resolve("invalid.path");
     Files.writeString(file, "{distance: 2}");

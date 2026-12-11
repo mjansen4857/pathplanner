@@ -68,6 +68,23 @@ Each bindings instance owns its external command bindings, named event triggers,
 
 ## Core and pathfinding
 
+Use `PathPlannerPath.startAt(...)` to build a path in robot code. Each `withWaypoint` appends a segment. Its optional distance applies when **leaving the waypoint on that line**. The default handoff is 0.25 m. The last waypoint uses its end tolerance.
+
+```java
+import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.Node;
+
+// Inside your robot's command factory
+var path = PathPlannerPath.startAt(Node.translation(-6, 0))
+    .withWaypoint(Node.translation(-2, 0))
+    .withWaypoint(Node.translation(-4, 3), 0.6)
+    .withWaypoint(Node.pose(-6, 0, Rotation2d.ZERO))
+    .build();
+return autos.followPath(path);
+```
+
+For a fork, keep the fork waypoint in a variable and add a `withBranch(Branch.from(fork).to(...))` chain for each route. On that chain, `withCondition` or `withHandoffDistance` sets the transition into the most recently appended waypoint, and `withEventAt(0.5, "Halfway")` pulses an event halfway along that segment. Add more waypoints inside the chain to extend that route. Reuse a destination node to merge routes, or create a fresh node at the same coordinates to return to a location later in the path. In C++, the corresponding types are `pathplanner::PathNode` and `pathplanner::PathBranch`, and `PathPlannerPath::startAt(...).build()` returns a path pointer accepted by `followPath`.
+
 In Java, load a deployed path with `PathPlannerPath.fromPathFile("Pickup")` or build a linear graph with `PathPlannerPath.fromWaypoints(...)`. For a custom control loop, construct `PathFollower` with the path, robot pose and velocities, condition lookup, and event callback. Once per configured loop period, call `calculate` with fresh measurements and pass the result through the swerve setpoint generator. The command adapters do this for you.
 
 In C++, use `pathplanner::PathPlannerPath::fromPathFile` or build a path with `fromWaypoints` or `fromPositions`, then construct `pathplanner::PathFollower` with the same inputs. Both languages also expose graph constructors for splits, merges, and parallel edges. An executable path has one root and only forward traversal through an acyclic graph. An empty auto finishes immediately.

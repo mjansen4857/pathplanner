@@ -25,7 +25,7 @@ public final class Robot extends TimedRobot {
     bindings.registerCondition("TakeLeft", Tunables.addBoolean("Take left teleop route", false));
     bindings.event("TeleopMidpoint").onTrue(Command.noRequirements(
         co -> System.out.println("Teleop path midpoint")).named("Teleop progress"));
-    var paths = new PathPlannerCommands(new Mechanism() {}, drive, bindings);
+    var paths = new PathPlannerCommands(drive, bindings, new Mechanism() {});
     teleopPath = paths.followPath(TeleopPath.create());
     try {
       autonomous = paths.auto("Example Auto", true);

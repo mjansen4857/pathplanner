@@ -6,10 +6,15 @@ import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
+import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.PathNode;
+import com.pathplanner.lib.util.swerve.SwerveSetpoint;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Command;
@@ -17,6 +22,7 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
@@ -52,31 +58,15 @@ class PathPlannerCommandsTest {
     var graph =
         new AutoGraph(
             List.of(
-                new AutoGraph.Node("a", AutoGraph.Type.EXTERNAL, "Collect", List.of("Collect")),
-                new AutoGraph.Node("b", AutoGraph.Type.EXTERNAL, "Score", List.of())),
-            List.of(new AutoGraph.Branch("edge", "a", "b", "Ready", List.of())),
+                new AutoGraph.AutoNode("a", AutoGraph.Type.EXTERNAL, "Collect", List.of("Collect")),
+                new AutoGraph.AutoNode("b", AutoGraph.Type.EXTERNAL, "Score", List.of())),
+            List.of(new AutoGraph.AutoBranch("edge", "a", "b", "Ready", List.of())),
             Pose2d.ZERO,
             false);
-    var config =
-        new RobotConfig(
-            50,
-            4,
-            new ModuleConfig(.05, 1, DCMotor.getNEO(1), 40, 0),
-            new Translation2d(.3, .3),
-            new Translation2d(.3, -.3),
-            new Translation2d(-.3, .3),
-            new Translation2d(-.3, -.3));
     var drive =
-        new SwerveDriveConfig(
-            config,
-            60,
-            () -> Pose2d.ZERO,
-            p -> fail("Unexpected reset"),
-            ChassisVelocities::new,
-            () -> config.toSwerveModuleStates(new ChassisVelocities()),
-            output -> fail("External nodes must not drive"),
-            () -> false);
-    var commands = new PathPlannerCommands(new Mechanism() {}, drive, bindings);
+        makeDrive(
+            new AtomicReference<>(Pose2d.ZERO), output -> fail("External nodes must not drive"));
+    var commands = new PathPlannerCommands(drive, bindings, new Mechanism() {});
     var auto = commands.auto("Test", graph, false);
     scheduler.schedule(auto);
     scheduler.run();
@@ -95,5 +85,78 @@ class PathPlannerCommandsTest {
     scheduler.cancel(auto);
     assertEquals(2, starts.get());
     assertEquals(List.of("pulse", "canceled", "score", "pulse", "canceled"), trace);
+  }
+
+  private static SwerveDriveConfig makeDrive(
+      AtomicReference<Pose2d> pose, Consumer<SwerveSetpoint> output) {
+    var config =
+        new RobotConfig(
+            50,
+            4,
+            new ModuleConfig(.05, 1, DCMotor.getNEO(1), 40, 0),
+            new Translation2d(.3, .3),
+            new Translation2d(.3, -.3),
+            new Translation2d(-.3, .3),
+            new Translation2d(-.3, -.3));
+    return new SwerveDriveConfig(
+        config,
+        60,
+        pose::get,
+        p -> fail("Unexpected reset"),
+        ChassisVelocities::new,
+        () -> config.toSwerveModuleStates(new ChassisVelocities()),
+        output,
+        () -> false);
+  }
+
+  @Test
+  void whileTrueTracksWaypointAcrossSchedulerTicksAndCancellation() {
+    var scheduler = Scheduler.createIndependentScheduler();
+    var bindings = new AutoBindings(scheduler);
+    var pose = new AtomicReference<>(Pose2d.ZERO);
+    var drivetrain =
+        new Mechanism() {
+          @Override
+          public boolean controllableDuringDisabled() {
+            return true;
+          }
+        };
+    var builder = new PathPlannerCommands(makeDrive(pose, output -> {}), bindings, drivetrain);
+    var path =
+        PathPlannerPath.startAt(PathNode.translation(1, 0).withEventOnTarget("collect"))
+            .withWaypoint(PathNode.translation(3, 0).withEventOnTarget("score"))
+            .build();
+    var collect = bindings.event("collect");
+    var score = bindings.event("score");
+    var collector =
+        Command.noRequirements(
+                co -> {
+                  while (true) co.yield();
+                })
+            .named("Collector");
+    collect.whileTrue(collector);
+    var command = builder.followPath(path);
+    scheduler.schedule(command);
+    scheduler.run();
+    scheduler.run();
+    assertTrue(collect.getAsBoolean());
+    assertTrue(scheduler.isRunning(collector));
+    assertFalse(score.getAsBoolean());
+
+    pose.set(new Pose2d(1, 0, Rotation2d.ZERO));
+    scheduler.run();
+    assertFalse(collect.getAsBoolean());
+    assertFalse(scheduler.isScheduledOrRunning(collector));
+    assertTrue(score.getAsBoolean());
+    scheduler.cancel(command);
+    assertFalse(score.getAsBoolean());
+
+    scheduler.schedule(command);
+    scheduler.run();
+    pose.set(new Pose2d(3, 0, Rotation2d.ZERO));
+    for (int i = 0; i < 3; i++) scheduler.run();
+    assertFalse(scheduler.isScheduledOrRunning(command));
+    assertFalse(collect.getAsBoolean());
+    assertFalse(score.getAsBoolean());
   }
 }

@@ -1,6 +1,7 @@
 #include "pathplanner/lib/controllers/PathFollower.h"
 #include <algorithm>
 #include <numbers>
+#include <utility>
 
 using namespace pathplanner;
 
@@ -20,9 +21,10 @@ double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
 
 PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::math::Pose2d pose, wpi::math::ChassisVelocities speeds,
-		Condition condition, EmitEvent emit, wpi::units::second_t period) : m_path(
-		std::move(path)), m_condition(std::move(condition)), m_emit(
-		std::move(emit)), m_target(&m_path->root()), m_start(
+		Condition condition, EmitEvent emit, wpi::units::second_t period,
+		ChangeTargetEvents changeTarget) : m_path(std::move(path)), m_condition(
+		std::move(condition)), m_emit(std::move(emit)), m_changeTarget(
+		std::move(changeTarget)), m_target(&m_path->root()), m_start(
 		pose.Translation()), m_rotation(5, 0, 0, { 540_deg_per_s,
 		720_deg_per_s_sq }, period) {
 	if (!(period > 0_s) || !std::isfinite(period.value()))
@@ -35,8 +37,25 @@ PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 void PathFollower::enterTarget(wpi::math::Rotation2d heading) {
 	m_heldHeading = heading;
 	m_targetHeading = heading;
-	for (const auto &event : m_target->waypoint.events)
-		m_emit(event);
+	const auto &next = m_target->waypoint.events;
+	if (m_changeTarget) {
+		const auto *previous = m_activeEvents;
+		m_activeEvents = next.empty() ? nullptr : &next;
+		if (previous)
+			m_changeTarget(*previous, next);
+		else if (!next.empty())
+			m_changeTarget( { }, next);
+	} else {
+		for (const auto &name : next)
+			m_emit(name);
+	}
+}
+
+void PathFollower::stop() {
+	m_finished = true;
+	if (auto *previous = std::exchange(m_activeEvents, nullptr)) {
+		m_changeTarget(*previous, { });
+	}
 }
 
 void PathFollower::emitMarkers(wpi::math::Translation2d position) {
@@ -125,8 +144,10 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 	m_finished = m_path->outgoing(m_target->id).empty()
 			&& distance <= m_target->endTolerance.distance
 			&& std::abs(angleError) <= m_target->endTolerance.angle.value();
-	if (m_finished)
+	if (m_finished) {
+		stop();
 		return {};
+	}
 	double omega = 0;
 	if (direct) {
 		omega = 5.0 * angleError;

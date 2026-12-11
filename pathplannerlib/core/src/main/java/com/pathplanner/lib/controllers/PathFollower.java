@@ -20,15 +20,16 @@ import org.wpilib.math.trajectory.TrapezoidProfile;
 public final class PathFollower {
   private final PathPlannerPath path;
   private final Predicate<String> condition;
-  private final Consumer<String> event;
+  private final PathEvents events;
+  private List<String> activeEvents = List.of();
   private final double translationGain;
   private final double crossTrackGain;
   private final double rotationGain;
   private final ProfiledPIDController rotationController;
   private Translation2d segmentStart;
   private Rotation2d heldHeading;
-  private Node target;
-  private Branch incoming;
+  private PathNode target;
+  private PathBranch incoming;
   private final BitSet emitted = new BitSet();
   private boolean finished;
   private Pose2d targetPose;
@@ -60,6 +61,17 @@ public final class PathFollower {
     this(path, initialPose, initialSpeeds, condition, event, 4, 2, 5, periodSeconds);
   }
 
+  /** Follows waypoint event levels and branch marker pulses separately. */
+  public PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      PathEvents events,
+      double periodSeconds) {
+    this(path, initialPose, initialSpeeds, condition, events, 4, 2, 5, periodSeconds);
+  }
+
   public PathFollower(
       PathPlannerPath path,
       Pose2d initialPose,
@@ -70,11 +82,33 @@ public final class PathFollower {
       double crossTrackGain,
       double rotationGain,
       double periodSeconds) {
+    this(
+        path,
+        initialPose,
+        initialSpeeds,
+        condition,
+        new PathEvents(event),
+        translationGain,
+        crossTrackGain,
+        rotationGain,
+        periodSeconds);
+  }
+
+  private PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      PathEvents events,
+      double translationGain,
+      double crossTrackGain,
+      double rotationGain,
+      double periodSeconds) {
     if (!(periodSeconds > 0) || !Double.isFinite(periodSeconds))
       throw new IllegalArgumentException("Loop period must be finite and positive");
     this.path = Objects.requireNonNull(path);
     this.condition = Objects.requireNonNull(condition);
-    this.event = Objects.requireNonNull(event);
+    this.events = Objects.requireNonNull(events);
     this.translationGain = translationGain;
     this.crossTrackGain = crossTrackGain;
     this.rotationGain = rotationGain;
@@ -102,7 +136,21 @@ public final class PathFollower {
   private void enterNode(Pose2d pose) {
     heldHeading = pose.getRotation();
     updateTargetPose(pose);
-    target.waypoint().events().forEach(event);
+    setTargetEvents(target.waypoint().events());
+  }
+
+  private void setTargetEvents(List<String> next) {
+    var previous = activeEvents;
+    activeEvents = next;
+    if (!previous.isEmpty() || !next.isEmpty()) {
+      events.changeTarget().accept(previous, next);
+    }
+  }
+
+  /** Ends targeting and releases any held waypoint events. Safe to call after completion. */
+  public void stop() {
+    finished = true;
+    setTargetEvents(List.of());
   }
 
   private void updateTargetPose(Pose2d pose) {
@@ -122,7 +170,7 @@ public final class PathFollower {
       var assignment = incoming.events().get(i);
       if (!emitted.get(i) && ratio <= 1.0 - assignment.position()) {
         emitted.set(i);
-        event.accept(assignment.name());
+        events.pulse().accept(assignment.name());
       }
     }
   }
@@ -152,7 +200,7 @@ public final class PathFollower {
     if (finished) return new ChassisVelocities();
     var pos = pose.getTranslation();
     emitBranchEvents(pos);
-    for (Branch edge : path.outgoing(target.id())) {
+    for (PathBranch edge : path.outgoing(target.id())) {
       if (eligible(edge.transition(), pos)) {
         boolean wasUnprofiled = target.waypoint().unprofiled();
         segmentStart = target.waypoint().position();
@@ -176,7 +224,7 @@ public final class PathFollower {
     if (path.outgoing(target.id()).isEmpty()
         && distance <= target.endTolerance().distanceMeters()
         && Math.abs(angleError) <= target.endTolerance().angleRadians()) {
-      finished = true;
+      stop();
       return new ChassisVelocities();
     }
 
@@ -210,7 +258,7 @@ public final class PathFollower {
     return finished;
   }
 
-  public Node targetNode() {
+  public PathNode targetNode() {
     return target;
   }
 

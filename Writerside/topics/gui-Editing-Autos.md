@@ -1,0 +1,28 @@
+# Editing autos
+
+An auto connects paths and external commands into an autonomous routine. For example, an auto can follow a pickup path, run an intake command, then choose a scoring path when a sensor detects a game piece.
+
+<img src="../images/auto_editor.png" alt="Example auto connecting the Pickup path, Collect command, and Score path" border-effect="rounded" thumbnail="true"/>
+
+## Build a sequence
+
+1. Choose **Add new auto** in the autos pane of the project browser. Click the new card's field preview (or **Edit** in compact view). A new auto starts empty.
+2. Select **Add Path** and choose an existing project path. Use the path dropdown on the card to change the selection or **Open Path** to edit that path. You can reference the same path in several nodes or autos.
+3. Select **Add Command** and enter the **Command Name** registered in your robot code. An external command occupies this step until it finishes or a condition sends the auto elsewhere. [Registering external commands](pplib-Named-Commands.md)
+4. Drag from the bottom connector of the path card to the top connector of the command card. Choose **Finished** and **Save**. The command will start when the path finishes. You can also drag a connector onto empty graph space to create and connect a node in one operation.
+
+The card with no incoming branch is **Start**. A node with no outgoing branch is an **End**. Connect the cards so there is one start and all steps are reachable. Hover over the warning indicator for details about disconnected nodes, missing paths, or unset names.
+
+## Choose between routes
+
+For example, to leave an intake command as soon as the robot collects a piece, connect its bottom connector to the scoring path. Choose **Condition**, enter `Has piece`, and save. Register that name in robot code with the intake sensor as its source. When the sensor turns true, the auto interrupts the command if it is still running and starts the scoring path. [Events and conditions](gui-Events-and-Conditions.md)
+
+Each node can have one **Finished** branch and multiple **Condition** branches. If a path or command finishes and every outgoing branch uses a condition, the auto waits for a condition to become true. When several branches are eligible, the robot takes the first in the order you added them. Click a transition label to change or delete that branch.
+
+## Set the starting pose
+
+Expand **Starting Pose** to enter field-centered X and Y in meters and a heading in degrees. You can also drag the robot's position and rotation handles on the field. If you haven't set a starting pose and the auto starts with a path, the editor copies the position of that path's single start waypoint. A pose waypoint also supplies its heading. Other waypoint types supply a heading of zero. After this initial copy, edit the auto's starting pose directly.
+
+Robot code can request an odometry reset to the saved starting pose when building the auto. With the default reset option, the auto starts from the robot's measured pose. [Building an auto](pplib-Build-an-Auto.md)
+
+The auto editor shows a static field view of its paths. Hover over a node to see the paths that can lead to that step. To play back an individual path, use **Open Path** on its card.

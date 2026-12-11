@@ -14,15 +14,15 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
 
 /** Immutable graph of path and external-command nodes, with its authored starting pose. */
-public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
+public final class AutoGraph extends Graph<AutoGraph.AutoNode, AutoGraph.AutoBranch> {
   public enum Type {
     PATH,
     EXTERNAL
   }
 
-  public record Node(String id, Type type, String name, List<String> events)
+  public record AutoNode(String id, Type type, String name, List<String> events)
       implements Graph.Vertex {
-    public Node {
+    public AutoNode {
       Objects.requireNonNull(type);
       GraphJson.name(name, "path or external command");
       events = checkedNames(events);
@@ -32,10 +32,10 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
   /**
    * A null condition selects the finished transition, otherwise the condition is evaluated live.
    */
-  public record Branch(
+  public record AutoBranch(
       String id, String sourceId, String targetId, String condition, List<String> events)
       implements Graph.Edge {
-    public Branch {
+    public AutoBranch {
       if (condition != null) GraphJson.name(condition, "branch condition");
       events = checkedNames(events);
     }
@@ -49,8 +49,8 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
   private final boolean startingPoseInitialized;
 
   public AutoGraph(
-      List<Node> nodes,
-      List<Branch> branches,
+      List<AutoNode> nodes,
+      List<AutoBranch> branches,
       Pose2d startingPose,
       boolean startingPoseInitialized) {
     super(nodes, branches, true);
@@ -61,7 +61,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
     }
     this.startingPoseInitialized = startingPoseInitialized;
     var finishedSources = new HashSet<String>();
-    for (Branch edge : branches) {
+    for (AutoBranch edge : branches) {
       if (edge.onFinished() && !finishedSources.add(edge.sourceId())) {
         throw new IllegalArgumentException("Multiple finished transitions on " + edge.sourceId());
       }
@@ -78,7 +78,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
 
   public Set<String> conditionNames() {
     return branches().stream()
-        .map(Branch::condition)
+        .map(AutoBranch::condition)
         .filter(Objects::nonNull)
         .collect(Collectors.toUnmodifiableSet());
   }
@@ -97,7 +97,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
 
   public static AutoGraph fromJson(JsonObject file) {
     checkVersion(file);
-    var nodes = new ArrayList<Node>();
+    var nodes = new ArrayList<AutoNode>();
     for (var item : array(file, "nodes")) {
       var node = object(item, "auto node");
       Type type =
@@ -108,13 +108,13 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
                 throw new IllegalArgumentException("Unknown auto node type " + node.get("type"));
           };
       nodes.add(
-          new Node(
+          new AutoNode(
               string(node, "id"),
               type,
               string(node, type == Type.PATH ? "pathName" : "commandName"),
               names(node)));
     }
-    var branches = new ArrayList<Branch>();
+    var branches = new ArrayList<AutoBranch>();
     for (var item : array(file, "branches")) {
       var branch = object(item, "auto branch");
       var transition = object(branch.get("transition"), "transition");
@@ -127,7 +127,7 @@ public final class AutoGraph extends Graph<AutoGraph.Node, AutoGraph.Branch> {
                     "Unknown auto transition " + transition.get("type"));
           };
       branches.add(
-          new Branch(
+          new AutoBranch(
               string(branch, "id"),
               string(branch, "sourceId"),
               string(branch, "targetId"),

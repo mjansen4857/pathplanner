@@ -1,7 +1,7 @@
 #pragma once
 #include "pathplanner/lib/commands/FollowPathCommand.h"
 #include "pathplanner/lib/graph/AutoGraph.h"
-#include "pathplanner/lib/auto/NamedCommands.h"
+#include "pathplanner/lib/auto/AutoBindings.h"
 
 namespace pathplanner {
 class PathPlannerAuto: public wpi::cmd::CommandHelper<wpi::cmd::Command,
@@ -9,7 +9,7 @@ class PathPlannerAuto: public wpi::cmd::CommandHelper<wpi::cmd::Command,
 public:
 	using PathLoader = std::function<std::shared_ptr<const PathPlannerPath>(const std::string&)>;
 	PathPlannerAuto(AutoGraph graph, SwerveDriveConfig drive,
-			NamedCommands bindings, wpi::cmd::Requirements driveRequirements,
+			AutoBindings bindings, wpi::cmd::Requirements driveRequirements,
 			bool resetOdometry = false, PathLoader load =
 					PathPlannerPath::fromPathFile);
 	void Initialize() override;
@@ -23,7 +23,7 @@ private:
 	void advance();
 	AutoGraph m_graph;
 	SwerveDriveConfig m_drive;
-	NamedCommands m_bindings;
+	AutoBindings m_bindings;
 	bool m_resetOdometry, m_flipped = false, m_finished = false;
 	std::map<std::string, std::shared_ptr<const PathPlannerPath>> m_paths;
 	const AutoNode *m_node = nullptr;

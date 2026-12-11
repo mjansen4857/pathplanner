@@ -16,15 +16,15 @@ import org.wpilib.math.geometry.Pose2d;
 
 /** Commands V3 graph commands. Schedule them on the scheduler supplied to the bindings. */
 public final class PathPlannerCommands {
-  private final Mechanism drivetrain;
   private final SwerveDriveConfig drive;
   private final AutoBindings bindings;
+  private final Mechanism drivetrain;
 
   /** Connects the swerve drive and its mechanism to a set of named bindings. */
-  public PathPlannerCommands(Mechanism drivetrain, SwerveDriveConfig drive, AutoBindings bindings) {
-    this.drivetrain = Objects.requireNonNull(drivetrain);
+  public PathPlannerCommands(SwerveDriveConfig drive, AutoBindings bindings, Mechanism drivetrain) {
     this.drive = Objects.requireNonNull(drive);
     this.bindings = Objects.requireNonNull(bindings);
+    this.drivetrain = Objects.requireNonNull(drivetrain);
   }
 
   /** Follows the selected graph using current pose and velocity. */
@@ -32,7 +32,7 @@ public final class PathPlannerCommands {
     bindings.validateConditions(path.conditionNames());
     return motion(
         "Follow path",
-        () -> drive.follow(path, drive.shouldFlip(), bindings::condition, bindings::pulse));
+        () -> drive.follow(path, drive.shouldFlip(), bindings::condition, bindings.pathEvents()));
   }
 
   /** Pathfinds to an absolute field pose. */
@@ -47,7 +47,7 @@ public final class PathPlannerCommands {
         "Pathfind then follow",
         () ->
             drive.pathfindThenFollow(
-                path, constraints, drive.shouldFlip(), bindings::condition, bindings::pulse));
+                path, constraints, drive.shouldFlip(), bindings::condition, bindings.pathEvents()));
   }
 
   private Command motion(String name, Supplier<SwerveDriveConfig.Motion> start) {
@@ -55,10 +55,10 @@ public final class PathPlannerCommands {
       SwerveDriveConfig.Motion active;
 
       void execute(Coroutine co) {
-        active = start.get();
-        while (!active.isFinished()) {
-          active.tick();
-          if (!active.isFinished()) {
+        bindings.withEvents(() -> active = start.get());
+        while (active != null && !active.isFinished()) {
+          bindings.withEvents(active::tick);
+          if (active != null && !active.isFinished()) {
             co.yield();
           }
         }
@@ -125,7 +125,7 @@ public final class PathPlannerCommands {
     }
 
     @Override
-    public void start(AutoGraph.Node node) {
+    public void start(AutoGraph.AutoNode node) {
       active =
           node.type() == AutoGraph.Type.EXTERNAL
               ? bindings.getCommand(node.name())
@@ -133,7 +133,10 @@ public final class PathPlannerCommands {
                   node.name(),
                   () ->
                       drive.follow(
-                          paths.get(node.name()), flipped, bindings::condition, bindings::pulse));
+                          paths.get(node.name()),
+                          flipped,
+                          bindings::condition,
+                          bindings.pathEvents()));
       co.fork(active);
       runId = bindings.scheduler().runId(active);
     }

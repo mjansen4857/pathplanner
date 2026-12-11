@@ -1,4 +1,4 @@
-#include "pathplanner/lib/auto/AutoBuilder.h"
+#include "pathplanner/lib/auto/PathPlannerCommands.h"
 #include "pathplanner/lib/commands/PathPlannerAuto.h"
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/system/Filesystem.hpp>
@@ -6,7 +6,7 @@
 using namespace pathplanner;
 
 namespace {
-void validate(const PathPlannerPath &path, const NamedCommands &bindings) {
+void validate(const PathPlannerPath &path, const AutoBindings &bindings) {
 	for (const auto &edge : path.branches()) {
 		if (edge.transition.kind == TransitionKind::Condition
 				&& !bindings.hasCondition(edge.transition.condition))
@@ -15,9 +15,10 @@ void validate(const PathPlannerPath &path, const NamedCommands &bindings) {
 	}
 }
 SwerveMotion motion(const SwerveDriveConfig &drive,
-		const NamedCommands &bindings) {
+		const AutoBindings &bindings) {
 	return {drive, [bindings](const std::string& key) {return bindings.condition(key);},
-		[bindings](const std::string& key) {bindings.pulse(key);}};
+		[bindings](const std::string& key) {bindings.pulse(key);},
+		[bindings](const auto& previous, const auto& next) {bindings.changeTarget(previous, next);}};
 }
 std::shared_ptr<const PathPlannerPath> orient(
 		std::shared_ptr<const PathPlannerPath> path, bool flip) {
@@ -25,7 +26,7 @@ std::shared_ptr<const PathPlannerPath> orient(
 }
 }
 
-wpi::cmd::CommandPtr AutoBuilder::followPath(
+wpi::cmd::CommandPtr PathPlannerCommands::followPath(
 		std::shared_ptr<const PathPlannerPath> path) const {
 	validate(*path, m_bindings);
 	return FollowPathCommand(
@@ -35,7 +36,7 @@ wpi::cmd::CommandPtr AutoBuilder::followPath(
 				return run;
 			}, m_bindings, m_requirements).ToPtr();
 }
-wpi::cmd::CommandPtr AutoBuilder::pathfindToPose(wpi::math::Pose2d goal,
+wpi::cmd::CommandPtr PathPlannerCommands::pathfindToPose(wpi::math::Pose2d goal,
 		PathConstraints constraints) const {
 	return FollowPathCommand(
 			[drive=m_drive, bindings=m_bindings, goal, constraints] {
@@ -44,7 +45,7 @@ wpi::cmd::CommandPtr AutoBuilder::pathfindToPose(wpi::math::Pose2d goal,
 				return run;
 			}, m_bindings, m_requirements).ToPtr();
 }
-wpi::cmd::CommandPtr AutoBuilder::pathfindThenFollowPath(
+wpi::cmd::CommandPtr PathPlannerCommands::pathfindThenFollowPath(
 		std::shared_ptr<const PathPlannerPath> path,
 		PathConstraints constraints) const {
 	validate(*path, m_bindings);
@@ -66,14 +67,14 @@ wpi::cmd::CommandPtr AutoBuilder::pathfindThenFollowPath(
 				return run;
 			}, m_bindings, m_requirements).ToPtr();
 }
-wpi::cmd::CommandPtr AutoBuilder::buildAuto(const std::string &name,
+wpi::cmd::CommandPtr PathPlannerCommands::buildAuto(const std::string &name,
 		bool resetOdometry) const {
 	auto command = PathPlannerAuto(AutoGraph::fromAutoFile(name), m_drive,
 			m_bindings, m_requirements, resetOdometry).ToPtr();
 	command.get()->SetName(name);
 	return command;
 }
-std::vector<std::string> AutoBuilder::getAllAutoNames() {
+std::vector<std::string> PathPlannerCommands::getAllAutoNames() {
 	std::vector < std::string > names;
 	auto dir = std::filesystem::path(wpi::filesystem::GetDeployDirectory())
 			/ "pathplanner/autos";
@@ -85,7 +86,7 @@ std::vector<std::string> AutoBuilder::getAllAutoNames() {
 	std::sort(names.begin(), names.end());
 	return names;
 }
-wpi::tunables::Selectable<std::shared_ptr<wpi::cmd::Command>> AutoBuilder::buildAutoChooser(
+wpi::tunables::Selectable<std::shared_ptr<wpi::cmd::Command>> PathPlannerCommands::buildAutoChooser(
 		const std::string &defaultAuto, bool resetOdometry) const {
 	wpi::tunables::Selectable < std::shared_ptr < wpi::cmd::Command >> chooser;
 	chooser.AddDefault("None", wpi::cmd::None().Unwrap());
@@ -98,7 +99,7 @@ wpi::tunables::Selectable<std::shared_ptr<wpi::cmd::Command>> AutoBuilder::build
 }
 
 PathPlannerAuto::PathPlannerAuto(AutoGraph graph, SwerveDriveConfig drive,
-		NamedCommands bindings, wpi::cmd::Requirements requirements,
+		AutoBindings bindings, wpi::cmd::Requirements requirements,
 		bool resetOdometry, PathLoader load) : m_graph(std::move(graph)), m_drive(
 		std::move(drive)), m_bindings(std::move(bindings)), m_resetOdometry(
 		resetOdometry) {
@@ -190,9 +191,11 @@ void PathPlannerAuto::advance() {
 		m_finished = true;
 }
 void PathPlannerAuto::End(bool interrupted) {
-	if (m_child) {
-		m_child->End(interrupted);
-		m_child.reset();
-	}
-	m_finished = true;
+	m_bindings.dispatchAfter([&] {
+		if (m_child) {
+			m_child->End(interrupted);
+			m_child.reset();
+		}
+		m_finished = true;
+	});
 }

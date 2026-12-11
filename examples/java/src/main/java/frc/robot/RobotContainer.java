@@ -1,7 +1,7 @@
 package frc.robot;
 
-import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.auto.AutoBindings;
+import com.pathplanner.lib.auto.PathPlannerCommands;
 import frc.robot.subsystems.SwerveSubsystem;
 import java.io.IOException;
 import org.wpilib.command2.Command;
@@ -15,12 +15,12 @@ public final class RobotContainer {
   private final Command teleopPath;
 
   public RobotContainer() {
-    var bindings = new NamedCommands();
+    var bindings = new AutoBindings();
     bindings.registerCommand("Collect", () -> Commands.print("Collected game piece"));
     bindings.event("Halfway").onTrue(Commands.print("Halfway to pickup"));
     bindings.registerCondition("TakeLeft", Tunables.addBoolean("Take left teleop route", false));
     bindings.event("TeleopMidpoint").onTrue(Commands.print("Teleop path midpoint"));
-    var autos = new AutoBuilder(drivetrain.drive, bindings, drivetrain);
+    var autos = new PathPlannerCommands(drivetrain.drive, bindings, drivetrain);
     teleopPath = autos.followPath(TeleopPath.create());
     try {
       autoChooser = autos.buildAutoChooser("Example Auto", true);

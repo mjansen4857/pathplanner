@@ -1,6 +1,6 @@
 #pragma once
 #include "pathplanner/lib/controllers/SwerveMotion.h"
-#include "pathplanner/lib/auto/NamedCommands.h"
+#include "pathplanner/lib/auto/AutoBindings.h"
 #include <wpi/commands2/CommandHelper.hpp>
 #include <wpi/commands2/Command.hpp>
 
@@ -9,7 +9,7 @@ class FollowPathCommand: public wpi::cmd::CommandHelper<wpi::cmd::Command,
 		FollowPathCommand> {
 public:
 	using MotionFactory = std::function<SwerveMotion()>;
-	FollowPathCommand(MotionFactory make, NamedCommands bindings,
+	FollowPathCommand(MotionFactory make, AutoBindings bindings,
 			wpi::cmd::Requirements requirements) : m_make(std::move(make)), m_bindings(
 			std::move(bindings)) {
 		AddRequirements(requirements);
@@ -28,14 +28,16 @@ public:
 		return m_motion->isFinished();
 	}
 	void End(bool) override {
-		if (m_motion) {
-			m_motion->stop();
-			m_motion.reset();
-		}
+		m_bindings.dispatchAfter([this] {
+			if (m_motion) {
+				m_motion->stop();
+				m_motion.reset();
+			}
+		});
 	}
 private:
 	MotionFactory m_make;
-	NamedCommands m_bindings;
+	AutoBindings m_bindings;
 	std::optional<SwerveMotion> m_motion;
 };
 }

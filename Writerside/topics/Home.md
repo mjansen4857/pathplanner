@@ -1,16 +1,13 @@
-# Home
+# PathPlanner
 
-Download from
-the [Microsoft Store](https://www.microsoft.com/en-us/p/frc-pathplanner/9nqbkb5dw909?cid=storebadge&ocid=badge&rtc=1&activetab=pivot:overviewtab)
-to receive auto-updates. Manual
-installs can be found [here](https://github.com/mjansen4857/pathplanner/releases).
+PathPlanner helps FRC teams build autonomous routines for four-module swerve robots. A **path** tells the robot which waypoint to drive toward and when to switch targets. An **auto** connects paths and robot commands. Either graph can branch on a live condition, such as whether the intake has collected a game piece.
 
-![](cover.png)
+<img src="../images/path_editor.png" alt="A pickup path on the field alongside its waypoint graph" border-effect="rounded" thumbnail="true"/>
 
-PathPlanner lets FRC teams author and preview autonomous routines for four-module swerve robots. Each path is a graph of pose, translation, and point-towards waypoints. Robots select branches using distance or a live condition. Autos connect paths and external commands, and named events can trigger robot actions along the way.
+## Draw and preview a routine
 
-## Usage
+Open your robot project in the GUI and enter your drivetrain measurements. Draw a path, preview its branches on the field, then connect it to other steps in the auto editor. [GUI getting started](gui-Getting-Started.md) · [Robot configuration](Robot-Config.md) · [GUI guides](PathPlanner-GUI.topic)
 
-**[PathPlanner GUI](PathPlanner-GUI.topic)**
+## Run it on the robot
 
-**[PathPlannerLib](PathPlannerLib.topic)**
+Install PathPlannerLib in your Java or C++ project, connect your odometry and modules, and load the saved path or auto by name. [Library installation](pplib-Getting-Started.md) · [Follow a single path](pplib-Follow-a-Single-Path.md) · [Library guides](PathPlannerLib.topic)

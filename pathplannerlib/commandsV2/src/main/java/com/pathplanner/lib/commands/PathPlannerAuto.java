@@ -1,6 +1,6 @@
 package com.pathplanner.lib.commands;
 
-import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.auto.AutoBindings;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
@@ -14,7 +14,7 @@ import org.wpilib.command2.Subsystem;
 /** An executable GUI auto graph with one active composed child at a time. */
 public final class PathPlannerAuto extends Command {
   private final SwerveDriveConfig drive;
-  private final NamedCommands bindings;
+  private final AutoBindings bindings;
   private final AutoGraph graph;
   private final Map<String, PathPlannerPath> paths;
   private final boolean resetOdometry;
@@ -28,7 +28,7 @@ public final class PathPlannerAuto extends Command {
       String name,
       AutoGraph graph,
       SwerveDriveConfig drive,
-      NamedCommands bindings,
+      AutoBindings bindings,
       boolean resetOdometry,
       Subsystem... driveRequirements)
       throws IOException {
@@ -63,7 +63,7 @@ public final class PathPlannerAuto extends Command {
 
   private final class Children implements AutoRunner.Actions {
     @Override
-    public void start(AutoGraph.Node node) {
+    public void start(AutoGraph.AutoNode node) {
       Command next;
       if (node.type() == AutoGraph.Type.EXTERNAL) {
         next = bindings.getCommand(node.name());
@@ -76,7 +76,10 @@ public final class PathPlannerAuto extends Command {
             new FollowPathCommand(
                 () ->
                     drive.follow(
-                        paths.get(node.name()), flipped, bindings::condition, bindings::pulse),
+                        paths.get(node.name()),
+                        flipped,
+                        bindings::condition,
+                        bindings.pathEvents()),
                 bindings,
                 driveRequirements);
       }

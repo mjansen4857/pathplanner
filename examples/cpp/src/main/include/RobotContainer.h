@@ -1,6 +1,6 @@
 #pragma once
 #include "subsystems/SwerveSubsystem.h"
-#include <pathplanner/lib/auto/AutoBuilder.h>
+#include <pathplanner/lib/auto/PathPlannerCommands.h>
 #include <wpi/tunables/Tunables.hpp>
 
 class RobotContainer {
@@ -11,6 +11,6 @@ class RobotContainer {
  private:
   wpi::tunables::Tunable<bool> m_takeLeft = wpi::tunables::Add<bool>("Take left teleop route", false);
   SwerveSubsystem m_swerve;
-  pathplanner::NamedCommands m_bindings;
-  pathplanner::AutoBuilder m_builder{m_swerve.configureDrive(), m_bindings, {&m_swerve}};
+  pathplanner::AutoBindings m_bindings;
+  pathplanner::PathPlannerCommands m_builder{m_swerve.configureDrive(), m_bindings, {&m_swerve}};
 };

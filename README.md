@@ -9,10 +9,12 @@
 Download from the Microsoft Store to receive auto-updates for stable releases. Manual installs and pre-releases can be found [here](https://github.com/mjansen4857/pathplanner/releases).
 
 ## About
-![PathPlanner](https://github.com/user-attachments/assets/5b87c1a4-8fdb-4eb9-bf29-71f79a826a82)
 
+![The PathPlanner editor showing waypoints on the field and their graph](Writerside/images/path_editor.png)
 
 PathPlanner lets FRC teams author autonomous routines for four-module swerve robots. Draw a graph of waypoints, choose how each transition is triggered, and preview each route on the field. An auto can combine paths with commands from the robot project.
+
+Open a robot project with the [GUI getting started guide](Writerside/topics/gui-Getting-Started.md), then [edit a path](Writerside/topics/gui-Editing-Paths.md) or [assemble an auto](Writerside/topics/gui-Editing-Autos.md).
 
 ## Robot libraries
 
@@ -22,19 +24,18 @@ PathPlanner lets FRC teams author autonomous routines for four-module swerve rob
 | [PathPlannerLibCommandsV2](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json) | Java, C++ | Follow paths, run autos, and bind events with WPILib Commands V2. |
 | [PathPlannerLibCommandsV3](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json) | Java | Run graph autos and bind events on a WPILib Commands V3 scheduler. |
 
-Use the WPILib vendor dependency manager to install the JSON for your command framework, Core, and the matching WPILib Commands vendordep. Core can also be installed on its own. The graph libraries read files authored by the GUI in format `2027.1` and later compatible versions.
+Install Core, the Commands V2 or V3 library for your framework, and the matching WPILib Commands vendordep. Core can also be installed on its own. The graph libraries read files authored by the GUI in format `2027.1` and later compatible versions.
 
-See the [installation and migration guide](Writerside/topics/pplib-Getting-Started.md), the [graph API guide](Writerside/topics/pplib-Graph-Robot-API.md), or the [robot examples](examples). RobotPy documentation is available in the [Python API reference](https://pathplanner.dev/api/python/).
+See how to [install the library](Writerside/topics/pplib-Getting-Started.md), [configure a swerve drive](Writerside/topics/pplib-Configure-a-Swerve-Drive.md), and [run an auto](Writerside/topics/pplib-Build-an-Auto.md). The [robot examples](examples) include Java Commands V2 and V3 and C++ Commands V2 projects.
 
-## How to build manually:
-* [Install Flutter](https://flutter.dev/docs/get-started/install)
-* Open the project in a terminal and run the following command: `flutter build <PLATFORM>`
-   * Valid platforms are:
-      * windows
-      * macos
-      * linux
-* The built app will be located here:
-    * Windows: `<PROJECT DIR>/build/windows/runner/Release`
-    * macOS: `<PROJECT DIR>/build/macos/Build/Products/Release`
-    * Linux: `<PROJECT DIR>/build/linux/x64/release/bundle`
-* OR `flutter run` to run in debug mode
+## Build the GUI
+
+Install Flutter 3.47.1 or later with desktop support and run `flutter pub get` from the repository root. Build on the target platform. [Flutter installation](https://docs.flutter.dev/install)
+
+| Platform | Build command | Release output |
+| --- | --- | --- |
+| Windows (x64) | `flutter build windows` | `build/windows/x64/runner/Release/` |
+| macOS | `flutter build macos` | `build/macos/Build/Products/Release/PathPlanner.app` |
+| Linux (x64) | `flutter build linux` | `build/linux/x64/release/bundle/` |
+
+For development, use `flutter run -d windows`, `flutter run -d macos`, or `flutter run -d linux`.

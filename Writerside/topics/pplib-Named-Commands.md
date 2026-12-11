@@ -1,89 +1,38 @@
-# Named Commands
+# Register external commands
 
-> This page documents the previous Java and C++ API. For the 2027 graph libraries, see [running a graph on the robot](pplib-Graph-Robot-API.md).
+Use an **External Command** node in an auto when a robot command should occupy a step of the routine. A **Finished** branch from that node waits for the command to finish. For an action that should start while the robot continues on a path, use an [event trigger](pplib-Triggers.md).
 
-You must register your named commands so that they can be used in the creation of Event Markers and Autos. All of your
-named commands need to be registered before you create a PathPlanner path or auto in your code. Failure to do so would
-mean that any named command registered after path/auto creation will not be used in those paths and autos.
+Register the exact name used by the external command node, such as `Collect`, on the builder’s bindings before building the auto. The example command prints `Collect` once. For an intake, register the command that runs the motor and finishes when collection is complete.
 
-All named commands are registered via static methods in the NamedCommands class. The string used when registering a
-command should be identical to the one used in the PathPlanner GUI.
+In Commands V2 the factory creates a fresh command on each visit. For a command that uses a subsystem, also pass that subsystem as the requirement when registering the factory (a requirements list in C++). The auto reserves those subsystems. In Commands V3 the named command supplies its own requirements. Register a name and factory to create a fresh command on each visit.
 
-> **Warning**
->
-> Named commands must be registered before the creation of any PathPlanner Autos or Paths. It is recommended to do this
-> in `RobotContainer`, after subsystem initialization, but before the creation of any other commands.
->
-{style="warning"}
+<tabs>
+<tab title="Java Commands V2">
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
-
-```Java
-public class RobotContainer() {
-    public RobotContainer() {
-        // Subsystem initialization
-        swerve = new Swerve();
-        exampleSubsystem = new ExampleSubsystem();
-
-        // Register Named Commands
-        NamedCommands.registerCommand("autoBalance", swerve.autoBalanceCommand());
-        NamedCommands.registerCommand("exampleCommand", exampleSubsystem.exampleCommand());
-        NamedCommands.registerCommand("someOtherCommand", new SomeOtherCommand());
-
-        // Do all other initialization
-        configureButtonBindings();
-
-        // ...
-    }
-}
+```java
+var bindings = new AutoBindings();
+bindings.registerCommand("Collect", () -> Commands.print("Collect"));
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/auto/NamedCommands.h>
-#include <memory>
-
-using namespace pathplanner;
-
-RobotContainer::RobotContainer() : m_swerve(), m_exampleSubsystem() {
-    // Register Named Commands. You must pass either a CommandPtr rvalue or a shared_ptr to the command, not the command directly.
-    NamedCommands::registerCommand("autoBalance", std::move(m_swerve.autoBalanceCommand())); // <- This example method returns CommandPtr
-    NamedCommands::registerCommand("exampleCommand", std::move(m_exampleSubsystem.exampleCommand())); // <- This example method returns CommandPtr
-    NamedCommands::registerCommand("someOtherCommand", std::move(SomeOtherCommand().ToPtr()));
-    NamedCommands::registerCommand("someOtherCommandShared", std::make_shared<frc2::SomeOtherCommand>());
-
-    // Do all other initialization
-    configureButtonBindings();
-    
-    // ...
-}
+```c++
+pathplanner::AutoBindings bindings;
+bindings.registerCommand("Collect", [] { return wpi::cmd::Print("Collect"); });
 ```
 
 </tab>
-<tab title="Python" group-key="python">
+<tab title="Java Commands V3">
 
-```Python
-from pathplannerlib.auto import NamedCommands
-
-class RobotContainer:
-    def __init__(self):
-        # Subsystem initialization
-        self.swerve = Swerve()
-        self.exampleSubsystem = ExampleSubsystem()
-
-        # Register Named Commands
-        NamedCommands.registerCommand('autoBalance', swerve.autoBalanceCommand())
-        NamedCommands.registerCommand('exampleCommand', exampleSubsystem.exampleCommand())
-        NamedCommands.registerCommand('someOtherCommand', SomeOtherCommand())
-
-        # Do all other initialization
-        self.configureButtonBindings()
-    
-        # ...
+```java
+var bindings = new AutoBindings();
+bindings.registerCommand(Command.noRequirements(co -> System.out.println("Collect")).named("Collect"));
 ```
 
 </tab>
 </tabs>
+
+Bindings belong to the instance passed to the builder. To give a name a different meaning in another routine, create a separate bindings instance and use it with that routine's builder. Commands V2 offers `withBindings` to create another builder for the same drivetrain.
+
+Pass these bindings to the builder during [drivetrain setup](pplib-Configure-a-Swerve-Drive.md#create-the-command-builder).

@@ -9,6 +9,8 @@
 namespace pathplanner {
 using Condition = std::function<bool(const std::string&)>;
 using EmitEvent = std::function<void(const std::string&)>;
+// Previous and next waypoint assignments for one path execution.
+using ChangeTargetEvents = std::function<void(const std::vector<std::string>&, const std::vector<std::string>&)>;
 
 /** One execution of a waypoint graph, starting from the measured robot pose. */
 class PathFollower {
@@ -17,7 +19,9 @@ public:
 			wpi::math::Pose2d initialPose,
 			wpi::math::ChassisVelocities initialSpeeds, Condition condition,
 			EmitEvent emit, wpi::units::second_t period =
-					SwerveDriveConfig::kDefaultLoopPeriod);
+					SwerveDriveConfig::kDefaultLoopPeriod,
+			ChangeTargetEvents changeTarget = { });
+	void stop();
 	wpi::math::ChassisVelocities calculate(wpi::math::Pose2d pose,
 			wpi::math::ChassisVelocities speeds);
 	bool isFinished() const {
@@ -38,6 +42,8 @@ private:
 	std::shared_ptr<const PathPlannerPath> m_path;
 	Condition m_condition;
 	EmitEvent m_emit;
+	ChangeTargetEvents m_changeTarget;
+	const std::vector<std::string> *m_activeEvents = nullptr;
 	const PathNode *m_target;
 	const PathBranch *m_edge = nullptr;
 	std::vector<bool> m_fired;

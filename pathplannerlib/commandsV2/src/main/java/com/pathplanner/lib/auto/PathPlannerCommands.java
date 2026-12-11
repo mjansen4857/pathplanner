@@ -18,35 +18,35 @@ import org.wpilib.system.Filesystem;
 import org.wpilib.tunable.Selectable;
 
 /** Builds commands for one drivetrain and a caller-selected set of named bindings. */
-public final class AutoBuilder {
+public final class PathPlannerCommands {
   private final SwerveDriveConfig drive;
-  private final NamedCommands bindings;
+  private final AutoBindings bindings;
   private final Subsystem[] requirements;
 
   /** Configures a builder. All returned driving commands require the specified subsystems. */
-  public AutoBuilder(
-      SwerveDriveConfig drive, NamedCommands bindings, Subsystem... driveRequirements) {
+  public PathPlannerCommands(
+      SwerveDriveConfig drive, AutoBindings bindings, Subsystem... driveRequirements) {
     this.drive = Objects.requireNonNull(drive);
     this.bindings = Objects.requireNonNull(bindings);
     this.requirements = driveRequirements.clone();
   }
 
   /** Configures a builder for the drivetrain and its default bindings. */
-  public static AutoBuilder configure(
-      SwerveDriveConfig drive, NamedCommands bindings, Subsystem... driveRequirements) {
-    return new AutoBuilder(drive, bindings, driveRequirements);
+  public static PathPlannerCommands configure(
+      SwerveDriveConfig drive, AutoBindings bindings, Subsystem... driveRequirements) {
+    return new PathPlannerCommands(drive, bindings, driveRequirements);
   }
 
   /** Reuses this drivetrain configuration with an independent registry for a different auto. */
-  public AutoBuilder withBindings(NamedCommands alternate) {
-    return new AutoBuilder(drive, alternate, requirements);
+  public PathPlannerCommands withBindings(AutoBindings alternate) {
+    return new PathPlannerCommands(drive, alternate, requirements);
   }
 
   /** Follows a path from the robot's measured pose. */
   public Command followPath(PathPlannerPath path) {
     bindings.validateConditions(path.conditionNames());
     return new FollowPathCommand(
-        () -> drive.follow(path, drive.shouldFlip(), bindings::condition, bindings::pulse),
+        () -> drive.follow(path, drive.shouldFlip(), bindings::condition, bindings.pathEvents()),
         bindings,
         requirements);
   }
@@ -62,18 +62,18 @@ public final class AutoBuilder {
     return new FollowPathCommand(
         () ->
             drive.pathfindThenFollow(
-                path, constraints, drive.shouldFlip(), bindings::condition, bindings::pulse),
+                path, constraints, drive.shouldFlip(), bindings::condition, bindings.pathEvents()),
         bindings,
         requirements);
   }
 
   /** Loads an auto using the robot's live odometry. */
-  public PathPlannerAuto buildAuto(String name) throws IOException {
-    return buildAuto(name, false);
+  public PathPlannerAuto auto(String name) throws IOException {
+    return auto(name, false);
   }
 
   /** Loads an auto, optionally resetting to its initialized GUI starting pose on schedule. */
-  public PathPlannerAuto buildAuto(String name, boolean resetOdometry) throws IOException {
+  public PathPlannerAuto auto(String name, boolean resetOdometry) throws IOException {
     return new PathPlannerAuto(
         name, AutoGraph.fromAutoFile(name), drive, bindings, resetOdometry, requirements);
   }
@@ -111,11 +111,11 @@ public final class AutoBuilder {
       chooser.addDefault("None", Commands.none());
     }
     for (var name : names) {
-      var auto = buildAuto(name, resetOdometry);
+      var command = auto(name, resetOdometry);
       if (name.equals(defaultAuto)) {
-        chooser.addDefault(name, auto);
+        chooser.addDefault(name, command);
       } else {
-        chooser.add(name, auto);
+        chooser.add(name, command);
       }
     }
     return chooser;

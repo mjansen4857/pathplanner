@@ -6,13 +6,10 @@ import java.util.function.Supplier;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.Trigger;
-import org.wpilib.event.EventLoop;
 
-/** External commands, live conditions and event pulses for a Commands V3 auto. */
+/** External commands, live conditions and event triggers for a Commands V3 auto. */
 public final class AutoBindings extends GraphBindings<Command> {
   private final Scheduler scheduler;
-  private final EventLoop events = new EventLoop();
-  private String currentEvent;
 
   /** Uses WPILib's default scheduler. */
   public AutoBindings() {
@@ -34,20 +31,10 @@ public final class AutoBindings extends GraphBindings<Command> {
     putCommand(name, factory);
   }
 
-  /** Returns a native trigger pulsed once per occurrence of this GUI event. */
+  /** A trigger held by active waypoints and pulsed by branch markers and auto events. */
   public Trigger event(String name) {
     requireName(name);
-    return new Trigger(scheduler, events, () -> name.equals(currentEvent));
-  }
-
-  void pulse(String name) {
-    currentEvent = name;
-    try {
-      events.poll();
-    } finally {
-      currentEvent = null;
-      events.poll();
-    }
+    return new Trigger(scheduler, events, () -> eventActive(name));
   }
 
   Scheduler scheduler() {

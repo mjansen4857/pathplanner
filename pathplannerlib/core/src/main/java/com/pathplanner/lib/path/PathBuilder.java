@@ -6,27 +6,31 @@ import java.util.*;
 /** Builds a waypoint chain or a graph of chains. Only build() creates an executable path. */
 public final class PathBuilder {
   private record Segment(
-      Node from, Node to, Distance exitDistance, Transition transition, List<BranchEvent> events) {}
+      PathNode from,
+      PathNode to,
+      Distance exitDistance,
+      Transition transition,
+      List<BranchEvent> events) {}
 
   private static final Distance DEFAULT_HANDOFF = new Distance(0.25);
-  private final Node root;
+  private final PathNode root;
   private final List<Segment> segments = new ArrayList<>();
   private int last = -1;
 
-  PathBuilder(Node root) {
+  PathBuilder(PathNode root) {
     this.root = Objects.requireNonNull(root);
   }
 
-  public PathBuilder withWaypoint(Node waypoint) {
+  public PathBuilder withWaypoint(PathNode waypoint) {
     return append(waypoint, null);
   }
 
   /** Appends a waypoint and sets its default outgoing handoff distance. */
-  public PathBuilder withWaypoint(Node waypoint, double handoffMeters) {
+  public PathBuilder withWaypoint(PathNode waypoint, double handoffMeters) {
     return append(waypoint, new Distance(handoffMeters));
   }
 
-  private PathBuilder append(Node waypoint, Distance exitDistance) {
+  private PathBuilder append(PathNode waypoint, Distance exitDistance) {
     var from = last < 0 ? root : segments.get(last).to();
     segments.add(
         new Segment(from, Objects.requireNonNull(waypoint), exitDistance, null, List.of()));
@@ -75,7 +79,7 @@ public final class PathBuilder {
   }
 
   public PathPlannerPath build() {
-    var nodes = new LinkedHashMap<String, Node>();
+    var nodes = new LinkedHashMap<String, PathNode>();
     nodes.put(root.id(), root);
     var handoffs = new HashMap<String, Distance>();
     for (var s : segments) {
@@ -88,7 +92,7 @@ public final class PathBuilder {
         }
       }
     }
-    var edges = new ArrayList<Branch>();
+    var edges = new ArrayList<PathBranch>();
     int edgeNumber = 0;
     for (var s : segments) {
       Transition transition =
@@ -99,7 +103,7 @@ public final class PathBuilder {
       do {
         id = "branch-" + edgeNumber++;
       } while (nodes.containsKey(id));
-      edges.add(new Branch(id, s.from().id(), s.to().id(), transition, s.events()));
+      edges.add(new PathBranch(id, s.from().id(), s.to().id(), transition, s.events()));
     }
     var path = new PathPlannerPath(List.copyOf(nodes.values()), edges);
     if (!path.root().id().equals(root.id()))
@@ -107,7 +111,7 @@ public final class PathBuilder {
     return path;
   }
 
-  private static void addNode(Map<String, Node> nodes, Node node) {
+  private static void addNode(Map<String, PathNode> nodes, PathNode node) {
     var previous = nodes.putIfAbsent(node.id(), node);
     if (previous != null && !previous.equals(node)) {
       throw new IllegalArgumentException("Conflicting definitions for waypoint " + node.id());

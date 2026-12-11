@@ -8,24 +8,31 @@
     <section-starting-page>
         <title>PathPlannerLib</title>
         <description>
-            Robot-side path graphs, swerve following, and command framework integrations.
+            Run paths and autos on a four-module swerve drivetrain. Core provides graph execution, pathfinding,
+            and swerve setpoints in Java and C++. The command builders connect Core to WPILib Commands V2
+            in either language or Commands V3 in Java.
         </description>
 
         <spotlight>
-            <a href="pplib-Getting-Started.md" type="start" summary="Install and start running auto routines">Getting
-                started</a>
-            <a href="https://github.com/mjansen4857/pathplanner/tree/main/examples" type="development"
-               summary="Basic projects with a simulated swerve drive using AutoBuilder and pathfinding">Example
-                Projects</a>
+            <a href="pplib-Getting-Started.md" type="start" summary="Choose the vendordeps for your robot project">Install PathPlannerLib</a>
+            <a href="pplib-Configure-a-Swerve-Drive.md" type="development" summary="Connect odometry, module measurements, and setpoint output">Configure a swerve drive</a>
         </spotlight>
 
         <primary>
-            <title>Graph libraries</title>
-            <a href="pplib-Graph-Robot-API.md" summary="Bind conditions and events, load paths, and run autonomous routines with Commands V2 or V3">Running a graph on the robot</a>
+            <title>Run a routine</title>
+            <a href="pplib-Follow-a-Single-Path.md" summary="Drive a saved path from the robot's current pose">Follow a single path</a>
+            <a href="pplib-Build-an-Auto.md" summary="Load an auto, set its starting pose policy, and schedule it">Build an auto</a>
+            <a href="pplib-Simulate-the-Example.md" summary="Watch a pickup routine and try a conditional branch">Run the example in simulation</a>
+            <a href="pplib-Named-Commands.md" summary="Supply a robot command for an external node">Register external commands</a>
+            <a href="pplib-Branch-Conditions.md" summary="Select a branch from live robot state">Bind branch conditions</a>
+            <a href="pplib-Triggers.md" summary="React to events on nodes and branches">Bind event triggers</a>
         </primary>
         <secondary>
-            <title>Previous Java/C++ APIs and RobotPy</title>
-            <a href="pplib-Build-an-Auto.md" summary="Examples for the previous path format">Build a command-tree auto</a>
+            <title>Work with Core</title>
+            <a href="pplib-Create-a-Path-On-the-fly.md" summary="Build waypoints, forks, and merges in robot code">Create a path in code</a>
+            <a href="pplib-Pathfinding.md" summary="Plan around obstacles to a pose or the start of a path">Pathfinding</a>
+            <a href="pplib-Swerve-Setpoint-Generator.md" summary="Calculate achievable module states for a requested velocity">Generate swerve setpoints</a>
+            <a href="pplib-Telemetry.md" summary="Read measured and commanded motion over NetworkTables">Robot telemetry</a>
         </secondary>
     </section-starting-page>
 

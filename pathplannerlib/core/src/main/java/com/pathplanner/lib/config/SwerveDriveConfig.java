@@ -1,5 +1,6 @@
 package com.pathplanner.lib.config;
 
+import com.pathplanner.lib.controllers.PathEvents;
 import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
@@ -18,7 +19,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
-/** Measured swerve state and setpoint output shared by both command adapters. */
+/** Measured swerve state and setpoint output shared by both command builders. */
 public final class SwerveDriveConfig {
   public static final double DEFAULT_LOOP_PERIOD_SECONDS = 0.020;
 
@@ -94,6 +95,12 @@ public final class SwerveDriveConfig {
       boolean flipped,
       Predicate<String> conditions,
       Consumer<String> events) {
+    return follow(path, flipped, conditions, new PathEvents(events));
+  }
+
+  /** Tracks waypoint event levels and branch pulses for this motion. */
+  public Motion follow(
+      PathPlannerPath path, boolean flipped, Predicate<String> conditions, PathEvents events) {
     var motion = new Motion(conditions, events);
     motion.startFollower(flipped ? path.flipPath() : path);
     return motion;
@@ -101,7 +108,7 @@ public final class SwerveDriveConfig {
 
   /** Starts AD* toward an absolute field pose. */
   public Motion pathfind(Pose2d target, PathConstraints constraints) {
-    var motion = new Motion(name -> false, name -> {});
+    var motion = new Motion(name -> false, new PathEvents(name -> {}));
     motion.startPathfinding(target, constraints);
     return motion;
   }
@@ -113,6 +120,16 @@ public final class SwerveDriveConfig {
       boolean flipped,
       Predicate<String> conditions,
       Consumer<String> events) {
+    return pathfindThenFollow(path, constraints, flipped, conditions, new PathEvents(events));
+  }
+
+  /** Tracks waypoint event levels and branch pulses for this motion. */
+  public Motion pathfindThenFollow(
+      PathPlannerPath path,
+      PathConstraints constraints,
+      boolean flipped,
+      Predicate<String> conditions,
+      PathEvents events) {
     var motion = new Motion(conditions, events);
     motion.continuation = flipped ? path.flipPath() : path;
     var root = motion.continuation.root().waypoint();
@@ -127,7 +144,7 @@ public final class SwerveDriveConfig {
    */
   public final class Motion {
     private final Predicate<String> conditions;
-    private final Consumer<String> events;
+    private final PathEvents events;
     private SwerveSetpoint previous;
     private PathFollower follower;
     private Pose2d goal;
@@ -135,7 +152,7 @@ public final class SwerveDriveConfig {
     private PathPlannerPath continuation;
     private boolean finished;
 
-    private Motion(Predicate<String> conditions, Consumer<String> events) {
+    private Motion(Predicate<String> conditions, PathEvents events) {
       this.conditions = conditions;
       this.events = events;
       var measuredModules = modules.get();
@@ -146,6 +163,7 @@ public final class SwerveDriveConfig {
     }
 
     private void startFollower(PathPlannerPath path) {
+      if (follower != null) follower.stop();
       follower =
           new PathFollower(path, pose.get(), speeds.get(), conditions, events, loopPeriodSeconds);
     }
@@ -166,6 +184,7 @@ public final class SwerveDriveConfig {
       if (goal != null && Pathfinding.isNewPathAvailable()) {
         var route = Pathfinding.getCurrentPath(constraints, goal.getRotation());
         if (route == null) {
+          if (follower != null) follower.stop();
           follower = null;
         } else {
           startFollower(route);
@@ -214,6 +233,7 @@ public final class SwerveDriveConfig {
       previous = new SwerveSetpoint(new ChassisVelocities(), stopped, DriveFeedforwards.zeros(4));
       output.accept(previous);
       PPLibTelemetry.clearPath();
+      if (follower != null) follower.stop();
     }
   }
 }

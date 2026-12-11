@@ -30,17 +30,22 @@ class GraphTest {
 
   @Test
   void fluentChainsPreserveForkOrderHandoffsAndSharedDestinations() {
-    var start = Node.translation(0, 0);
-    var fork = Node.translation(1, 0).withEventOnTarget("enter");
-    var turn = Node.pointTowards(2, 1, Translation2d.ZERO).withMaxVelocity(1.5);
-    var end = Node.pose(0, 0, Rotation2d.ZERO).withEndTolerance(0.04, Rotation2d.fromDegrees(3));
+    var start = PathNode.translation(0, 0);
+    var fork = PathNode.translation(1, 0).withEventOnTarget("enter");
+    var turn = PathNode.pointTowards(2, 1, Translation2d.ZERO).withMaxVelocity(1.5);
+    var end =
+        PathNode.pose(0, 0, Rotation2d.ZERO).withEndTolerance(0.04, Rotation2d.fromDegrees(3));
     var left =
-        Branch.from(fork).to(turn).withCondition("left").withEventAt(0.5, "half").withWaypoint(end);
+        PathBranch.from(fork)
+            .to(turn)
+            .withCondition("left")
+            .withEventAt(0.5, "half")
+            .withWaypoint(end);
     var builder =
         PathPlannerPath.startAt(start)
             .withWaypoint(fork, 0.6)
             .withBranch(left)
-            .withBranch(Branch.from(fork).to(end));
+            .withBranch(PathBranch.from(fork).to(end));
     left.withEventAt(0.8, "afterSnapshot");
     var path = builder.build();
     assertEquals(4, path.nodes().size());
@@ -57,7 +62,7 @@ class GraphTest {
     assertTrue(path.outgoing(turn.id()).getFirst().events().isEmpty());
     assertThrows(
         IllegalArgumentException.class,
-        () -> builder.withBranch(Branch.from(end).to(start)).build());
+        () -> builder.withBranch(PathBranch.from(end).to(start)).build());
   }
 
   @Test
@@ -156,10 +161,10 @@ class GraphTest {
   @Test
   void draftsAndCyclesCannotRunAndParallelEdgesKeepTheirOrder() {
     var wp = Waypoint.translation(Translation2d.ZERO, Waypoint.Limits.DEFAULT);
-    var a = new Node("a", wp, EndTolerance.DEFAULT);
-    var b = new Node("b", wp, EndTolerance.DEFAULT);
-    var ab = new Branch("ab", "a", "b", new Distance(0.1), List.of());
-    var ab2 = new Branch("ab2", "a", "b", new Condition("override"), List.of());
+    var a = new PathNode("a", wp, EndTolerance.DEFAULT);
+    var b = new PathNode("b", wp, EndTolerance.DEFAULT);
+    var ab = new PathBranch("ab", "a", "b", new Distance(0.1), List.of());
+    var ab2 = new PathBranch("ab2", "a", "b", new Condition("override"), List.of());
     assertThrows(
         IllegalArgumentException.class, () -> new PathPlannerPath(List.of(a, b), List.of()));
     assertThrows(
@@ -169,7 +174,7 @@ class GraphTest {
         () ->
             new PathPlannerPath(
                 List.of(a, b),
-                List.of(ab, new Branch("ba", "b", "a", new Distance(1), List.of()))));
+                List.of(ab, new PathBranch("ba", "b", "a", new Distance(1), List.of()))));
     var path = new PathPlannerPath(List.of(b, a), List.of(ab2, ab));
     assertEquals(a, path.root());
     assertEquals(List.of(ab2, ab), path.outgoing("a"));
@@ -185,7 +190,7 @@ class GraphTest {
     var calls = new ArrayList<String>();
     AutoRunner.Actions actions =
         new AutoRunner.Actions() {
-          public void start(AutoGraph.Node n) {
+          public void start(AutoGraph.AutoNode n) {
             calls.add("start " + n.name());
           }
 

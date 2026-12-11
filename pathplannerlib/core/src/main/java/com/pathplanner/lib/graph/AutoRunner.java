@@ -4,10 +4,10 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-/** Scheduler-independent auto traversal. A command adapter owns and executes the active child. */
+/** Scheduler-independent auto traversal. The auto command owns and executes the active child. */
 public final class AutoRunner {
   public interface Actions {
-    void start(AutoGraph.Node node);
+    void start(AutoGraph.AutoNode node);
 
     boolean isFinished();
 
@@ -18,7 +18,7 @@ public final class AutoRunner {
   private final Predicate<String> condition;
   private final Consumer<String> event;
   private final Actions actions;
-  private AutoGraph.Node current;
+  private AutoGraph.AutoNode current;
   private boolean childRunning;
   private boolean finished;
 
@@ -37,7 +37,7 @@ public final class AutoRunner {
     if (!finished) enter(current);
   }
 
-  private void enter(AutoGraph.Node node) {
+  private void enter(AutoGraph.AutoNode node) {
     current = node;
     node.events().forEach(event);
     actions.start(node);

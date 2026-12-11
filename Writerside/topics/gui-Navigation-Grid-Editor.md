@@ -1,16 +1,15 @@
-# Navigation Grid Editor
+# Navigation grid editor
 
-![](navgrid.png)
+Open **Navigation Grid** from the main menu to edit the obstacle map used by the robot's pathfinder. The grid is centered on the field image. Each red cell marks a location the robot's center must avoid. Leave enough clearance around walls and obstacles for the bumpers to pass.
 
-The navigation grid editor is fairly rudimentary in its current state, but it allows editing of the grid that will be
-used by PathPlannerLib pathfinding commands to avoid field obstacles. You likely shouldn't need to edit this.
+## Mark obstacles
 
-The grid can be edited by either clicking on individual grid nodes to toggle them between an obstacle or a non-obstacle,
-or you can click and drag to "paint" multiple nodes. Nodes in red are considered an obstacle.
+1. Click a cell to toggle it between blocked and clear.
+2. To paint a larger obstacle, start dragging on a clear cell. To erase part of an obstacle, start dragging on a blocked cell.
+3. Release the pointer to save the stroke. The GUI saves edits to `navgrid.json` in your project's `pathplanner/` deploy directory. Deploy that file with the robot project to use the edited grid. See [Pathfinding](pplib-Pathfinding.md).
 
-> **Note**
->
-> A grid node should only be considered a non-obstacle if the **center** of the robot can pass through it without hitting an
-> obstacle. This is why there is a buffer around obstacles in the default grid.
->
-{style="note"}
+## Set the grid size
+
+Choose **Edit Grid** to enter **Node Size**, **Field Length** and **Field Width**, all in meters. Smaller cells let you represent narrower gaps. Larger cells give the pathfinder fewer cells to search.
+
+**Confirm** replaces the entire grid with a blank grid of the specified size, clearing all painted obstacles. **Restore Default** replaces it with the bundled field grid and its obstacles.

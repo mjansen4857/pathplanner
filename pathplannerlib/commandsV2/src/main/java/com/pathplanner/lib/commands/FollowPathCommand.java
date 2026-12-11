@@ -1,6 +1,6 @@
 package com.pathplanner.lib.commands;
 
-import com.pathplanner.lib.auto.NamedCommands;
+import com.pathplanner.lib.auto.AutoBindings;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -10,13 +10,13 @@ import org.wpilib.command2.Subsystem;
 /** Runs one graph-following or AD* motion using the Commands V2 lifecycle. */
 public final class FollowPathCommand extends Command {
   private final Supplier<SwerveDriveConfig.Motion> start;
-  private final NamedCommands bindings;
+  private final AutoBindings bindings;
   private SwerveDriveConfig.Motion motion;
 
   /** Creates a command that starts a fresh motion each time it is scheduled. */
   public FollowPathCommand(
       Supplier<SwerveDriveConfig.Motion> start,
-      NamedCommands bindings,
+      AutoBindings bindings,
       Subsystem... driveRequirements) {
     this.start = Objects.requireNonNull(start);
     this.bindings = Objects.requireNonNull(bindings);

@@ -15,7 +15,8 @@ import org.wpilib.system.Filesystem;
 /**
  * A swerve path authored in the GUI or constructed directly from waypoints and directed branches.
  */
-public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlannerPath.Branch> {
+public final class PathPlannerPath
+    extends Graph<PathPlannerPath.PathNode, PathPlannerPath.PathBranch> {
   public record EndTolerance(double distanceMeters, double angleRadians) {
     public static final EndTolerance DEFAULT = new EndTolerance(0.1, Math.toRadians(2));
 
@@ -25,39 +26,39 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
     }
   }
 
-  public record Node(String id, Waypoint waypoint, EndTolerance endTolerance)
+  public record PathNode(String id, Waypoint waypoint, EndTolerance endTolerance)
       implements Graph.Vertex {
-    public Node {
+    public PathNode {
       Objects.requireNonNull(waypoint);
       Objects.requireNonNull(endTolerance);
     }
 
-    private static Node create(Waypoint waypoint) {
-      return new Node(UUID.randomUUID().toString(), waypoint, EndTolerance.DEFAULT);
+    private static PathNode create(Waypoint waypoint) {
+      return new PathNode(UUID.randomUUID().toString(), waypoint, EndTolerance.DEFAULT);
     }
 
-    public static Node translation(double x, double y) {
+    public static PathNode translation(double x, double y) {
       return create(Waypoint.translation(new Translation2d(x, y), Waypoint.Limits.DEFAULT));
     }
 
-    public static Node pose(double x, double y, Rotation2d heading) {
+    public static PathNode pose(double x, double y, Rotation2d heading) {
       return create(Waypoint.pose(new Translation2d(x, y), heading, Waypoint.Limits.DEFAULT));
     }
 
-    public static Node pointTowards(double x, double y, Translation2d target) {
+    public static PathNode pointTowards(double x, double y, Translation2d target) {
       return pointTowards(x, y, target, Rotation2d.ZERO, false);
     }
 
-    public static Node pointTowards(
+    public static PathNode pointTowards(
         double x, double y, Translation2d target, Rotation2d offset, boolean unprofiled) {
       return create(
           Waypoint.pointTowards(
               new Translation2d(x, y), target, offset, unprofiled, Waypoint.Limits.DEFAULT));
     }
 
-    public Node withMaxVelocity(double metersPerSecond) {
+    public PathNode withMaxVelocity(double metersPerSecond) {
       var limits = waypoint.limits();
-      return new Node(
+      return new PathNode(
           id,
           new Waypoint(
               waypoint.type(),
@@ -71,11 +72,11 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
           endTolerance);
     }
 
-    /** Pulses the event when this waypoint becomes the active target. */
-    public Node withEventOnTarget(String name) {
+    /** Holds the named event true while this waypoint is the active target. */
+    public PathNode withEventOnTarget(String name) {
       var events = new ArrayList<>(waypoint.events());
       events.add(name);
-      return new Node(
+      return new PathNode(
           id,
           new Waypoint(
               waypoint.type(),
@@ -88,8 +89,8 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
           endTolerance);
     }
 
-    public Node withEndTolerance(double meters, Rotation2d angle) {
-      return new Node(id, waypoint, new EndTolerance(meters, angle.getRadians()));
+    public PathNode withEndTolerance(double meters, Rotation2d angle) {
+      return new PathNode(id, waypoint, new EndTolerance(meters, angle.getRadians()));
     }
   }
 
@@ -116,39 +117,39 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
     }
   }
 
-  public record Branch(
+  public record PathBranch(
       String id, String sourceId, String targetId, Transition transition, List<BranchEvent> events)
       implements Graph.Edge {
-    public Branch {
+    public PathBranch {
       Objects.requireNonNull(transition);
       events = List.copyOf(events);
     }
 
     /** Starts a separate route at a named waypoint of the graph. */
-    public static BranchStart from(Node source) {
+    public static BranchStart from(PathNode source) {
       return new BranchStart(source);
     }
   }
 
-  public record BranchStart(Node source) {
-    public PathBuilder to(Node target) {
+  public record BranchStart(PathNode source) {
+    public PathBuilder to(PathNode target) {
       return startAt(source).withWaypoint(target);
     }
   }
 
   /** Starts a fluent path in field-center coordinates. */
-  public static PathBuilder startAt(Node root) {
+  public static PathBuilder startAt(PathNode root) {
     return new PathBuilder(root);
   }
 
   private final Map<String, Double> distancesToEnd = new HashMap<>();
 
-  public PathPlannerPath(List<Node> nodes, List<Branch> branches) {
+  public PathPlannerPath(List<PathNode> nodes, List<PathBranch> branches) {
     super(nodes, branches, false);
-    for (Node node : topologicalOrder.reversed()) {
+    for (PathNode node : topologicalOrder.reversed()) {
       var edges = outgoing(node.id());
       double shortest = edges.isEmpty() ? 0 : Double.POSITIVE_INFINITY;
-      for (Branch edge : edges) {
+      for (PathBranch edge : edges) {
         var next = node(edge.targetId());
         double length = node.waypoint().position().getDistance(next.waypoint().position());
         shortest = Math.min(shortest, length + distancesToEnd.get(next.id()));
@@ -169,14 +170,14 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
 
   /** Build a linear graph with a specified distance handoff at each intermediate waypoint. */
   public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints, Distance handoff) {
-    var nodes = new ArrayList<Node>();
-    var edges = new ArrayList<Branch>();
+    var nodes = new ArrayList<PathNode>();
+    var edges = new ArrayList<PathBranch>();
     for (int i = 0; i < waypoints.size(); i++) {
       String id = "node-" + i;
       if (i > 0) {
-        edges.add(new Branch("branch-" + i, nodes.get(i - 1).id(), id, handoff, List.of()));
+        edges.add(new PathBranch("branch-" + i, nodes.get(i - 1).id(), id, handoff, List.of()));
       }
-      nodes.add(new Node(id, waypoints.get(i), EndTolerance.DEFAULT));
+      nodes.add(new PathNode(id, waypoints.get(i), EndTolerance.DEFAULT));
     }
     return new PathPlannerPath(nodes, edges);
   }
@@ -195,19 +196,19 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
 
   public static PathPlannerPath fromJson(JsonObject file) {
     checkVersion(file);
-    var nodes = new ArrayList<Node>();
+    var nodes = new ArrayList<PathNode>();
     for (var item : array(file, "nodes")) {
       var node = object(item, "node");
       var tolerance = object(node.get("endTolerance"), "endTolerance");
       nodes.add(
-          new Node(
+          new PathNode(
               string(node, "id"),
               Waypoint.fromJson(object(node.get("waypoint"), "waypoint")),
               new EndTolerance(
                   number(tolerance, "distanceMeters"),
                   Math.toRadians(number(tolerance, "angleDegrees")))));
     }
-    var branches = new ArrayList<Branch>();
+    var branches = new ArrayList<PathBranch>();
     for (var item : array(file, "branches")) {
       var branch = object(item, "branch");
       var transition = object(branch.get("transition"), "transition");
@@ -227,7 +228,7 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
         }
       }
       branches.add(
-          new Branch(
+          new PathBranch(
               string(branch, "id"),
               string(branch, "sourceId"),
               string(branch, "targetId"),
@@ -239,7 +240,7 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
 
   public Set<String> conditionNames() {
     return branches().stream()
-        .map(Branch::transition)
+        .map(PathBranch::transition)
         .filter(Condition.class::isInstance)
         .map(Condition.class::cast)
         .map(Condition::name)
@@ -255,7 +256,7 @@ public final class PathPlannerPath extends Graph<PathPlannerPath.Node, PathPlann
   public PathPlannerPath flipPath() {
     return new PathPlannerPath(
         nodes().stream()
-            .map(n -> new Node(n.id(), n.waypoint().flipped(), n.endTolerance()))
+            .map(n -> new PathNode(n.id(), n.waypoint().flipped(), n.endTolerance()))
             .toList(),
         branches());
   }

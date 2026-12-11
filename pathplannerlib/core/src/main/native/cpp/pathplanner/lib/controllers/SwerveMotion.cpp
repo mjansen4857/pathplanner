@@ -5,8 +5,9 @@
 using namespace pathplanner;
 
 SwerveMotion::SwerveMotion(SwerveDriveConfig drive, Condition condition,
-		EmitEvent emit) : m_drive(std::move(drive)), m_condition(
-		std::move(condition)), m_emit(std::move(emit)), m_generator(
+		EmitEvent emit, ChangeTargetEvents changeTarget) : m_drive(
+		std::move(drive)), m_condition(std::move(condition)), m_emit(
+		std::move(emit)), m_changeTarget(std::move(changeTarget)), m_generator(
 		m_drive.config, m_drive.maxSteerVelocity), m_previous {
 		m_drive.speeds(), m_drive.modules(), DriveFeedforwards::zeros(4) } {
 	if (m_previous.moduleStates.size() != 4)
@@ -14,9 +15,11 @@ SwerveMotion::SwerveMotion(SwerveDriveConfig drive, Condition condition,
 }
 
 void SwerveMotion::follow(std::shared_ptr<const PathPlannerPath> path) {
+	if (m_follower)
+		m_follower->stop();
 	m_follower =
 			std::make_unique < PathFollower
-					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod);
+					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod, m_changeTarget);
 }
 
 void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,
@@ -37,8 +40,10 @@ void SwerveMotion::tick() {
 				m_goal->Rotation());
 		if (route)
 			follow(std::move(route));
-		else
+		else if (m_follower) {
+			m_follower->stop();
 			m_follower.reset();
+		}
 	}
 	if (!m_follower) {
 		stop();
@@ -71,4 +76,6 @@ void SwerveMotion::stop() {
 	m_previous = { { }, std::move(modules), DriveFeedforwards::zeros(4) };
 	m_drive.output(m_previous);
 	PPLibTelemetry::clearPath();
+	if (m_follower)
+		m_follower->stop();
 }

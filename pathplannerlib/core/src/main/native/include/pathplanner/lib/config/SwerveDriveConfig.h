@@ -2,6 +2,7 @@
 #include <functional>
 #include <wpi/math/geometry/Pose2d.hpp>
 #include "pathplanner/lib/config/RobotConfig.h"
+#include "pathplanner/lib/config/PathFollowerGains.h"
 #include "pathplanner/lib/util/swerve/SwerveSetpoint.h"
 
 namespace pathplanner {
@@ -17,6 +18,7 @@ struct SwerveDriveConfig {
 	std::function<bool()> shouldFlip;
 	wpi::units::turns_per_second_t maxSteerVelocity = 10_tps;
 	wpi::units::second_t loopPeriod = kDefaultLoopPeriod;
+	PathFollowerGains followerGains { };
 };
 
 }

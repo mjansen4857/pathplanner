@@ -26,6 +26,9 @@ public final class SwerveDriveConfig {
   /** Time between successive drive updates, in seconds. */
   public final double loopPeriodSeconds;
 
+  /** Feedback gains used for every path followed by this drivetrain. */
+  public final PathFollowerGains followerGains;
+
   private final Supplier<Pose2d> pose;
   private final Consumer<Pose2d> resetPose;
   private final Supplier<ChassisVelocities> speeds;
@@ -67,8 +70,58 @@ public final class SwerveDriveConfig {
       Consumer<SwerveSetpoint> output,
       BooleanSupplier flip,
       double loopPeriodSeconds) {
+    this(
+        config,
+        maxSteerRadiansPerSecond,
+        pose,
+        resetPose,
+        speeds,
+        modules,
+        output,
+        flip,
+        PathFollowerGains.DEFAULT,
+        loopPeriodSeconds);
+  }
+
+  /** Configures custom path feedback for the default 20 ms loop. */
+  public SwerveDriveConfig(
+      RobotConfig config,
+      double maxSteerRadiansPerSecond,
+      Supplier<Pose2d> pose,
+      Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> speeds,
+      Supplier<SwerveModuleVelocity[]> modules,
+      Consumer<SwerveSetpoint> output,
+      BooleanSupplier flip,
+      PathFollowerGains followerGains) {
+    this(
+        config,
+        maxSteerRadiansPerSecond,
+        pose,
+        resetPose,
+        speeds,
+        modules,
+        output,
+        flip,
+        followerGains,
+        DEFAULT_LOOP_PERIOD_SECONDS);
+  }
+
+  /** Configures custom path feedback and the interval between drive updates in seconds. */
+  public SwerveDriveConfig(
+      RobotConfig config,
+      double maxSteerRadiansPerSecond,
+      Supplier<Pose2d> pose,
+      Consumer<Pose2d> resetPose,
+      Supplier<ChassisVelocities> speeds,
+      Supplier<SwerveModuleVelocity[]> modules,
+      Consumer<SwerveSetpoint> output,
+      BooleanSupplier flip,
+      PathFollowerGains followerGains,
+      double loopPeriodSeconds) {
     if (!(loopPeriodSeconds > 0) || !Double.isFinite(loopPeriodSeconds))
       throw new IllegalArgumentException("Loop period must be finite and positive");
+    this.followerGains = Objects.requireNonNull(followerGains);
     this.loopPeriodSeconds = loopPeriodSeconds;
     this.pose = Objects.requireNonNull(pose);
     this.resetPose = Objects.requireNonNull(resetPose);
@@ -165,7 +218,8 @@ public final class SwerveDriveConfig {
     private void startFollower(PathPlannerPath path) {
       if (follower != null) follower.stop();
       follower =
-          new PathFollower(path, pose.get(), speeds.get(), conditions, events, loopPeriodSeconds);
+          new PathFollower(
+              path, pose.get(), speeds.get(), conditions, events, followerGains, loopPeriodSeconds);
     }
 
     private void startPathfinding(Pose2d goal, PathConstraints constraints) {

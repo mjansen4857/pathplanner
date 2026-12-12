@@ -22,13 +22,22 @@ double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
 PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::math::Pose2d pose, wpi::math::ChassisVelocities speeds,
 		Condition condition, EmitEvent emit, wpi::units::second_t period,
-		ChangeTargetEvents changeTarget) : m_path(std::move(path)), m_condition(
-		std::move(condition)), m_emit(std::move(emit)), m_changeTarget(
-		std::move(changeTarget)), m_target(&m_path->root()), m_start(
-		pose.Translation()), m_rotation(5, 0, 0, { 540_deg_per_s,
-		720_deg_per_s_sq }, period) {
+		ChangeTargetEvents changeTarget, PathFollowerGains gains) : m_path(
+		std::move(path)), m_condition(std::move(condition)), m_emit(
+		std::move(emit)), m_changeTarget(std::move(changeTarget)), m_target(
+		&m_path->root()), m_start(pose.Translation()), m_translation(
+		gains.translation.kP, gains.translation.kI, gains.translation.kD,
+		period), m_crossTrack(gains.crossTrack.kP, gains.crossTrack.kI,
+		gains.crossTrack.kD, period), m_directRotation(gains.rotation.kP,
+		gains.rotation.kI, gains.rotation.kD, period), m_rotation(
+		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD, {
+				540_deg_per_s, 720_deg_per_s_sq }, period) {
 	if (!(period > 0_s) || !std::isfinite(period.value()))
 		throw std::invalid_argument("Loop period must be finite and positive");
+	if (!gains.translation.isValid() || !gains.crossTrack.isValid()
+			|| !gains.rotation.isValid())
+		throw std::invalid_argument("PID gains must be finite and nonnegative");
+	m_directRotation.EnableContinuousInput(-std::numbers::pi, std::numbers::pi);
 	m_rotation.EnableContinuousInput(-180_deg, 180_deg);
 	m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
 	enterTarget(pose.Rotation());
@@ -102,6 +111,7 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 		m_edge = &edge;
 		m_start = end;
 		m_target = &m_path->node(edge.targetId);
+		m_crossTrack.Reset();
 		m_fired.assign(edge.events.size(), false);
 		enterTarget(pose.Rotation());
 		emitMarkers(position);
@@ -115,13 +125,14 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 	auto offset = position - m_start;
 	auto closest = m_start + line * progress(m_start, w.position, position);
 	auto cross = line.X() * offset.Y() - line.Y() * offset.X();
-	double correction = 2.0 * position.Distance(closest).value()
-			* (cross.value() < 0 ? -1.0 : 1.0);
+	double correction = m_crossTrack.Calculate(0,
+			std::copysign(position.Distance(closest).value(), cross.value()));
 	auto remaining = distance + m_path->distanceToEnd(m_target->id);
 	double forward =
 			distance == 0_m ?
 					0.0 :
-					std::min(4.0 * remaining.value(), w.maxVelocity.value());
+					std::clamp(m_translation.Calculate(0, remaining.value()),
+							0.0, w.maxVelocity.value());
 
 	m_targetHeading = m_heldHeading;
 	if (w.type == WaypointType::Pose)
@@ -135,6 +146,8 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 		}
 	}
 	bool direct = w.type == WaypointType::PointTowards && w.unprofiled;
+	if (!m_unprofiled && direct)
+		m_directRotation.Reset();
 	if (m_unprofiled && !direct)
 		m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
 	m_unprofiled = direct;
@@ -150,7 +163,8 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 	}
 	double omega = 0;
 	if (direct) {
-		omega = 5.0 * angleError;
+		omega = m_directRotation.Calculate(pose.Rotation().Radians().value(),
+				m_targetHeading.Radians().value());
 	} else if (w.maxAngularVelocity.value() == 0
 			|| w.maxAngularAcceleration.value() == 0) {
 		m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);

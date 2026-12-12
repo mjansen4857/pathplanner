@@ -51,6 +51,8 @@ Schedule `command` with your command scheduler or bind it to a controller button
 
 A **Pose** waypoint requests its saved heading. A **Translation** waypoint holds the heading measured when it becomes the target. A **Point Towards** waypoint tracks the bearing from the robot's current position to the specified field point, plus its rotation offset. Its unprofiled option applies rotation feedback directly.
 
+Set translation, cross-track, and rotation PID gains once on your drivetrain to use them for every path command. [Tune path following](pplib-Configure-a-Swerve-Drive.md#tune-path-following).
+
 On each update, the follower checks the active waypoint's outgoing branches in their saved order and takes the first eligible one.
 
 - A **Distance** branch becomes eligible inside its handoff radius or when the robot's projected progress along the incoming segment passes the corresponding threshold. The handoff distance is measured relative to the waypoint the robot is leaving.

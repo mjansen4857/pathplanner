@@ -76,6 +76,35 @@ class SwerveDriveConfigTest {
   }
 
   @Test
+  void driveUsesConfiguredIntegralGainAndPeriodWithFreshStateForEachRun() {
+    var robot = config(500, 1.2);
+    var latest = new AtomicReference<>(atRest(robot));
+    var gains =
+        new PathFollowerGains(
+            new PIDConstants(0, 1, 0), new PIDConstants(0, 0, 0), new PIDConstants(0, 0, 0));
+    var drive =
+        new SwerveDriveConfig(
+            robot,
+            20 * Math.PI,
+            () -> Pose2d.ZERO,
+            pose -> {},
+            ChassisVelocities::new,
+            () -> atRest(robot).moduleStates(),
+            latest::set,
+            () -> false,
+            gains,
+            .01);
+    var path = PathPlannerPath.startAt(PathPlannerPath.PathNode.translation(1, 0)).build();
+    var motion = drive.follow(path, false, name -> false, event -> {});
+    motion.tick();
+    assertEquals(.01, latest.get().robotRelativeSpeeds().vx, 1e-9);
+    motion.tick();
+    assertEquals(.02, latest.get().robotRelativeSpeeds().vx, 1e-9);
+    drive.follow(path, false, name -> false, event -> {}).tick();
+    assertEquals(.01, latest.get().robotRelativeSpeeds().vx, 1e-9);
+  }
+
+  @Test
   void adStarApproachHonorsRequestedAcceleration() {
     var robot = config(500, 1.2);
     var latest = new AtomicReference<>(atRest(robot));

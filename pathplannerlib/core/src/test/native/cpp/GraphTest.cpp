@@ -53,6 +53,21 @@ TEST_CASE("Fluent chains preserve fork order, handoffs and shared destinations")
 	CHECK_THROWS_AS(builder.withBranch(PathBranch::from(end).to(start)).build(), std::invalid_argument);
 }
 
+TEST_CASE("Follower uses configured PID gains and period for all three corrections") {
+	auto node = PathNode::pointTowards(1_m, 0_m, {1_m, 1_m}, {}, true);
+	auto path = PathPlannerPath::startAt(node).build();
+	PathFollowerGains gains {.translation = {0,1,0}, .crossTrack = {0,0,.01}, .rotation = {0,1,0}};
+	PathFollower follower(path, {}, {}, [](auto&) {return false;}, [](auto&) {}, 10_ms, {}, gains);
+	auto first = follower.calculate( {}, {});
+	CHECK(first.vx.value() == Catch::Approx(.01));
+	CHECK(first.omega.value() == Catch::Approx(.01 * std::numbers::pi / 4));
+	// Directly above the target, forward motion points down and cross-track correction points left.
+	auto offset = follower.calculate( {1_m, .2_m, {}}, {});
+	CHECK(offset.vx.value() == Catch::Approx(-.2));
+	CHECK(offset.vy.value() == Catch::Approx(-.012));
+	CHECK(follower.calculate( {1_m, .2_m, {}}, {}).vx.value() == Catch::Approx(0).margin(1e-9));
+}
+
 TEST_CASE("Speed uses the shortest reachable polyline after each handoff") {
 	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/DistanceToEnd.path"));
 	wpi::math::Pose2d start {-0.05_m, 0_m, {}};

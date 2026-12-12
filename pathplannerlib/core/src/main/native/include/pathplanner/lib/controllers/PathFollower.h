@@ -3,6 +3,7 @@
 
 #include "pathplanner/lib/path/PathPlannerPath.h"
 #include <functional>
+#include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/controller/ProfiledPIDController.hpp>
 #include <wpi/math/kinematics/ChassisVelocities.hpp>
 
@@ -20,7 +21,8 @@ public:
 			wpi::math::ChassisVelocities initialSpeeds, Condition condition,
 			EmitEvent emit, wpi::units::second_t period =
 					SwerveDriveConfig::kDefaultLoopPeriod,
-			ChangeTargetEvents changeTarget = { });
+			ChangeTargetEvents changeTarget = { },
+			PathFollowerGains gains = { });
 	void stop();
 	wpi::math::ChassisVelocities calculate(wpi::math::Pose2d pose,
 			wpi::math::ChassisVelocities speeds);
@@ -49,6 +51,7 @@ private:
 	std::vector<bool> m_fired;
 	wpi::math::Translation2d m_start;
 	wpi::math::Rotation2d m_heldHeading, m_targetHeading;
+	wpi::math::PIDController m_translation, m_crossTrack, m_directRotation;
 	wpi::math::ProfiledPIDController<wpi::units::radians> m_rotation;
 	bool m_unprofiled = false;
 	bool m_finished = false;

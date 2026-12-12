@@ -19,7 +19,7 @@ void SwerveMotion::follow(std::shared_ptr<const PathPlannerPath> path) {
 		m_follower->stop();
 	m_follower =
 			std::make_unique < PathFollower
-					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod, m_changeTarget);
+					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod, m_changeTarget, m_drive.followerGains);
 }
 
 void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,

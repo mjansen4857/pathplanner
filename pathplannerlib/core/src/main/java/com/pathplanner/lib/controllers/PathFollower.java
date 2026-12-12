@@ -1,5 +1,7 @@
 package com.pathplanner.lib.controllers;
 
+import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.PathFollowerGains;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.*;
@@ -9,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.wpilib.math.controller.PIDController;
 import org.wpilib.math.controller.ProfiledPIDController;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -22,9 +25,9 @@ public final class PathFollower {
   private final Predicate<String> condition;
   private final PathEvents events;
   private List<String> activeEvents = List.of();
-  private final double translationGain;
-  private final double crossTrackGain;
-  private final double rotationGain;
+  private final PIDController translationController;
+  private final PIDController crossTrackController;
+  private final PIDController directRotationController;
   private final ProfiledPIDController rotationController;
   private Translation2d segmentStart;
   private Rotation2d heldHeading;
@@ -58,7 +61,14 @@ public final class PathFollower {
       Predicate<String> condition,
       Consumer<String> event,
       double periodSeconds) {
-    this(path, initialPose, initialSpeeds, condition, event, 4, 2, 5, periodSeconds);
+    this(
+        path,
+        initialPose,
+        initialSpeeds,
+        condition,
+        new PathEvents(event),
+        PathFollowerGains.DEFAULT,
+        periodSeconds);
   }
 
   /** Follows waypoint event levels and branch marker pulses separately. */
@@ -69,7 +79,14 @@ public final class PathFollower {
       Predicate<String> condition,
       PathEvents events,
       double periodSeconds) {
-    this(path, initialPose, initialSpeeds, condition, events, 4, 2, 5, periodSeconds);
+    this(
+        path,
+        initialPose,
+        initialSpeeds,
+        condition,
+        events,
+        PathFollowerGains.DEFAULT,
+        periodSeconds);
   }
 
   public PathFollower(
@@ -88,38 +105,48 @@ public final class PathFollower {
         initialSpeeds,
         condition,
         new PathEvents(event),
-        translationGain,
-        crossTrackGain,
-        rotationGain,
+        new PathFollowerGains(
+            new PIDConstants(translationGain, 0, 0),
+            new PIDConstants(crossTrackGain, 0, 0),
+            new PIDConstants(rotationGain, 0, 0)),
         periodSeconds);
   }
 
-  private PathFollower(
+  /** Tracks a path with independent feedback state at the configured loop period. */
+  public PathFollower(
       PathPlannerPath path,
       Pose2d initialPose,
       ChassisVelocities initialSpeeds,
       Predicate<String> condition,
       PathEvents events,
-      double translationGain,
-      double crossTrackGain,
-      double rotationGain,
+      PathFollowerGains gains,
       double periodSeconds) {
     if (!(periodSeconds > 0) || !Double.isFinite(periodSeconds))
       throw new IllegalArgumentException("Loop period must be finite and positive");
     this.path = Objects.requireNonNull(path);
     this.condition = Objects.requireNonNull(condition);
     this.events = Objects.requireNonNull(events);
-    this.translationGain = translationGain;
-    this.crossTrackGain = crossTrackGain;
-    this.rotationGain = rotationGain;
+    translationController = pid(gains.translation(), periodSeconds);
+    crossTrackController = pid(gains.crossTrack(), periodSeconds);
+    var rotation = gains.rotation();
+    directRotationController = pid(rotation, periodSeconds);
+    directRotationController.enableContinuousInput(-Math.PI, Math.PI);
     target = path.root();
     segmentStart = initialPose.getTranslation();
     rotationController =
         new ProfiledPIDController(
-            rotationGain, 0, 0, constraints(target.waypoint()), periodSeconds);
+            rotation.kP(),
+            rotation.kI(),
+            rotation.kD(),
+            constraints(target.waypoint()),
+            periodSeconds);
     rotationController.enableContinuousInput(-Math.PI, Math.PI);
     rotationController.reset(initialPose.getRotation().getRadians(), initialSpeeds.omega);
     enterNode(initialPose);
+  }
+
+  private static PIDController pid(PIDConstants gains, double periodSeconds) {
+    return new PIDController(gains.kP(), gains.kI(), gains.kD(), periodSeconds);
   }
 
   private static TrapezoidProfile.Constraints constraints(Waypoint wp) {
@@ -207,6 +234,8 @@ public final class PathFollower {
         incoming = edge;
         target = path.node(edge.targetId());
         emitted.clear();
+        crossTrackController.reset();
+        if (!wasUnprofiled && target.waypoint().unprofiled()) directRotationController.reset();
         if (wasUnprofiled && !target.waypoint().unprofiled()) {
           rotationController.reset(pose.getRotation().getRadians(), speeds.omega);
         }
@@ -232,16 +261,21 @@ public final class PathFollower {
     var fromStart = pos.minus(segmentStart);
     double cross = segment.getX() * fromStart.getY() - segment.getY() * fromStart.getX();
     double crossTrackError = pos.getDistance(segmentStart.plus(segment.times(progress(pos))));
-    double correction = Math.copySign(crossTrackGain * crossTrackError, cross);
+    double correction = crossTrackController.calculate(0, Math.copySign(crossTrackError, cross));
     var direction = toTarget.getAngle().orElse(Rotation2d.ZERO);
     double remaining = distance + path.distanceToEnd(target.id());
     double linear =
-        distance == 0 ? 0 : Math.min(remaining * translationGain, waypoint.limits().maxVelocity());
+        distance == 0
+            ? 0
+            : Math.clamp(
+                translationController.calculate(0, remaining), 0, waypoint.limits().maxVelocity());
     double vx = linear * direction.getCos() + correction * direction.getSin();
     double vy = linear * direction.getSin() - correction * direction.getCos();
     double omega;
     if (waypoint.unprofiled()) {
-      omega = rotationGain * angleError;
+      omega =
+          directRotationController.calculate(
+              pose.getRotation().getRadians(), targetPose.getRotation().getRadians());
     } else if (waypoint.limits().maxAngularAcceleration() == 0
         || waypoint.limits().maxAngularVelocity() == 0) {
       omega = 0;

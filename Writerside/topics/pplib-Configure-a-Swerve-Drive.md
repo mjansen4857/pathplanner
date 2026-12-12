@@ -28,7 +28,11 @@ var swerveDriveConfig = new SwerveDriveConfig(
     this::getMeasuredModuleVelocities,     // Wheel speeds and angles in FL, FR, BL, BR order
     this::applySetpoint,                   // Send module states and feedforwards to the motors
     // Flip the authored route when driving on red.
-    () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED);
+    () -> MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED,
+    new PathFollowerGains(
+        new PIDConstants(4.0, 0.0, 0.0),   // Translation
+        new PIDConstants(2.0, 0.0, 0.0),   // Cross-track correction
+        new PIDConstants(5.0, 0.0, 0.0))); // Rotation
 ```
 
 </tab>
@@ -46,11 +50,27 @@ pathplanner::SwerveDriveConfig swerveDriveConfig{
     // Send the generated module states and feedforwards to your motor controllers.
     .output = [this](const auto& setpoint) { ApplySetpoint(setpoint); },
     .shouldFlip = [] { return wpi::MatchState::GetAlliance() == wpi::Alliance::RED; },
-    .maxSteerVelocity = 10_tps};
+    .maxSteerVelocity = 10_tps,
+    .followerGains = {
+        .translation = {4.0, 0.0, 0.0},
+        .crossTrack = {2.0, 0.0, 0.0},
+        .rotation = {5.0, 0.0, 0.0}}};
 ```
 
 </tab>
 </tabs>
+
+## Tune path following
+
+The examples above show the defaults. Each triple is ordered `kP`, `kI`, `kD`. Supply finite, nonnegative values. In Java, import `PathFollowerGains` and `PIDConstants` from `com.pathplanner.lib.config`. In C++, the swerve drive config header includes the gain types.
+
+| Controller | What it controls |
+| --- | --- |
+| Translation | Converts remaining path distance in meters into forward speed in m/s, limited by the waypoint’s maximum velocity. At a fork, the follower uses the shortest reachable route to an ending. |
+| Cross-track | Converts signed distance from the current segment in meters into a lateral correction in m/s. |
+| Rotation | Converts heading error in radians into angular velocity in rad/s. Profiled rotation tracks the waypoint’s angular motion profile. Unprofiled **Point Towards** tracks the requested heading directly using the same gains. |
+
+These settings apply to paths, autos, and pathfinding on the robot. The GUI preview uses the default gains. For a scheduler period other than 20 ms, pass its duration in seconds after the gains in Java, or set `.loopPeriod` before `.followerGains` in the C++ initializer. The controllers use this period for their integral and derivative calculations.
 
 ## Create the command builder
 

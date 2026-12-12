@@ -1,16 +1,32 @@
 # PathPlannerLib
 
-This is the robot-side library of PathPlanner, which handles generation of each path.
+The Gradle build produces three vendordeps. PathPlannerLibCore provides the graph model, loaders, path follower, swerve setpoint generator, and pathfinding in Java and C++. PathPlannerLibCommandsV2 provides WPILib Commands V2 integration in both languages. PathPlannerLibCommandsV3 provides WPILib Commands V3 integration for Java.
 
-This library can be installed into your robot code using this JSON URL:
-`https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json`
+Install Core and the Commands V2 or V3 library for your framework, then configure your drivetrain. See [Install PathPlannerLib](../Writerside/topics/pplib-Getting-Started.md) and [Configure a swerve drive](../Writerside/topics/pplib-Configure-a-Swerve-Drive.md).
 
-## Building Manually
+With the drivetrain configured, you can [follow a saved path](../Writerside/topics/pplib-Follow-a-Single-Path.md), [build an auto](../Writerside/topics/pplib-Build-an-Auto.md), or [create a path in robot code](../Writerside/topics/pplib-Create-a-Path-On-the-fly.md).
 
-If you attempt to work with this project in VSCode with WPILib plugins, it will ask you if you want to import the project. Click no. This will change the project into a robot code project and break everything.
+## Building from source
 
-Build against the released WPILib dependencies using `./gradlew build -PreleaseMode`.
+Run the Gradle wrapper from this directory. The Java build uses JDK 25. The native build uses the WPILib toolchain for the target platform.
 
-The maven artifacts can be built using `./gradlew publish -PreleaseMode`.
+```sh
+./gradlew :core:build
+./gradlew :commandsV2:build
+./gradlew :commandsV3:build
+```
 
-The built library will be located in `/build/repos`
+Both command projects build against the Core sources in this checkout. Run `./gradlew build` to build and test all three.
+
+## Running the examples locally
+
+The examples build against PathPlannerLib in this checkout. Run these commands from the repository root to start the C++ simulator.
+
+```sh
+cd examples/cpp
+./gradlew simulateNative -Ptoolchain-optional-systemCore
+```
+
+For Java, run `./gradlew run` from `examples/java` (Commands V2) or `examples/java-v3` (Commands V3). In the simulator, enable Autonomous to watch the robot follow the pickup and scoring paths on Field2d.
+
+Enable Teleop to run the path built in robot code. It takes the right branch by default. Set the **Take left teleop route** tunable before enabling Teleop to try the other branch. Both routes emit a midpoint event and merge at the same finish.

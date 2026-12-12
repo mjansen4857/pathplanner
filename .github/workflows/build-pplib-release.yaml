@@ -1,138 +1,15 @@
-name: Build PPLib Release
+name: Build PathPlannerLib release
 
 on:
   workflow_dispatch:
     inputs:
       version:
+        description: Release version shared by all three vendordeps
         type: string
-        description: The full version string, i.e. 2024.0.0-alpha-1 or 2024.1.1
         required: true
 
 jobs:
-  build-docker:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - container: wpilib/systemcore-cross-debian:trixie
-            artifact-name: PPLib-Linux
-            build-options: "-Ponlylinuxx86-64"
-          - container: wpilib/aarch64-cross-debian:trixie
-            artifact-name: PPLib-Arm64
-            build-options: "-Ponlylinuxarm64"
-          - container: wpilib/systemcore-cross-debian:trixie
-            artifact-name: PPLib-SystemCore
-            build-options: "-Ponlylinuxsystemcore"
-    name: "[PPLib] Build - ${{ matrix.artifact-name }}"
-    runs-on: ubuntu-24.04
-    container: ${{ matrix.container }}
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v6
-      
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-        working-directory: ./pathplannerlib
-      
-      - name: Set version
-        run: sed -i "s/0.0.0/${{ github.event.inputs.version }}/g" publish.gradle
-        working-directory: ./pathplannerlib
-      
-      - name: Ensure spotless is applied
-        run: ./gradlew spotlessApply
-        working-directory: ./pathplannerlib
-      
-      - name: Build
-        run: ./gradlew build -PreleaseMode ${{ matrix.build-options }}
-        working-directory: ./pathplannerlib
-      
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.artifact-name }}
-          path: pathplannerlib/build/allOutputs
-  
-  build-host:
-    env:
-      MACOSX_DEPLOYMENT_TARGET: 13.3
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-2025
-            artifact-name: PPLib-Win64
-            os-name: windows
-            build-options: "-Ponlywindowsx86-64"
-          - os: macos-15
-            artifact-name: PPLib-macOS
-            os-name: macos
-            build-options: "-Ponlyosxuniversal"
-    name: "[PPLib] Build - ${{ matrix.artifact-name }}"
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v6
-      
-      - name: Setup java
-        uses: actions/setup-java@v5
-        with:
-          java-version: '25'
-          distribution: 'zulu'
-      
-      - name: Set version
-        if: ${{ matrix.os-name != 'macos' }}
-        run: sed -i "s/0.0.0/${{ github.event.inputs.version }}/g" publish.gradle
-        working-directory: ./pathplannerlib
-      
-      - name: Set version (mac)
-        if: ${{ matrix.os-name == 'macos' }}
-        run: sed -i '' "s/0.0.0/${{ github.event.inputs.version }}/g" publish.gradle
-        working-directory: ./pathplannerlib
-
-      - name: Ensure spotless is applied
-        run: ./gradlew spotlessApply
-        working-directory: ./pathplannerlib
-      
-      - name: Build
-        run: ./gradlew build ${{ matrix.build-options }} -PreleaseMode
-        working-directory: ./pathplannerlib
-      
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.artifact-name }}
-          path: pathplannerlib/build/allOutputs
-  
-  combine:
-    name: "[PPLib] Combine"
-    needs: [build-docker, build-host]
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout build-tools
-        uses: actions/checkout@v6
-        with:
-          repository: wpilibsuite/build-tools
-      
-      - name: Download artifacts
-        uses: actions/download-artifact@v7
-        with:
-          path: combiner/products/build/allOutputs
-      
-      - name: Flatten Artifacts
-        run: rsync -a --delete combiner/products/build/allOutputs/*/* combiner/products/build/allOutputs/
-      
-      - name: Setup java
-        uses: actions/setup-java@v5
-        with:
-          java-version: '25'
-          distribution: 'zulu'
-      
-      - name: Combine
-        run: ./gradlew publish -Pthirdparty
-        working-directory: combiner
-      
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: PPLib-Maven-v${{ github.event.inputs.version }}
-          path: ~/releases
+  release:
+    uses: ./.github/workflows/pplib-distribution.yml
+    with:
+      version: ${{ inputs.version }}

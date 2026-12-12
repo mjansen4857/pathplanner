@@ -1,0 +1,64 @@
+{
+  "version": "2027.1",
+  "nodes": [
+    {
+      "id": "1a775ede-fe69-5a10-bf99-49fe5aeb3594",
+      "type": "path",
+      "pathName": "Pickup",
+      "events": [],
+      "editorPosition": {
+        "x": 100,
+        "y": 80
+      }
+    },
+    {
+      "id": "9c2edb67-b43b-5e21-bae7-99995e2847cc",
+      "type": "external",
+      "commandName": "Collect",
+      "events": [],
+      "editorPosition": {
+        "x": 100,
+        "y": 520
+      }
+    },
+    {
+      "id": "4e1cc83c-ae50-5748-ad63-cb1b6b7dd1d9",
+      "type": "path",
+      "pathName": "Score",
+      "events": [],
+      "editorPosition": {
+        "x": 100,
+        "y": 960
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "17025943-c2f6-5f6b-b9cf-071b2c5f3ba4",
+      "sourceId": "1a775ede-fe69-5a10-bf99-49fe5aeb3594",
+      "targetId": "9c2edb67-b43b-5e21-bae7-99995e2847cc",
+      "transition": {
+        "type": "finished"
+      },
+      "events": []
+    },
+    {
+      "id": "11d07c91-fb0e-5672-807b-8c32270c8483",
+      "sourceId": "9c2edb67-b43b-5e21-bae7-99995e2847cc",
+      "targetId": "4e1cc83c-ae50-5748-ad63-cb1b6b7dd1d9",
+      "transition": {
+        "type": "finished"
+      },
+      "events": []
+    }
+  ],
+  "startingPose": {
+    "position": {
+      "x": -6.0,
+      "y": 0.0
+    },
+    "rotation": 0.0
+  },
+  "startingPoseInitialized": true,
+  "folder": null
+}

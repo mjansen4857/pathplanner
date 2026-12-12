@@ -1,8 +1,8 @@
 import 'package:file/memory.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pathplanner/pages/path_editor_page.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/widgets/editor/split_path_editor.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:pathplanner/widgets/renamable_title.dart';
@@ -10,87 +10,64 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 
 void main() {
-  late PathPlannerPath path;
+  late path_model.Path path;
   late ChangeStack undoStack;
   late SharedPreferences prefs;
-  String? name;
+  String? renamedTo;
 
   setUp(() async {
-    final fs = MemoryFileSystem();
-    path = PathPlannerPath.defaultPath(
-        pathDir: '/paths', fs: fs, name: 'testPath');
+    path = path_model.Path.defaultPath(
+      name: 'Path',
+      pathDir: '/paths',
+      fs: MemoryFileSystem(),
+    );
     undoStack = ChangeStack();
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
-    name = null;
+    renamedTo = null;
   });
 
-  testWidgets('shows editor', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    await widgetTester.pumpWidget(MaterialApp(
-      home: PathEditorPage(
-        prefs: prefs,
-        path: path,
-        fieldImage: FieldImage.defaultField,
-        onRenamed: (value) => name = value,
-        undoStack: undoStack,
-        shortcuts: false,
+  Future<void> pumpPage(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PathEditorPage(
+          prefs: prefs,
+          path: path,
+          fieldImage: FieldImage.defaultField,
+          onRenamed: (name) => renamedTo = name,
+          undoStack: undoStack,
+          shortcuts: false,
+        ),
       ),
-    ));
+    );
+    await tester.pumpAndSettle();
+  }
 
+  testWidgets('shows the Path editor', (tester) async {
+    await pumpPage(tester);
     expect(find.byType(SplitPathEditor), findsOneWidget);
   });
 
-  testWidgets('rename', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
+  testWidgets('renames through the app bar title', (tester) async {
+    await pumpPage(tester);
 
-    await widgetTester.pumpWidget(MaterialApp(
-      home: PathEditorPage(
-        prefs: prefs,
-        path: path,
-        fieldImage: FieldImage.defaultField,
-        onRenamed: (value) => name = value,
-        undoStack: undoStack,
-        shortcuts: false,
-      ),
-    ));
+    final title = find.byType(RenamableTitle);
+    await tester.enterText(title, 'Renamed Path');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
 
-    final nameField = find.byType(RenamableTitle);
-
-    expect(nameField, findsOneWidget);
-
-    await widgetTester.enterText(nameField, 'renamed');
-    await widgetTester.testTextInput.receiveAction(TextInputAction.done);
-    await widgetTester.pump();
-
-    expect(name, 'renamed');
+    expect(renamedTo, 'Renamed Path');
   });
 
-  testWidgets('back button', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
+  testWidgets('back clears the editor undo history', (tester) async {
+    await pumpPage(tester);
+    undoStack.add(Change<void>(null, () {}, (_) {}));
+    expect(undoStack.canUndo, isTrue);
 
-    await widgetTester.pumpWidget(MaterialApp(
-      home: PathEditorPage(
-        prefs: prefs,
-        path: path,
-        fieldImage: FieldImage.defaultField,
-        onRenamed: (value) => name = value,
-        undoStack: undoStack,
-        shortcuts: false,
-      ),
-    ));
+    await tester.tap(find.byType(BackButton));
+    await tester.pump();
 
-    final backButton = find.byType(BackButton);
-
-    expect(backButton, findsOneWidget);
-
-    undoStack.add(Change(null, () => null, (oldValue) => null));
-
-    await widgetTester.tap(backButton);
-    await widgetTester.pump();
-
-    // undo history should be cleared
-    expect(undoStack.canUndo, false);
+    expect(undoStack.canUndo, isFalse);
   });
 }

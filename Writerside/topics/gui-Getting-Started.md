@@ -1,4 +1,6 @@
-# Getting Started
+# Getting started with the GUI
+
+PathPlanner lets you draw and preview paths for a four-module swerve robot. A path connects waypoints with branches. An auto connects paths and robot commands into a routine.
 
 ## Install PathPlanner
 
@@ -9,30 +11,16 @@ found [here](https://github.com/mjansen4857/pathplanner/releases).
 
 If using one of the manual installs released on GitHub, the app will still notify you when new updates are released.
 
-## Open a Project
+## Open your robot project
 
-![](starting_page.png)
+1. Launch PathPlanner and select **Open Robot Project**.
+2. Select the root folder of your robot code project. In a Gradle project, this is the folder containing `build.gradle`.
+3. Open the menu in the upper left and choose **Settings**. Use **Robot Config** to enter your robot and module measurements, then choose your field image under **App Settings**. See [Robot configuration](Robot-Config.md) and [GUI settings](gui-Settings.md).
 
-When first opening the app, you will be greeted with the starting page. Click the "Open Robot Project" to select the
-project you wish to use PathPlanner in.
+PathPlanner creates `src/main/deploy/pathplanner/` in projects with a `build.gradle` file at the root. For other project layouts, it uses `deploy/pathplanner/`. The `paths/` and `autos/` folders inside hold the files you edit in the GUI. Include the `pathplanner/` directory when you commit or deploy the robot project.
 
-The folder you should select should be the root directory of your robot code project.
+## Open your first path
 
-## Create a Path or Auto
+A new project starts with **Example Path**, which contains two connected waypoints. Click its field preview in the left pane of the project browser, or click **Edit** in compact view. To create another path, use **Add new path** (+) in that pane. See [Editing paths](gui-Editing-Paths.md).
 
-Click the plus button in the top right corner of either the paths or autos section to create a new path or auto.
-
-<procedure title="Next Steps" type="steps">
-<step>
-Adjust the <a href="gui-Settings.md">settings</a> to match your robot
-</step>
-<step>
-Learn the basics of using the <a href="gui-Project-Browser.md">project browser</a>
-</step>
-<step>
-<a href="gui-Editing-Paths-and-Autos.md">Build Paths and Autos</a>
-</step>
-<step>
-<a href="PathPlannerLib.topic">Get started with PathPlannerLib</a>
-</step>
-</procedure>
+To combine paths into a routine, use **Add new auto** (+) in the right pane and open the new card. See [Editing autos](gui-Editing-Autos.md). To run the routine on the robot, [install PathPlannerLib](pplib-Getting-Started.md).

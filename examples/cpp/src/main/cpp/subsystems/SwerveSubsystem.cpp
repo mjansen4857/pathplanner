@@ -1,77 +1,42 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #include "subsystems/SwerveSubsystem.h"
-#include <frc/smartdashboard/SmartDashboard.h>
-#include <pathplanner/lib/auto/AutoBuilder.h>
-#include <pathplanner/lib/util/PathPlannerLogging.h>
-#include <pathplanner/lib/controllers/PPHolonomicDriveController.h>
-#include <frc/DriverStation.h>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/fields/fields.hpp>
+#include <wpi/math/geometry/Twist2d.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 
-using namespace pathplanner;
+namespace {
+// PathPlanner uses field-center coordinates. Field2d draws from the lower-left corner.
+wpi::math::Pose2d fieldPose(const wpi::math::Pose2d& pose) {
+  static const auto field = wpi::fields::GetField(wpi::fields::FieldId::FRC_2024_CRESCENDO);
+  static const wpi::math::Translation2d center{field.GetLength() / 2, field.GetWidth() / 2};
+  return {pose.Translation() + center, pose.Rotation()};
+}
+}  // namespace
 
-SwerveSubsystem::SwerveSubsystem() : flModule(), frModule(), blModule(), brModule(), odometry(
-    kinematics, gyro.getRotation2d(), 
-    {flModule.getPosition(), frModule.getPosition(), blModule.getPosition(), brModule.getPosition()},
-    frc::Pose2d()), field() {
-    robotConfig = RobotConfig::fromGUISettings();
-
-    // Configure AutoBuilder
-    AutoBuilder::configure(
-        [this]() {return this->getPose();},
-        [this](const frc::Pose2d& pose) {this->resetPose(pose);},
-        [this]() {return this->getSpeeds();},
-        [this](const frc::ChassisSpeeds& robotRelativeSpeeds) {this->driveRobotRelative(robotRelativeSpeeds);},
-        std::make_shared<PPHolonomicDriveController>(
-            SwerveConstants::translationConstants,
-            SwerveConstants::rotationConstants
-        ),
-        robotConfig.value(),
-        []() {
-            // Boolean supplier that controls when the path will be mirrored for the red alliance
-            // This will flip the path being followed to the red side of the field.
-            // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-
-            auto alliance = frc::DriverStation::GetAlliance();
-            if (alliance) {
-                return alliance.value() == frc::DriverStation::Alliance::kRed;
-            }
-            return false;
-        },
-        this
-    );
-
-    // Set up custom logging to add the current path to a field 2d widget
-    PathPlannerLogging::setLogActivePathCallback([this](const auto& poses) {
-        this->field.GetObject("path")->SetPoses(poses);
-    });
-
-    frc::SmartDashboard::PutData("Field", &field);
+pathplanner::SwerveDriveConfig SwerveSubsystem::configureDrive() {
+  return {.config = pathplanner::RobotConfig::fromGUISettings(),
+          .pose = [this] { return m_pose; },
+          .resetPose = [this](auto pose) { m_pose = pose; },
+          .speeds = [this] { return m_speeds; },
+          .modules = [this] { return m_modules; },
+          .output = [this](const pathplanner::SwerveSetpoint& setpoint) {
+            m_speeds = setpoint.robotRelativeSpeeds;
+            m_modules = setpoint.moduleStates;
+          },
+          .shouldFlip = [] { return wpi::MatchState::GetAlliance() == wpi::Alliance::RED; },
+          .loopPeriod = m_loopPeriod};
 }
 
-// This method will be called once per scheduler run
 void SwerveSubsystem::Periodic() {
-    // Update the simulated gyro, not needed in a real project
-    gyro.updateRotation(getSpeeds().omega);
-
-    odometry.Update(gyro.getRotation2d(), {flModule.getPosition(), frModule.getPosition(), blModule.getPosition(), brModule.getPosition()});
-
-    field.SetRobotPose(getPose());
+  m_field.SetRobotPose(fieldPose(m_pose));
+  auto path = m_activePath.Get();
+  for (auto& pose : path) {
+    pose = fieldPose(pose);
+  }
+  m_field.GetObject("Path")->SetPoses(path);
+  wpi::telemetry::Log("Field", m_field);
 }
 
-void SwerveSubsystem::setStates(wpi::array<frc::SwerveModuleState, 4> states){
-    frc::SwerveDriveKinematics<4>::DesaturateWheelSpeeds(&states, robotConfig.value().moduleConfig.maxDriveVelocityMPS);
-
-    flModule.setTargetState(states[0]);
-    frModule.setTargetState(states[1]);
-    blModule.setTargetState(states[2]);
-    brModule.setTargetState(states[3]);
-}
-
-void SwerveSubsystem::driveRobotRelative(const frc::ChassisSpeeds& robotRelativeSpeeds){
-    frc::ChassisSpeeds targetSpeeds = frc::ChassisSpeeds::Discretize(robotRelativeSpeeds, 0.02_s);
-
-    auto targetStates = kinematics.ToSwerveModuleStates(targetSpeeds);
-    setStates(targetStates);
+void SwerveSubsystem::SimulationPeriodic() {
+  m_pose = m_pose + wpi::math::Twist2d{m_speeds.vx * m_loopPeriod, m_speeds.vy * m_loopPeriod, m_speeds.omega * m_loopPeriod}.Exp();
 }

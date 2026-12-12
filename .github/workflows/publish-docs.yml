@@ -14,7 +14,7 @@ env:
   ALGOLIA_INDEX_NAME: PathPlanner_docs
   ALGOLIA_KEY: ${{ secrets.ALGOLIA_KEY }}
   CONFIG_JSON_PRODUCT: HI
-  CONFIG_JSON_VERSION: 2025
+  CONFIG_JSON_VERSION: 2027
 
 jobs:
   build-docs:
@@ -66,7 +66,6 @@ jobs:
   build-api:
     name: "[Docs] Build API Docs"
     runs-on: ubuntu-24.04
-    container: wpilib/systemcore-cross-debian:trixie
     needs: test-docs
     steps:
       - name: Checkout repo
@@ -78,11 +77,13 @@ jobs:
           java-version: '25'
           distribution: 'zulu'
 
-      - name: Build PathPlannerLib
+      - uses: ./.github/actions/pplib-gradle
+        with:
+          workload: api-docs
+
+      - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib
-        run: |
-          ./gradlew build
-          ./gradlew publish
+        run: ./gradlew aggregateJavadoc -Ptoolchain-optional-systemCore -Ptoolchain-optional-arm64
 
       - name: Get Doxygen theme
         working-directory: pathplannerlib

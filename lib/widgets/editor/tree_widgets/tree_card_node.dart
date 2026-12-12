@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TreeCardNode extends StatelessWidget {
   final Widget title;
@@ -45,7 +45,7 @@ class TreeCardNode extends StatelessWidget {
           child: ExpansionTile(
             title: Row(
               children: [
-                if (leading != null) leading!,
+                ?leading,
                 if (leading != null) const SizedBox(width: 8),
                 Expanded(child: title),
               ],

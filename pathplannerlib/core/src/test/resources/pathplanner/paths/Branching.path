@@ -1,0 +1,128 @@
+{
+  "version": "2027.1",
+  "folder": null,
+  "nodes": [
+    {
+      "id": "start",
+      "waypoint": {
+        "type": "translation",
+        "position": {
+          "x": -2,
+          "y": 0
+        },
+        "events": [
+          "rootTarget"
+        ],
+        "useDefaultConstraints": false,
+        "maxVelocity": 2.5,
+        "maxAngularVelocity": 180,
+        "maxAngularAcceleration": 360
+      },
+      "editorPosition": {
+        "x": -200,
+        "y": 0
+      },
+      "endTolerance": {
+        "distanceMeters": 0.1,
+        "angleDegrees": 2
+      }
+    },
+    {
+      "id": "pickup",
+      "waypoint": {
+        "type": "pointTowards",
+        "position": {
+          "x": 0,
+          "y": 1
+        },
+        "events": [
+          "pickupTarget"
+        ],
+        "useDefaultConstraints": false,
+        "maxVelocity": 2.5,
+        "maxAngularVelocity": 180,
+        "maxAngularAcceleration": 360,
+        "targetPosition": {
+          "x": 0,
+          "y": 2
+        },
+        "rotationOffset": 15,
+        "unprofiled": true,
+        "inheritTargetFromParent": false
+      },
+      "editorPosition": {
+        "x": 0,
+        "y": 100
+      },
+      "endTolerance": {
+        "distanceMeters": 0.1,
+        "angleDegrees": 2
+      }
+    },
+    {
+      "id": "finish",
+      "waypoint": {
+        "type": "pose",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "events": [
+          "finishTarget"
+        ],
+        "useDefaultConstraints": false,
+        "maxVelocity": 2.5,
+        "maxAngularVelocity": 180,
+        "maxAngularAcceleration": 360,
+        "rotation": {
+          "value": 1.5707963267948966
+        }
+      },
+      "editorPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "endTolerance": {
+        "distanceMeters": 0.1,
+        "angleDegrees": 2
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "pickupEdge",
+      "sourceId": "start",
+      "targetId": "pickup",
+      "transition": {
+        "type": "condition",
+        "conditionName": "pickupReady",
+        "previewDistanceMeters": 25
+      },
+      "events": [
+        {
+          "name": "pickupMid",
+          "position": 0.5
+        }
+      ]
+    },
+    {
+      "id": "finishEdge",
+      "sourceId": "start",
+      "targetId": "finish",
+      "transition": {
+        "type": "distance",
+        "distanceMeters": 0.25
+      },
+      "events": [
+        {
+          "name": "midpoint",
+          "position": 0.5
+        },
+        {
+          "name": "atFinish",
+          "position": 1
+        }
+      ]
+    }
+  ]
+}

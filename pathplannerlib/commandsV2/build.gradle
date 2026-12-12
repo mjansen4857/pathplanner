@@ -1,0 +1,6 @@
+apply from: rootProject.file('config.gradle')
+
+dependencies {
+    api project(':core')
+    api "org.wpilib.commandsv2:commandsv2-java:$wpilibVersion"
+}

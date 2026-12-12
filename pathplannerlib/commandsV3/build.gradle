@@ -1,0 +1,9 @@
+dependencies {
+    api project(':core')
+    api "org.wpilib:commandsv3-java:$wpilibVersion"
+}
+
+test {
+    jvmArgs '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED',
+            '--add-opens=java.base/java.lang=ALL-UNNAMED'
+}

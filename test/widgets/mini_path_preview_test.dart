@@ -1,35 +1,14 @@
-import 'package:file/memory.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pathplanner/path/choreo_path.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
-import 'package:pathplanner/trajectory/trajectory.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
-import 'package:pathplanner/util/wpimath/kinematics.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:pathplanner/widgets/mini_path_preview.dart';
 
 void main() {
-  MemoryFileSystem fs = MemoryFileSystem();
-  PathPlannerPath path = PathPlannerPath.defaultPath(pathDir: '/paths', fs: fs);
-  ChoreoPath path2 = ChoreoPath(
-    name: 'test',
-    trajectory: PathPlannerTrajectory.fromStates([
-      TrajectoryState.pregen(
-        0.0,
-        const ChassisSpeeds(),
-        const Pose2d(Translation2d(), Rotation2d()),
-      ),
-      TrajectoryState.pregen(
-        1.0,
-        const ChassisSpeeds(),
-        const Pose2d(Translation2d(), Rotation2d()),
-      ),
-    ]),
-    fs: fs,
-    choreoDir: '/choreo',
-    eventMarkerTimes: [0.5],
-  );
+  const paths = [
+    [Translation2d(1, 2), Translation2d(3, 4)],
+    [Translation2d(3, 4), Translation2d(2, 5)],
+  ];
 
   testWidgets('mini preview w/ small image', (widgetTester) async {
     var fieldImage = FieldImage.official(OfficialField.chargedUp);
@@ -37,10 +16,7 @@ void main() {
     await widgetTester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MiniPathsPreview(
-            paths: [path.pathPositions, path2.pathPositions],
-            fieldImage: fieldImage,
-          ),
+          body: MiniPathsPreview(paths: paths, fieldImage: fieldImage),
         ),
       ),
     );
@@ -55,10 +31,7 @@ void main() {
     await widgetTester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: MiniPathsPreview(
-            paths: [path.pathPositions, path2.pathPositions],
-            fieldImage: fieldImage,
-          ),
+          body: MiniPathsPreview(paths: paths, fieldImage: fieldImage),
         ),
       ),
     );

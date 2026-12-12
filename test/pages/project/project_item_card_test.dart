@@ -1,13 +1,15 @@
-import 'package:file/memory.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pathplanner/pages/project/project_item_card.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
+import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:pathplanner/widgets/renamable_title.dart';
 
 void main() {
+  const paths = [
+    [Translation2d(1, 2), Translation2d(3, 4)],
+  ];
   late bool opened;
   late bool duplicated;
   late bool deleted;
@@ -27,17 +29,11 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,
             onRenamed: (value) => name = value,
-            bottomRightBadge: const Icon(Icons.badge),
           ),
         ),
       ),
@@ -68,12 +64,7 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,
@@ -105,12 +96,7 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,
@@ -142,12 +128,7 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,
@@ -185,12 +166,7 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,
@@ -228,12 +204,7 @@ void main() {
           body: ProjectItemCard(
             name: 'test',
             fieldImage: FieldImage.defaultField,
-            paths: [
-              PathPlannerPath.defaultPath(
-                pathDir: '/paths',
-                fs: MemoryFileSystem(),
-              ).pathPositions,
-            ],
+            paths: paths,
             onOpened: () => opened = true,
             onDuplicated: () => duplicated = true,
             onDeleted: () => deleted = true,

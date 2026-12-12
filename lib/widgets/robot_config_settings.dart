@@ -6,7 +6,7 @@ import 'package:pathplanner/robot_features/circle_feature.dart';
 import 'package:pathplanner/robot_features/feature.dart';
 import 'package:pathplanner/robot_features/line_feature.dart';
 import 'package:pathplanner/robot_features/rounded_rect_feature.dart';
-import 'package:pathplanner/trajectory/dc_motor.dart';
+import 'package:pathplanner/config/dc_motor.dart';
 import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';

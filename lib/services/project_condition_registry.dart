@@ -1,4 +1,4 @@
-/// Project-wide names used by condition transitions in Path 2 graphs.
+/// Project-wide names used by condition transitions in path graphs.
 class ProjectConditionRegistry {
   ProjectConditionRegistry._();
 

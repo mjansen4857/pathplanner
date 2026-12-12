@@ -24,10 +24,8 @@ void main() {
       ), // deprecating 'value' is so dumb
       PrefsKeys.ntServerAddress: '10.30.15.2',
       PrefsKeys.defaultMaxVel: 1.0,
-      PrefsKeys.defaultMaxAccel: 2.0,
       PrefsKeys.defaultMaxAngVel: 3.0,
       PrefsKeys.defaultMaxAngAccel: 4.0,
-      PrefsKeys.defaultNominalVoltage: 12.0,
     });
     prefs = await SharedPreferences.getInstance();
     settingsChanged = false;

@@ -5,12 +5,12 @@ import 'package:flutter/physics.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
-import 'package:pathplanner/path2/path.dart' as path2;
+import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/widgets/editor/event_names_editor.dart';
 
 /// Event assignments sit on the connection, with position edits in an anchored popup.
 class PathBranchEventChips extends StatelessWidget {
-  final path2.PathBranch branch;
+  final path_model.PathBranch branch;
   final Widget transitionBadge;
   final VoidCallback onEditTransition;
   final ValueChanged<String> onAdd;

@@ -1,8 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/auto/pathplanner_auto.dart';
-import 'package:pathplanner/path/choreo_path.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
-import 'package:pathplanner/services/pplib_telemetry.dart';
 import 'package:pathplanner/widgets/conditional_widget.dart';
 import 'package:pathplanner/widgets/custom_appbar.dart';
 import 'package:pathplanner/widgets/editor/split_auto_editor.dart';
@@ -15,29 +13,25 @@ import 'package:undo/undo.dart';
 class AutoEditorPage extends StatefulWidget {
   final SharedPreferences prefs;
   final PathPlannerAuto auto;
-  final List<PathPlannerPath> allPaths;
-  final List<ChoreoPath> allChoreoPaths;
+  final List<path_model.Path> allPaths;
   final List<String> allPathNames;
   final FieldImage fieldImage;
   final ValueChanged<String> onRenamed;
   final ChangeStack undoStack;
   final bool shortcuts;
-  final PPLibTelemetry? telemetry;
-  final bool hotReload;
+  final VoidCallback? onAutoChanged;
 
   const AutoEditorPage({
     super.key,
     required this.prefs,
     required this.auto,
     required this.allPaths,
-    required this.allChoreoPaths,
     required this.allPathNames,
     required this.fieldImage,
     required this.onRenamed,
     required this.undoStack,
     this.shortcuts = true,
-    this.telemetry,
-    this.hotReload = false,
+    this.onAutoChanged,
   });
 
   @override
@@ -46,44 +40,28 @@ class AutoEditorPage extends StatefulWidget {
 
 class _AutoEditorPageState extends State<AutoEditorPage> {
   @override
+  void initState() {
+    super.initState();
+    if (widget.auto.initializeStartingPoseFromPaths(widget.allPaths)) {
+      widget.auto.saveFile();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-    List<String> autoPathNames = widget.auto.getAllPathNames();
-    List<PathPlannerPath> autoPaths = widget.auto.choreoAuto
-        ? []
-        : autoPathNames
-              .map(
-                (name) =>
-                    widget.allPaths.firstWhere((path) => path.name == name),
-              )
-              .toList();
-    List<ChoreoPath> autoChoreoPaths = widget.auto.choreoAuto
-        ? autoPathNames
-              .map(
-                (name) => widget.allChoreoPaths.firstWhere(
-                  (path) => path.name == name,
-                ),
-              )
-              .toList()
-        : [];
-
-    final editorWidget = SplitAutoEditor(
+    final editor = SplitAutoEditor(
       prefs: widget.prefs,
       auto: widget.auto,
-      autoPaths: autoPaths,
-      autoChoreoPaths: autoChoreoPaths,
+      allPaths: widget.allPaths,
       allPathNames: widget.allPathNames,
       fieldImage: widget.fieldImage,
       undoStack: widget.undoStack,
       onAutoChanged: () {
-        setState(() {
-          widget.auto.saveFile();
-        });
-
-        if (widget.hotReload) {
-          widget.telemetry?.hotReloadAuto(widget.auto);
-        }
+        widget.auto.initializeStartingPoseFromPaths(widget.allPaths);
+        setState(widget.auto.saveFile);
+        widget.onAutoChanged?.call();
       },
       onEditPathPressed: (pathName) {
         widget.undoStack.clearHistory();
@@ -101,7 +79,7 @@ class _AutoEditorPageState extends State<AutoEditorPage> {
             color: colorScheme.onSurface,
           ),
           onRename: (value) {
-            widget.onRenamed.call(value);
+            widget.onRenamed(value);
             setState(() {});
           },
         ),
@@ -120,10 +98,10 @@ class _AutoEditorPageState extends State<AutoEditorPage> {
           child: KeyBoardShortcuts(
             keysToPress: shortCut(BasicShortCuts.redo),
             onKeysPressed: widget.undoStack.redo,
-            child: editorWidget,
+            child: editor,
           ),
         ),
-        falseChild: editorWidget,
+        falseChild: editor,
       ),
     );
   }

@@ -1,256 +1,242 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pathplanner/path/choreo_path.dart';
-import 'package:pathplanner/path/point_towards_zone.dart';
-import 'package:pathplanner/path/rotation_target.dart';
-import 'package:pathplanner/robot_features/feature.dart';
-import 'package:pathplanner/trajectory/config.dart';
-import 'package:pathplanner/trajectory/trajectory.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/path/waypoint.dart';
+import 'package:pathplanner/robot_features/feature.dart';
+import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/field_image.dart';
-import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// One occurrence of a path on the field.
+///
+/// Autos can reference the same path more than once. [occurrenceId] keeps
+/// those references independently filterable even though their path node IDs
+/// are identical.
+@immutable
+class PaintPath {
+  final path_model.Path path;
+  final String occurrenceId;
+  final Set<String>? visibleNodeIds;
+
+  PaintPath({
+    required this.path,
+    String? occurrenceId,
+    Set<String>? visibleNodeIds,
+  }) : occurrenceId = occurrenceId ?? path.name,
+       visibleNodeIds = visibleNodeIds == null
+           ? null
+           : Set<String>.unmodifiable(visibleNodeIds);
+}
+
+/// Paints path graphs and all simulated root-to-leaf preview traversals.
 class PathPainter extends CustomPainter {
   final ColorScheme colorScheme;
-  final List<PathPlannerPath> paths;
-  final List<ChoreoPath> choreoPaths;
+  final List<PaintPath> paintPaths;
   final FieldImage fieldImage;
-  final bool simple;
-  final bool hideOtherPathsOnHover;
-  final String? hoveredPath;
-  final int? hoveredWaypoint;
-  final int? selectedWaypoint;
-  final int? hoveredZone;
-  final int? selectedZone;
-  final int? hoveredPointZone;
-  final int? selectedPointZone;
-  final int? hoveredRotTarget;
-  final int? selectedRotTarget;
-  final int? hoveredMarker;
-  final int? selectedMarker;
-  final PathPlannerTrajectory? simulatedPath;
   final SharedPreferences prefs;
-  final PathPlannerPath? optimizedPath;
+  final bool simple;
+  final String? hoveredOccurrenceId;
+  final String? hoveredNodeId;
+  final String? selectedNodeId;
+  final Pose2d? autoStartingPose;
+  final bool showStartingPoseHandles;
+  final bool showWaypointRobotPreviews;
+  final List<PathSimulationResult> simulations;
+  final Animation<double>? animation;
+  final double simulationDurationSeconds;
 
-  late final RobotConfig robotConfig;
-  late final num robotRadius;
-  Animation<num>? previewTime;
+  late final Size robotSize;
+  late final Translation2d bumperOffset;
+  late final double robotRadius;
   final List<Feature> robotFeatures = [];
 
   static double scale = 1;
 
   PathPainter({
     required this.colorScheme,
-    required this.paths,
-    this.choreoPaths = const [],
+    required this.paintPaths,
     required this.fieldImage,
-    this.simple = false,
-    this.hideOtherPathsOnHover = false,
-    this.hoveredPath,
-    this.hoveredWaypoint,
-    this.selectedWaypoint,
-    this.hoveredZone,
-    this.selectedZone,
-    this.hoveredPointZone,
-    this.selectedPointZone,
-    this.hoveredRotTarget,
-    this.selectedRotTarget,
-    this.hoveredMarker,
-    this.selectedMarker,
-    this.simulatedPath,
-    Animation<double>? animation,
     required this.prefs,
-    this.optimizedPath,
+    this.simple = false,
+    this.hoveredOccurrenceId,
+    this.hoveredNodeId,
+    this.selectedNodeId,
+    this.autoStartingPose,
+    this.showStartingPoseHandles = false,
+    this.showWaypointRobotPreviews = true,
+    this.simulations = const [],
+    this.animation,
+    this.simulationDurationSeconds = 0,
   }) : super(repaint: animation) {
-    robotConfig = RobotConfig.fromPrefs(prefs);
+    robotSize = Size(
+      prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth,
+      prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength,
+    );
+    bumperOffset = Translation2d(
+      prefs.getDouble(PrefsKeys.bumperOffsetX) ?? Defaults.bumperOffsetX,
+      prefs.getDouble(PrefsKeys.bumperOffsetY) ?? Defaults.bumperOffsetY,
+    );
     robotRadius =
         sqrt(
-          (robotConfig.bumperSize.width * robotConfig.bumperSize.width) +
-              (robotConfig.bumperSize.height * robotConfig.bumperSize.height),
+          robotSize.width * robotSize.width +
+              robotSize.height * robotSize.height,
         ) /
         2.0;
 
-    for (String featureJson
+    for (final featureJson
         in prefs.getStringList(PrefsKeys.robotFeatures) ??
             Defaults.robotFeatures) {
       try {
-        robotFeatures.add(Feature.fromJson(jsonDecode(featureJson))!);
+        final feature = Feature.fromJson(jsonDecode(featureJson));
+        if (feature != null) {
+          robotFeatures.add(feature);
+        }
       } catch (_) {
-        // Ignore and skip loading this feature
+        // An optional malformed robot feature must not break graph editing.
       }
-    }
-
-    if (simulatedPath != null && animation != null) {
-      previewTime = Tween<num>(
-        begin: 0,
-        end: simulatedPath!.states.last.timeSeconds,
-      ).animate(animation);
     }
   }
 
   @override
   void paint(Canvas canvas, Size size) {
     scale = size.width / fieldImage.defaultSize.width;
+    _paintGrid(canvas, size);
 
-    _paintGrid(
-      canvas,
-      size,
-      prefs.getBool(PrefsKeys.showGrid) ?? Defaults.showGrid,
-    );
-
-    for (int i = 0; i < paths.length; i++) {
-      if (hideOtherPathsOnHover &&
-          hoveredPath != null &&
-          hoveredPath != paths[i].name) {
-        continue;
-      }
-
-      if (!simple) {
-        _paintRadius(paths[i], canvas, scale);
-      }
-
-      _paintPathPoints(
-        paths[i],
-        canvas,
-        (hoveredPath == paths[i].name) ? Colors.orange : colorScheme.secondary,
-      );
-
-      if (robotConfig.holonomic) {
-        _paintRotations(paths[i], canvas, scale);
-      }
-
-      _paintMarkers(paths[i], canvas);
-
-      if (!simple) {
-        for (int w = 0; w < paths[i].waypoints.length; w++) {
-          _paintWaypoint(paths[i], canvas, scale, w);
+    for (final occurrence in paintPaths) {
+      _paintBranches(occurrence, canvas);
+    }
+    _paintSimulationTraces(canvas);
+    for (final occurrence in paintPaths) {
+      for (final node in occurrence.path.nodes) {
+        if (_isVisible(occurrence, node.id)) {
+          _paintNode(occurrence, node, canvas);
         }
-      } else {
-        _paintWaypoint(paths[i], canvas, scale, 0);
-        _paintWaypoint(paths[i], canvas, scale, paths[i].waypoints.length - 1);
       }
-
-      _paintPointZonePositions(paths[i], canvas, scale);
     }
-
-    for (int i = 0; i < choreoPaths.length; i++) {
-      if (hideOtherPathsOnHover &&
-          hoveredPath != null &&
-          hoveredPath != choreoPaths[i].name) {
-        continue;
-      }
-
-      if (choreoPaths[i].trajectory.states.isEmpty) {
-        continue;
-      }
-
-      _paintTrajectory(
-        choreoPaths[i].trajectory,
-        canvas,
-        (hoveredPath == choreoPaths[i].name)
-            ? Colors.orange
-            : colorScheme.secondary,
-      );
-      _paintChoreoWaypoint(
-        choreoPaths[i].trajectory.states.first,
-        canvas,
-        Colors.green,
-        scale,
-      );
-      _paintChoreoWaypoint(
-        choreoPaths[i].trajectory.states.last,
-        canvas,
-        Colors.red,
-        scale,
-      );
-      _paintChoreoMarkers(choreoPaths[i], canvas);
-    }
-
-    if (optimizedPath != null) {
-      _paintPathPoints(optimizedPath!, canvas, Colors.deepPurpleAccent, 4.0);
-    }
-
-    for (int i = 1; i < paths.length; i++) {
-      // Paint warnings between breaks in paths
-      Translation2d prevPathEnd = paths[i - 1].pathPoints.last.position;
-      Translation2d pathStart = paths[i].pathPoints.first.position;
-
-      if (prevPathEnd.getDistance(pathStart) >= 0.25) {
-        _paintBreakWarning(prevPathEnd, pathStart, canvas, scale);
+    if (!simple) {
+      for (final occurrence in paintPaths) {
+        _paintSelectedPointTowardsTarget(occurrence, canvas);
       }
     }
 
-    for (int i = 1; i < choreoPaths.length; i++) {
-      // Paint warnings between breaks in paths
-      Translation2d prevPathEnd =
-          choreoPaths[i - 1].trajectory.states.last.pose.translation;
-      Translation2d pathStart =
-          choreoPaths[i].trajectory.states.first.pose.translation;
-
-      if (prevPathEnd.getDistance(pathStart) >= 0.25) {
-        _paintBreakWarning(prevPathEnd, pathStart, canvas, scale);
-      }
+    final startingPose = autoStartingPose;
+    if (startingPose != null) {
+      _paintAutoStartingPose(canvas, startingPose);
     }
+    _paintBranchEvents(canvas);
+    _paintSimulationPreviews(canvas);
+  }
 
-    if (prefs.getBool(PrefsKeys.showStates) ?? Defaults.showStates) {
-      _paintTrajectoryStates(simulatedPath, canvas);
-    }
-
-    if (previewTime != null) {
-      TrajectoryState state = simulatedPath!.sample(previewTime!.value);
-      Rotation2d rotation = state.pose.rotation;
-
-      if (robotConfig.holonomic && state.moduleStates.isNotEmpty) {
-        // Calculate the module positions based off of the robot position
-        // so they don't move relative to the robot when interpolating
-        // between trajectory states
-        List<Pose2d> modPoses = [
-          Pose2d(
-            state.pose.translation +
-                robotConfig.moduleLocations[0].rotateBy(rotation),
-            state.moduleStates[0].fieldAngle,
-          ),
-          Pose2d(
-            state.pose.translation +
-                robotConfig.moduleLocations[1].rotateBy(rotation),
-            state.moduleStates[1].fieldAngle,
-          ),
-          Pose2d(
-            state.pose.translation +
-                robotConfig.moduleLocations[2].rotateBy(rotation),
-            state.moduleStates[2].fieldAngle,
-          ),
-          Pose2d(
-            state.pose.translation +
-                robotConfig.moduleLocations[3].rotateBy(rotation),
-            state.moduleStates[3].fieldAngle,
-          ),
-        ];
-        PathPainterUtil.paintRobotModules(
-          modPoses,
-          fieldImage,
+  void _paintBranchEvents(Canvas canvas) {
+    final groups = <Offset, List<String>>{};
+    for (final simulation in simulations) {
+      for (final marker in simulation.branchEventMarkers) {
+        final point = PathPainterUtil.pointToPixelOffset(
+          marker.pose.translation,
           scale,
-          canvas,
-          colorScheme.primary,
+          fieldImage,
         );
+        groups.putIfAbsent(point, () => []).add(marker.name);
       }
+    }
+    for (final entry in groups.entries) {
+      final point = entry.key;
+      final symbol = Path()
+        ..moveTo(point.dx, point.dy - 7)
+        ..lineTo(point.dx + 7, point.dy)
+        ..lineTo(point.dx, point.dy + 7)
+        ..lineTo(point.dx - 7, point.dy)
+        ..close();
+      canvas.drawPath(symbol, Paint()..color = colorScheme.tertiary);
+      canvas.drawPath(
+        symbol,
+        Paint()
+          ..color = colorScheme.onTertiary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+      if (!simple) {
+        final text = TextPainter(
+          text: TextSpan(
+            text: entry.value.join(', '),
+            style: TextStyle(
+              color: colorScheme.onSurface,
+              backgroundColor: colorScheme.surface,
+              fontSize: 12,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(maxWidth: 220);
+        text.paint(canvas, point + const Offset(10, -8));
+      }
+    }
+  }
 
+  void _paintSimulationTraces(Canvas canvas) {
+    for (
+      var traversalIndex = 0;
+      traversalIndex < simulations.length;
+      traversalIndex++
+    ) {
+      final simulation = simulations[traversalIndex];
+      final trace = Path();
+      for (
+        var sampleIndex = 0;
+        sampleIndex < simulation.samples.length;
+        sampleIndex++
+      ) {
+        final point = PathPainterUtil.pointToPixelOffset(
+          simulation.samples[sampleIndex].pose.translation,
+          scale,
+          fieldImage,
+        );
+        if (sampleIndex == 0) {
+          trace.moveTo(point.dx, point.dy);
+        } else {
+          trace.lineTo(point.dx, point.dy);
+        }
+      }
+      canvas.drawPath(
+        trace,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..color = _previewColor.withAlpha(150),
+      );
+    }
+  }
+
+  void _paintSimulationPreviews(Canvas canvas) {
+    if (simulations.isEmpty) {
+      return;
+    }
+    final time = (animation?.value ?? 0) * simulationDurationSeconds;
+    for (
+      var traversalIndex = 0;
+      traversalIndex < simulations.length;
+      traversalIndex++
+    ) {
+      final simulation = simulations[traversalIndex];
+      final sample = simulation.sampleAt(
+        time.clamp(0, simulation.totalTimeSeconds).toDouble(),
+      );
+      _paintRobotModules(canvas, sample);
       PathPainterUtil.paintRobotOutline(
-        Pose2d(state.pose.translation, rotation),
+        sample.pose,
         fieldImage,
-        robotConfig.bumperSize,
-        robotConfig.bumperOffset,
+        robotSize,
+        bumperOffset,
         scale,
         canvas,
-        colorScheme.primary,
-        colorScheme.surfaceContainer,
+        _previewColor,
+        colorScheme.surfaceContainer.withAlpha(190),
         robotFeatures,
         showDetails:
             prefs.getBool(PrefsKeys.showRobotDetails) ??
@@ -259,812 +245,346 @@ class PathPainter extends CustomPainter {
     }
   }
 
-  @override
-  bool shouldRepaint(PathPainter oldDelegate) {
-    return true; // This will just be repainted all the time anyways from the animation
+  Color get _previewColor => colorScheme.primary;
+
+  void _paintRobotModules(Canvas canvas, PathSimulationSample sample) {
+    final locations = <Translation2d>[
+      Translation2d(
+        prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
+        prefs.getDouble(PrefsKeys.flModuleY) ?? Defaults.flModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.frModuleX) ?? Defaults.frModuleX,
+        prefs.getDouble(PrefsKeys.frModuleY) ?? Defaults.frModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.blModuleX) ?? Defaults.blModuleX,
+        prefs.getDouble(PrefsKeys.blModuleY) ?? Defaults.blModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.brModuleX) ?? Defaults.brModuleX,
+        prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY,
+      ),
+    ];
+    final moduleCount = min(locations.length, sample.moduleStates.length);
+    final modulePoses = <Pose2d>[
+      for (var index = 0; index < moduleCount; index++)
+        Pose2d(
+          sample.pose.translation +
+              locations[index].rotateBy(sample.pose.rotation),
+          sample.pose.rotation + sample.moduleStates[index].angle,
+        ),
+    ];
+    PathPainterUtil.paintRobotModules(
+      modulePoses,
+      fieldImage,
+      scale,
+      canvas,
+      _previewColor,
+    );
   }
 
-  void _paintTrajectoryStates(PathPlannerTrajectory? traj, Canvas canvas) {
-    if (traj == null) {
+  void _paintBranches(PaintPath occurrence, Canvas canvas) {
+    final path = occurrence.path;
+    final groups = <(String, String), List<path_model.PathBranch>>{};
+    for (final branch in path.branches) {
+      if (!_isVisible(occurrence, branch.sourceId) ||
+          !_isVisible(occurrence, branch.targetId)) {
+        continue;
+      }
+      groups
+          .putIfAbsent((branch.sourceId, branch.targetId), () => [])
+          .add(branch);
+    }
+
+    for (final branches in groups.values) {
+      for (var index = 0; index < branches.length; index++) {
+        final branch = branches[index];
+        final source = path.nodeById(branch.sourceId);
+        final target = path.nodeById(branch.targetId);
+        if (source == null || target == null) {
+          continue;
+        }
+        final start = PathPainterUtil.pointToPixelOffset(
+          source.waypoint.position,
+          scale,
+          fieldImage,
+        );
+        final end = PathPainterUtil.pointToPixelOffset(
+          target.waypoint.position,
+          scale,
+          fieldImage,
+        );
+        final vector = end - start;
+        final distance = vector.distance;
+        final normal = distance <= 0
+            ? Offset.zero
+            : Offset(-vector.dy / distance, vector.dx / distance);
+        final parallelOffset = (index - (branches.length - 1) / 2) * 6.0;
+        _paintDottedLine(
+          canvas,
+          start + normal * parallelOffset,
+          end + normal * parallelOffset,
+          simple && occurrence.occurrenceId == hoveredOccurrenceId
+              ? Colors.orange
+              : Colors.grey.shade600,
+        );
+      }
+    }
+  }
+
+  bool _isVisible(PaintPath occurrence, String nodeId) =>
+      occurrence.visibleNodeIds?.contains(nodeId) ?? true;
+
+  void _paintDottedLine(Canvas canvas, Offset start, Offset end, Color color) {
+    final vector = end - start;
+    final distance = vector.distance;
+    if (distance <= 0) {
+      return;
+    }
+    final unit = vector / distance;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    const dash = 4.0;
+    const gap = 5.0;
+    for (double offset = 0; offset < distance; offset += dash + gap) {
+      canvas.drawLine(
+        start + unit * offset,
+        start + unit * min(distance, offset + dash),
+        paint,
+      );
+    }
+  }
+
+  void _paintNode(
+    PaintPath occurrence,
+    path_model.PathNode node,
+    Canvas canvas,
+  ) {
+    final waypoint = node.waypoint;
+    final center = PathPainterUtil.pointToPixelOffset(
+      waypoint.position,
+      scale,
+      fieldImage,
+    );
+    final color = _nodeColor(occurrence, node);
+
+    if (waypoint is PoseWaypoint && showWaypointRobotPreviews) {
+      PathPainterUtil.paintRobotOutline(
+        Pose2d(waypoint.position, waypoint.rotation),
+        fieldImage,
+        robotSize,
+        bumperOffset,
+        scale,
+        canvas,
+        color.withAlpha(160),
+        colorScheme.surfaceContainer,
+        robotFeatures,
+        showDetails:
+            prefs.getBool(PrefsKeys.showRobotDetails) ??
+            Defaults.showRobotDetails,
+      );
+    } else if (waypoint is TranslationWaypoint ||
+        waypoint is PointTowardsWaypoint) {
+      canvas.drawCircle(
+        center,
+        PathPainterUtil.metersToPixels(robotRadius, scale, fieldImage),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = color.withAlpha(160),
+      );
+    }
+
+    final roots = occurrence.path.rootNodes;
+    final leaves = occurrence.path.leafNodes;
+    final isRoot = roots.any((root) => root.id == node.id);
+    final isLeaf = leaves.any((leaf) => leaf.id == node.id);
+    final radius = PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage);
+
+    if (isRoot && isLeaf && !_isHighlighted(occurrence, node.id)) {
+      canvas.drawCircle(center, radius, Paint()..color = Colors.green);
+      canvas.drawCircle(center, radius * 0.45, Paint()..color = Colors.red);
+    } else {
+      canvas.drawCircle(center, radius, Paint()..color = color);
+    }
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = colorScheme.surfaceContainer,
+    );
+    if (!simple && waypoint is PoseWaypoint) {
+      _paintPoseHeadingHandle(canvas, waypoint, color);
+    }
+  }
+
+  void _paintSelectedPointTowardsTarget(PaintPath occurrence, Canvas canvas) {
+    final nodeId = selectedNodeId;
+    if (nodeId == null || !_isVisible(occurrence, nodeId)) {
+      return;
+    }
+    final waypoint = occurrence.path.nodeById(nodeId)?.waypoint;
+    if (waypoint is! PointTowardsWaypoint) {
       return;
     }
 
-    var paint = Paint()..style = PaintingStyle.fill;
-
-    num maxVel = 0.0;
-    for (TrajectoryState s in traj.states) {
-      maxVel = max(
-        maxVel,
-        sqrt(pow(s.fieldSpeeds.vx, 2) + pow(s.fieldSpeeds.vy, 2)),
-      );
-    }
-
-    for (TrajectoryState s in traj.states) {
-      num normalizedVel =
-          sqrt(pow(s.fieldSpeeds.vx, 2) + pow(s.fieldSpeeds.vy, 2)) / maxVel;
-      normalizedVel = normalizedVel.clamp(0.0, 1.0);
-
-      if (normalizedVel <= 0.33) {
-        // Lerp between red and orange
-        paint.color = Color.lerp(
-          Colors.red,
-          Colors.orange,
-          normalizedVel / 0.33,
-        )!;
-      } else if (normalizedVel <= 0.67) {
-        // Lerp between orange and yellow
-        paint.color = Color.lerp(
-          Colors.orange,
-          Colors.yellow,
-          (normalizedVel - 0.33) / 0.34,
-        )!;
-      } else {
-        // Lerp between yellow and green
-        paint.color = Color.lerp(
-          Colors.yellow,
-          Colors.green,
-          (normalizedVel - 0.67) / 0.33,
-        )!;
-      }
-      Offset pos = PathPainterUtil.pointToPixelOffset(
-        s.pose.translation,
-        scale,
-        fieldImage,
-      );
-      canvas.drawCircle(pos, 3.0, paint);
-    }
-  }
-
-  void _paintTrajectory(
-    PathPlannerTrajectory traj,
-    Canvas canvas,
-    Color baseColor,
-  ) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = baseColor
-      ..strokeWidth = 2;
-
-    Path p = Path();
-
-    Offset start = PathPainterUtil.pointToPixelOffset(
-      traj.states.first.pose.translation,
+    final center = PathPainterUtil.pointToPixelOffset(
+      waypoint.targetPosition,
       scale,
       fieldImage,
     );
-    p.moveTo(start.dx, start.dy);
-
-    for (int i = 1; i < traj.states.length; i++) {
-      Offset pos = PathPainterUtil.pointToPixelOffset(
-        traj.states[i].pose.translation,
-        scale,
-        fieldImage,
-      );
-
-      p.lineTo(pos.dx, pos.dy);
-    }
-
-    canvas.drawPath(p, paint);
-  }
-
-  void _paintChoreoWaypoint(
-    TrajectoryState state,
-    Canvas canvas,
-    Color color,
-    double scale,
-  ) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = color;
-
-    // draw anchor point
-    paint.style = PaintingStyle.fill;
     canvas.drawCircle(
-      PathPainterUtil.pointToPixelOffset(
-        state.pose.translation,
-        scale,
-        fieldImage,
-      ),
+      center,
       PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-      paint,
+      Paint()..color = Colors.orange,
     );
-    paint.style = PaintingStyle.stroke;
-    paint.color = colorScheme.surfaceContainer;
     canvas.drawCircle(
-      PathPainterUtil.pointToPixelOffset(
-        state.pose.translation,
-        scale,
-        fieldImage,
-      ),
-      PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-      paint,
-    );
-
-    // Draw robot
-    PathPainterUtil.paintRobotOutline(
-      state.pose,
-      fieldImage,
-      robotConfig.bumperSize,
-      robotConfig.bumperOffset,
-      scale,
-      canvas,
-      color.withAlpha(125),
-      colorScheme.surfaceContainer,
-      robotFeatures,
-    );
-  }
-
-  void _paintPathPoints(
-    PathPlannerPath path,
-    Canvas canvas,
-    Color baseColor, [
-    double strokeWidth = 2.0,
-  ]) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = baseColor
-      ..strokeWidth = strokeWidth;
-
-    Path p = Path();
-
-    Offset start = PathPainterUtil.pointToPixelOffset(
-      path.pathPoints[0].position,
-      scale,
-      fieldImage,
-    );
-    p.moveTo(start.dx, start.dy);
-
-    for (int i = 1; i < path.pathPoints.length; i++) {
-      Offset pos = PathPainterUtil.pointToPixelOffset(
-        path.pathPoints[i].position,
-        scale,
-        fieldImage,
-      );
-
-      p.lineTo(pos.dx, pos.dy);
-    }
-
-    canvas.drawPath(p, paint);
-
-    if (selectedZone != null) {
-      paint.color = Colors.orange;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos = path.constraintZones[selectedZone!].minWaypointRelativePos;
-      num endPos = path.constraintZones[selectedZone!].maxWaypointRelativePos;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-
-    if (hoveredZone != null && selectedZone != hoveredZone) {
-      paint.color = Colors.deepPurpleAccent;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos = path.constraintZones[hoveredZone!].minWaypointRelativePos;
-      num endPos = path.constraintZones[hoveredZone!].maxWaypointRelativePos;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-
-    if (selectedPointZone != null) {
-      paint.color = Colors.orange;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos =
-          path.pointTowardsZones[selectedPointZone!].minWaypointRelativePos;
-      num endPos =
-          path.pointTowardsZones[selectedPointZone!].maxWaypointRelativePos;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-
-    if (hoveredPointZone != null && selectedPointZone != hoveredPointZone) {
-      paint.color = Colors.deepPurpleAccent;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos =
-          path.pointTowardsZones[hoveredPointZone!].minWaypointRelativePos;
-      num endPos =
-          path.pointTowardsZones[hoveredPointZone!].maxWaypointRelativePos;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-
-    if (selectedMarker != null && path.eventMarkers[selectedMarker!].isZoned) {
-      paint.color = Colors.orange;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos = path.eventMarkers[selectedMarker!].waypointRelativePos;
-      num endPos = path.eventMarkers[selectedMarker!].endWaypointRelativePos!;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-
-    if (hoveredMarker != null &&
-        hoveredMarker != selectedMarker &&
-        path.eventMarkers[hoveredMarker!].isZoned) {
-      paint.color = Colors.deepPurpleAccent;
-      paint.strokeWidth = 6;
-      p.reset();
-
-      num startPos = path.eventMarkers[hoveredMarker!].waypointRelativePos;
-      num endPos = path.eventMarkers[hoveredMarker!].endWaypointRelativePos!;
-
-      Offset start = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(startPos),
-        scale,
-        fieldImage,
-      );
-      p.moveTo(start.dx, start.dy);
-
-      for (num t = startPos + 0.05; t <= endPos; t += 0.05) {
-        Offset pos = PathPainterUtil.pointToPixelOffset(
-          path.samplePath(t),
-          scale,
-          fieldImage,
-        );
-
-        p.lineTo(pos.dx, pos.dy);
-      }
-      Offset end = PathPainterUtil.pointToPixelOffset(
-        path.samplePath(endPos),
-        scale,
-        fieldImage,
-      );
-      p.lineTo(end.dx, end.dy);
-
-      canvas.drawPath(p, paint);
-    }
-  }
-
-  void _paintMarkers(PathPlannerPath path, Canvas canvas) {
-    for (int i = 0; i < path.eventMarkers.length; i++) {
-      var position = path.samplePath(path.eventMarkers[i].waypointRelativePos);
-
-      Color markerColor = Colors.grey[700]!;
-      Color markerStrokeColor = colorScheme.surfaceContainer;
-      if (selectedMarker == i) {
-        markerColor = Colors.orange;
-      } else if (hoveredMarker == i) {
-        markerColor = Colors.deepPurpleAccent;
-      }
-
-      Offset markerPos = PathPainterUtil.pointToPixelOffset(
-        position,
-        scale,
-        fieldImage,
-      );
-
-      PathPainterUtil.paintMarker(
-        canvas,
-        markerPos,
-        markerColor,
-        markerStrokeColor,
-      );
-    }
-  }
-
-  void _paintChoreoMarkers(ChoreoPath path, Canvas canvas) {
-    for (num timestamp in path.eventMarkerTimes) {
-      TrajectoryState s = path.trajectory.sample(timestamp);
-      Offset markerPos = PathPainterUtil.pointToPixelOffset(
-        s.pose.translation,
-        scale,
-        fieldImage,
-      );
-
-      PathPainterUtil.paintMarker(
-        canvas,
-        markerPos,
-        Colors.grey[700]!,
-        colorScheme.onSurface,
-      );
-    }
-  }
-
-  void _paintPointZonePositions(
-    PathPlannerPath path,
-    Canvas canvas,
-    double scale,
-  ) {
-    if (selectedPointZone != null) {
-      final paint = Paint()
-        ..style = PaintingStyle.fill
-        ..color = Colors.orange
-        ..strokeWidth = 3;
-
-      PointTowardsZone z = path.pointTowardsZones[selectedPointZone!];
-      final location = PathPainterUtil.pointToPixelOffset(
-        z.fieldPosition,
-        scale,
-        fieldImage,
-      );
-
-      canvas.drawCircle(
-        location,
-        PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-        paint,
-      );
-
-      paint.style = PaintingStyle.stroke;
-      canvas.drawCircle(
-        location,
-        PathPainterUtil.uiPointSizeToPixels(40, scale, fieldImage),
-        paint,
-      );
-    }
-
-    if (hoveredPointZone != null && hoveredPointZone != selectedPointZone) {
-      final paint = Paint()
-        ..style = PaintingStyle.fill
-        ..color = Colors.deepPurpleAccent
-        ..strokeWidth = 3;
-
-      PointTowardsZone z = path.pointTowardsZones[hoveredPointZone!];
-      final location = PathPainterUtil.pointToPixelOffset(
-        z.fieldPosition,
-        scale,
-        fieldImage,
-      );
-
-      canvas.drawCircle(
-        location,
-        PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-        paint,
-      );
-
-      paint.style = PaintingStyle.stroke;
-      canvas.drawCircle(
-        location,
-        PathPainterUtil.uiPointSizeToPixels(40, scale, fieldImage),
-        paint,
-      );
-    }
-  }
-
-  void _paintRotations(PathPlannerPath path, Canvas canvas, double scale) {
-    for (int i = 0; i < path.pathPoints.length - 1; i++) {
-      if (path.pathPoints[i].rotationTarget != null &&
-          path.pathPoints[i].rotationTarget!.displayInEditor) {
-        RotationTarget target = path.pathPoints[i].rotationTarget!;
-        Color rotationColor = Colors.grey[700]!;
-        if (selectedRotTarget != null &&
-            path.rotationTargets[selectedRotTarget!] == target) {
-          rotationColor = Colors.orange;
-        } else if (hoveredRotTarget != null &&
-            path.rotationTargets[hoveredRotTarget!] == target) {
-          rotationColor = Colors.deepPurpleAccent;
-        }
-
-        PathPainterUtil.paintRobotOutline(
-          Pose2d(path.pathPoints[i].position, target.rotation),
-          fieldImage,
-          robotConfig.bumperSize,
-          robotConfig.bumperOffset,
-          scale,
-          canvas,
-          rotationColor,
-          colorScheme.surfaceContainer,
-          robotFeatures,
-        );
-      }
-    }
-
-    PathPainterUtil.paintRobotOutline(
-      Pose2d(path.waypoints.first.anchor, path.idealStartingState.rotation),
-      fieldImage,
-      robotConfig.bumperSize,
-      robotConfig.bumperOffset,
-      scale,
-      canvas,
-      Colors.green.withAlpha(125),
-      colorScheme.surfaceContainer,
-      robotFeatures,
-    );
-
-    PathPainterUtil.paintRobotOutline(
-      Pose2d(
-        path.waypoints[path.waypoints.length - 1].anchor,
-        path.goalEndState.rotation,
-      ),
-      fieldImage,
-      robotConfig.bumperSize,
-      robotConfig.bumperOffset,
-      scale,
-      canvas,
-      Colors.red.withAlpha(125),
-      colorScheme.surfaceContainer,
-      robotFeatures,
-    );
-  }
-
-  void _paintBreakWarning(
-    Translation2d prevPathEnd,
-    Translation2d pathStart,
-    Canvas canvas,
-    double scale,
-  ) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = Colors.yellow[800]!
-      ..strokeWidth = 3;
-
-    final p1 = PathPainterUtil.pointToPixelOffset(
-      prevPathEnd,
-      scale,
-      fieldImage,
-    );
-    final p2 = PathPainterUtil.pointToPixelOffset(pathStart, scale, fieldImage);
-    final distance = (p2 - p1).distance;
-    final normalizedPattern = [7, 5].map((width) => width / distance).toList();
-    final points = <Offset>[];
-    double t = 0.0;
-    int i = 0;
-    while (t < 1.0) {
-      points.add(Offset.lerp(p1, p2, t)!);
-      t += normalizedPattern[i++];
-      points.add(Offset.lerp(p1, p2, t.clamp(0.0, 1.0))!);
-      t += normalizedPattern[i++];
-      i %= normalizedPattern.length;
-    }
-    canvas.drawPoints(PointMode.lines, points, paint);
-
-    Offset middle = Offset.lerp(p1, p2, 0.5)!;
-
-    const IconData warningIcon = Icons.warning_rounded;
-
-    TextPainter textPainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(warningIcon.codePoint),
-        style: TextStyle(
-          fontSize: 40,
-          color: Colors.yellow[700]!,
-          fontFamily: warningIcon.fontFamily,
-        ),
-      ),
-    );
-
-    TextPainter textStrokePainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(warningIcon.codePoint),
-        style: TextStyle(
-          fontSize: 40,
-          fontFamily: warningIcon.fontFamily,
-          foreground: Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.5
-            ..color = colorScheme.surfaceContainer,
-        ),
-      ),
-    );
-
-    textPainter.layout();
-    textStrokePainter.layout();
-
-    textPainter.paint(canvas, middle - const Offset(20, 25));
-    textStrokePainter.paint(canvas, middle - const Offset(20, 25));
-  }
-
-  void _paintRadius(PathPlannerPath path, Canvas canvas, double scale) {
-    if (selectedWaypoint != null) {
-      var paint = Paint()
+      center,
+      PathPainterUtil.uiPointSizeToPixels(40, scale, fieldImage),
+      Paint()
         ..style = PaintingStyle.stroke
-        ..color = colorScheme.surfaceContainerHighest
-        ..strokeWidth = 2;
+        ..strokeWidth = 3
+        ..color = Colors.orange,
+    );
+  }
 
+  void _paintPoseHeadingHandle(
+    Canvas canvas,
+    PoseWaypoint waypoint,
+    Color color,
+  ) {
+    final handlePosition =
+        waypoint.position +
+        Translation2d(
+          robotSize.height / 2 + bumperOffset.x,
+          bumperOffset.y,
+        ).rotateBy(waypoint.rotation);
+    final handle = PathPainterUtil.pointToPixelOffset(
+      handlePosition,
+      scale,
+      fieldImage,
+    );
+    final radius = PathPainterUtil.uiPointSizeToPixels(14, scale, fieldImage);
+    canvas.drawCircle(handle, radius, Paint()..color = color);
+    canvas.drawCircle(
+      handle,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = colorScheme.surfaceContainer,
+    );
+  }
+
+  bool _isHighlighted(PaintPath occurrence, String nodeId) =>
+      (!simple && (nodeId == selectedNodeId || nodeId == hoveredNodeId)) ||
+      (simple && occurrence.occurrenceId == hoveredOccurrenceId);
+
+  Color _nodeColor(PaintPath occurrence, path_model.PathNode node) {
+    if (!simple && node.id == selectedNodeId) {
+      return Colors.orange;
+    }
+    if (!simple && node.id == hoveredNodeId) {
+      return Colors.deepPurpleAccent;
+    }
+    if (simple && occurrence.occurrenceId == hoveredOccurrenceId) {
+      return Colors.orange;
+    }
+    if (occurrence.path.rootNodes.any((root) => root.id == node.id)) {
+      return Colors.green;
+    }
+    if (occurrence.path.leafNodes.any((leaf) => leaf.id == node.id)) {
+      return Colors.red;
+    }
+    return colorScheme.secondary;
+  }
+
+  void _paintAutoStartingPose(Canvas canvas, Pose2d pose) {
+    const color = Colors.green;
+    PathPainterUtil.paintRobotOutline(
+      pose,
+      fieldImage,
+      robotSize,
+      bumperOffset,
+      scale,
+      canvas,
+      color.withAlpha(190),
+      colorScheme.surfaceContainer.withAlpha(120),
+      robotFeatures,
+      showDetails: false,
+    );
+    if (!showStartingPoseHandles) {
+      return;
+    }
+
+    final center = PathPainterUtil.pointToPixelOffset(
+      pose.translation,
+      scale,
+      fieldImage,
+    );
+    final handlePosition =
+        pose.translation +
+        Translation2d(
+          robotSize.height / 2 + bumperOffset.x,
+          bumperOffset.y,
+        ).rotateBy(pose.rotation);
+    final handle = PathPainterUtil.pointToPixelOffset(
+      handlePosition,
+      scale,
+      fieldImage,
+    );
+    final anchorRadius = PathPainterUtil.uiPointSizeToPixels(
+      20,
+      scale,
+      fieldImage,
+    );
+    final rotationRadius = PathPainterUtil.uiPointSizeToPixels(
+      14,
+      scale,
+      fieldImage,
+    );
+    canvas.drawCircle(center, anchorRadius, Paint()..color = color);
+    canvas.drawCircle(handle, rotationRadius, Paint()..color = color);
+    for (final circle in [(center, anchorRadius), (handle, rotationRadius)]) {
       canvas.drawCircle(
-        PathPainterUtil.pointToPixelOffset(
-          path.waypoints[selectedWaypoint!].anchor,
-          scale,
-          fieldImage,
-        ),
-        PathPainterUtil.metersToPixels(
-          robotRadius.toDouble(),
-          scale,
-          fieldImage,
-        ),
-        paint,
+        circle.$1,
+        circle.$2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = colorScheme.surfaceContainer,
       );
     }
   }
 
-  void _paintWaypoint(
-    PathPlannerPath path,
-    Canvas canvas,
-    double scale,
-    int waypointIdx,
-  ) {
-    var paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    if (waypointIdx == selectedWaypoint) {
-      paint.color = Colors.orange;
-    } else if (waypointIdx == hoveredWaypoint) {
-      paint.color = Colors.deepPurpleAccent;
-    } else {
-      paint.color = Colors.grey[700]!;
+  void _paintGrid(Canvas canvas, Size size) {
+    if (!(prefs.getBool(PrefsKeys.showGrid) ?? Defaults.showGrid)) {
+      return;
     }
-
-    Waypoint waypoint = path.waypoints[waypointIdx];
-
-    if (!simple) {
-      //draw control point lines
-      if (waypoint.nextControl != null) {
-        canvas.drawLine(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.anchor,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.nextControl!,
-            scale,
-            fieldImage,
-          ),
-          paint,
-        );
-      }
-      if (waypoint.prevControl != null) {
-        canvas.drawLine(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.anchor,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.prevControl!,
-            scale,
-            fieldImage,
-          ),
-          paint,
-        );
-      }
-    }
-
-    if (waypointIdx == 0) {
-      paint.color = Colors.green;
-    } else if (waypointIdx == path.waypoints.length - 1) {
-      paint.color = Colors.red;
-    } else {
-      paint.color = colorScheme.secondary;
-    }
-
-    if (waypointIdx == selectedWaypoint) {
-      paint.color = Colors.orange;
-    } else if (waypointIdx == hoveredWaypoint) {
-      paint.color = Colors.deepPurpleAccent;
-    }
-
-    // draw anchor point
-    paint.style = PaintingStyle.fill;
-    canvas.drawCircle(
-      PathPainterUtil.pointToPixelOffset(waypoint.anchor, scale, fieldImage),
-      PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-      paint,
-    );
-    paint.style = PaintingStyle.stroke;
-    paint.color = colorScheme.surfaceContainer;
-    canvas.drawCircle(
-      PathPainterUtil.pointToPixelOffset(waypoint.anchor, scale, fieldImage),
-      PathPainterUtil.uiPointSizeToPixels(25, scale, fieldImage),
-      paint,
-    );
-
-    if (!simple) {
-      // draw control points
-      if (waypoint.nextControl != null) {
-        paint.style = PaintingStyle.fill;
-        if (waypointIdx == selectedWaypoint) {
-          paint.color = Colors.orange;
-        } else if (waypointIdx == hoveredWaypoint) {
-          paint.color = Colors.deepPurpleAccent;
-        } else {
-          paint.color = colorScheme.secondary;
-        }
-
-        canvas.drawCircle(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.nextControl!,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.uiPointSizeToPixels(20, scale, fieldImage),
-          paint,
-        );
-        paint.style = PaintingStyle.stroke;
-        paint.color = colorScheme.surfaceContainer;
-        canvas.drawCircle(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.nextControl!,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.uiPointSizeToPixels(20, scale, fieldImage),
-          paint,
-        );
-      }
-      if (waypoint.prevControl != null) {
-        paint.style = PaintingStyle.fill;
-        if (waypointIdx == selectedWaypoint) {
-          paint.color = Colors.orange;
-        } else if (waypointIdx == hoveredWaypoint) {
-          paint.color = Colors.deepPurpleAccent;
-        } else {
-          paint.color = colorScheme.secondary;
-        }
-
-        canvas.drawCircle(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.prevControl!,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.uiPointSizeToPixels(20, scale, fieldImage),
-          paint,
-        );
-        paint.style = PaintingStyle.stroke;
-        paint.color = colorScheme.surfaceContainer;
-        canvas.drawCircle(
-          PathPainterUtil.pointToPixelOffset(
-            waypoint.prevControl!,
-            scale,
-            fieldImage,
-          ),
-          PathPainterUtil.uiPointSizeToPixels(20, scale, fieldImage),
-          paint,
-        );
-      }
-    }
-  }
-
-  void _paintGrid(Canvas canvas, Size size, bool showGrid) {
-    if (!showGrid) return;
-
     final paint = Paint()
-      ..color = colorScheme.secondary
-          .withAlpha(50) // More transparent
+      ..color = colorScheme.secondary.withAlpha(50)
       ..strokeWidth = 1;
-
-    double gridSpacing = PathPainterUtil.metersToPixels(0.5, scale, fieldImage);
-
-    for (double x = size.width / 2; x <= size.width; x += gridSpacing) {
+    final spacing = PathPainterUtil.metersToPixels(0.5, scale, fieldImage);
+    for (double x = size.width / 2; x <= size.width; x += spacing) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
-    for (double x = size.width / 2 - gridSpacing; x >= 0; x -= gridSpacing) {
+    for (double x = size.width / 2 - spacing; x >= 0; x -= spacing) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
-
-    for (double y = size.height / 2; y <= size.height; y += gridSpacing) {
+    for (double y = size.height / 2; y <= size.height; y += spacing) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
-    for (double y = size.height / 2 - gridSpacing; y >= 0; y -= gridSpacing) {
+    for (double y = size.height / 2 - spacing; y >= 0; y -= spacing) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
   }
+
+  @override
+  bool shouldRepaint(covariant PathPainter oldDelegate) => true;
 }

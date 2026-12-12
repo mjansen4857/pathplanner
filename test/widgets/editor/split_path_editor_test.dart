@@ -2,226 +2,53 @@ import 'package:file/memory.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pathplanner/commands/command_groups.dart';
-import 'package:pathplanner/pages/project/project_page.dart';
-import 'package:pathplanner/path/constraints_zone.dart';
-import 'package:pathplanner/path/event_marker.dart';
-import 'package:pathplanner/path/path_constraints.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
-import 'package:pathplanner/path/ideal_starting_state.dart';
-import 'package:pathplanner/path/point_towards_zone.dart';
-import 'package:pathplanner/path/rotation_target.dart';
+import 'package:pathplanner/path/graph.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/path/simulation/path_simulator.dart';
+import 'package:pathplanner/path/simulation/simulation_state.dart';
+import 'package:pathplanner/path/waypoint.dart';
+import 'package:pathplanner/config/robot_config.dart';
 import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
-import 'package:pathplanner/widgets/editor/info_card.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/path_graph_node_card.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
+import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
 import 'package:pathplanner/widgets/editor/split_path_editor.dart';
-import 'package:pathplanner/widgets/editor/tree_widgets/path_tree.dart';
-import 'package:pathplanner/widgets/editor/tree_widgets/tree_card_node.dart';
 import 'package:pathplanner/widgets/field_image.dart';
-import 'package:pathplanner/widgets/legacy_material_bridge.dart';
 import 'package:pathplanner/widgets/number_text_field.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 
 void main() {
-  late PathPlannerPath path;
+  late path_model.Path path;
   late SharedPreferences prefs;
   late ChangeStack undoStack;
+  late FieldImage fieldImage;
 
   setUp(() async {
-    var fs = MemoryFileSystem();
-    await fs.directory('/paths').create(recursive: true);
-    path = PathPlannerPath.defaultPath(name: 'path', pathDir: '/paths', fs: fs);
-    path.goalEndState.rotation = const Rotation2d();
-    path.rotationTargets = [RotationTarget(0.5, const Rotation2d())];
-    path.eventMarkers = [
-      EventMarker(
-        waypointRelativePos: 0.5,
-        endWaypointRelativePos: 0.8,
-        command: SequentialCommandGroup(commands: []),
-        name: 'm',
-      ),
-    ];
-    path.constraintZones = [
-      ConstraintsZone(
-        constraints: PathConstraints(),
-        minWaypointRelativePos: 0.2,
-        maxWaypointRelativePos: 0.8,
-        name: 'z',
-      ),
-    ];
-    path.pointTowardsZones = [PointTowardsZone(name: 'pz')];
+    final fs = MemoryFileSystem();
+    fs.directory('/paths').createSync(recursive: true);
+    path = path_model.Path.defaultPath(name: 'Path', pathDir: '/paths', fs: fs);
     undoStack = ChangeStack();
+    fieldImage = FieldImage.official(OfficialField.chargedUp);
     SharedPreferences.setMockInitialValues({
-      PrefsKeys.holonomicMode: true,
       PrefsKeys.treeOnRight: true,
       PrefsKeys.robotWidth: 1.0,
-      PrefsKeys.robotLength: 1.0,
-      PrefsKeys.showRobotDetails: true,
+      PrefsKeys.robotLength: 0.8,
+      PrefsKeys.bumperOffsetX: 0.0,
+      PrefsKeys.bumperOffsetY: 0.0,
+      PrefsKeys.showRobotDetails: false,
       PrefsKeys.showGrid: true,
+      PrefsKeys.snapToGuidelines: true,
     });
     prefs = await SharedPreferences.getInstance();
-    ProjectPage.events.add('m');
   });
 
-  testWidgets('has painter and tree', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 1280,
-            height: 720,
-            child: SplitPathEditor(
-              prefs: prefs,
-              path: path,
-              fieldImage: FieldImage.official(OfficialField.crescendo),
-              undoStack: undoStack,
-              simulate: true,
-            ),
-          ),
-        ),
-      ),
-    );
-
-    var painters = find.byType(CustomPaint);
-    bool foundPathPainter = false;
-    for (var p in widgetTester.widgetList(painters)) {
-      if ((p as CustomPaint).painter is PathPainter) {
-        foundPathPainter = true;
-      }
-    }
-    expect(foundPathPainter, true);
-    expect(find.byType(PathTree), findsOneWidget);
-  });
-
-  testWidgets('swap tree side', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final swapButton = find.byTooltip('Move to Other Side');
-
-    expect(swapButton, findsOneWidget);
-
-    await widgetTester.tap(swapButton);
-    await widgetTester.pump();
-
-    expect(prefs.getBool(PrefsKeys.treeOnRight), false);
-
-    await widgetTester.tap(swapButton);
-    await widgetTester.pump();
-
-    expect(prefs.getBool(PrefsKeys.treeOnRight), true);
-  });
-
-  testWidgets('change tree size', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    await widgetTester.dragFrom(
-      widgetTester.getCenter(find.byType(SplitPathEditor)),
-      const Offset(-100, 0),
-    );
-
-    await widgetTester.pump(const Duration(seconds: 1));
-
-    expect(prefs.getDouble(PrefsKeys.editorTreeWeight), closeTo(0.58, 0.01));
-
-    await widgetTester.tap(find.byTooltip('Move to Other Side'));
-    await widgetTester.pump();
-
-    await widgetTester.dragFrom(
-      widgetTester.getCenter(find.byType(SplitPathEditor)) +
-          const Offset(100, 0),
-      const Offset(-100, 0),
-    );
-
-    await widgetTester.pump(const Duration(seconds: 1));
-
-    expect(prefs.getDouble(PrefsKeys.editorTreeWeight), closeTo(0.5, 0.01));
-  });
-
-  testWidgets('select/deselect waypoint', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.waypointsExpanded = true;
-    prefs.setBool(PrefsKeys.holonomicMode, false);
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    var tapLocation =
-        PathPainterUtil.pointToPixelOffset(
-          path.waypoints.first.anchor,
-          PathPainter.scale,
-          FieldImage.official(OfficialField.crescendo),
-        ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(0.0, 23.0); // Some weird buffer going on
-
-    var gesture = await widgetTester.startGesture(
-      tapLocation,
-      kind: PointerDeviceKind.mouse,
-    );
-
-    await widgetTester.pumpAndSettle();
-
-    expect(find.byType(NumberTextField), findsWidgets);
-
-    await gesture.removePointer();
-    await widgetTester.pump();
-    gesture = await widgetTester.startGesture(
-      const Offset(100, 100),
-      kind: PointerDeviceKind.mouse,
-    );
-    await widgetTester.pumpAndSettle();
-
-    expect(find.byType(NumberTextField), findsNothing);
-  });
-
-  testWidgets('double click to add waypoint', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    final fieldImage = FieldImage.official(OfficialField.chargedUp);
-
-    await widgetTester.pumpWidget(
+  Future<void> pumpEditor(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 900));
+    await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SplitPathEditor(
@@ -233,37 +60,629 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+  }
 
-    var tapLocation =
-        PathPainterUtil.pointToPixelOffset(
-          const Translation2d(-5.0, 1.0),
-          PathPainter.scale,
-          fieldImage,
-        ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(0.0, 23.0); // Some weird buffer going on
+  test(
+    'default distance path can be simulated with project preferences',
+    () async {
+      final outcome = await PathSimulator.simulatePathInBackground(
+        path,
+        RobotConfig.fromPrefs(prefs),
+      );
 
-    await widgetTester.tapAt(tapLocation);
-    await widgetTester.pump(kDoubleTapMinTime);
-    await widgetTester.tapAt(tapLocation);
-    await widgetTester.pumpAndSettle();
+      expect(outcome.failure, isNull, reason: outcome.failure?.message);
+      expect(outcome.result!.traversals, hasLength(1));
+    },
+  );
 
-    expect(path.waypoints.length, 3);
-    expect(path.waypoints.last.anchor.x, closeTo(-5.0, 0.05));
-    expect(path.waypoints.last.anchor.y, closeTo(1.0, 0.05));
+  Future<void> panFieldIntoView(WidgetTester tester) async {
+    final field = find.byKey(const ValueKey('pathFieldGesture'));
+    final location = tester.getTopLeft(field) + const Offset(100, 100);
+    final gesture = await tester.createGesture(
+      kind: PointerDeviceKind.trackpad,
+    );
+    await gesture.panZoomStart(location);
+    await gesture.panZoomUpdate(location, pan: const Offset(-50, 0));
+    await tester.pump();
+    await gesture.panZoomUpdate(location, pan: const Offset(-450, 0));
+    await tester.pump();
+    await gesture.panZoomEnd();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> doubleClickField(
+    WidgetTester tester,
+    Translation2d position,
+  ) async {
+    await panFieldIntoView(tester);
+    final field = find.byKey(const ValueKey('pathFieldGesture'));
+    final box = tester.renderObject<RenderBox>(field);
+    final location = box.localToGlobal(
+      PathPainterUtil.pointToPixelOffset(
+        position,
+        PathPainter.scale,
+        fieldImage,
+      ),
+    );
+    await tester.tapAt(location, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(location, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'field double click appends a pose to the sole end in one undo step',
+    (tester) async {
+      await pumpEditor(tester);
+      final endId = path.leafNodes.single.id;
+      const position = Translation2d(1.3, -0.8);
+      await doubleClickField(tester, position);
+      expect(path.nodes, hasLength(3));
+      final added = path.nodes.last;
+      expect(added.waypoint, isA<PoseWaypoint>());
+      expect(added.waypoint.position.x, closeTo(position.x, 1e-8));
+      expect(added.waypoint.position.y, closeTo(position.y, 1e-8));
+      expect((added.waypoint as PoseWaypoint).rotation, const Rotation2d());
+      expect(path.branches.last.sourceId, endId);
+      expect(path.branches.last.targetId, added.id);
+      expect(path.branches.last.transition, isA<DistanceTransition>());
+      expect(
+        path.fs.file('/paths/Path.path').readAsStringSync(),
+        contains(added.id),
+      );
+      undoStack.undo();
+      await tester.pumpAndSettle();
+      expect(path.nodes, hasLength(2));
+      expect(path.branches, hasLength(1));
+      expect(undoStack.canUndo, isFalse);
+      undoStack.redo();
+      await tester.pumpAndSettle();
+      expect(path.nodes.last.id, added.id);
+      expect(path.branches.last.targetId, added.id);
+    },
+  );
+
+  testWidgets(
+    'field double click leaves a new pose unconnected with multiple ends',
+    (tester) async {
+      final extra = path_model.PathNode(
+        waypoint: TranslationWaypoint(position: const Translation2d(-2, -1)),
+        editorPosition: const Offset(480, 600),
+      );
+      path.addNode(extra);
+      path.addBranch(
+        path_model.PathBranch(
+          sourceId: path.nodes.first.id,
+          targetId: extra.id,
+        ),
+      );
+      await pumpEditor(tester);
+      expect(path.leafNodes, hasLength(2));
+      await doubleClickField(tester, const Translation2d(2, 1));
+      expect(path.nodes, hasLength(4));
+      expect(path.branches, hasLength(2));
+      expect(path.nodes.last.waypoint, isA<PoseWaypoint>());
+      expect(
+        path.branches.any((branch) => branch.targetId == path.nodes.last.id),
+        isFalse,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+    },
+  );
+
+  testWidgets('a single-node path is treated as the sole end', (tester) async {
+    path.removeNode(path.nodes.last.id);
+    final rootId = path.nodes.single.id;
+    await pumpEditor(tester);
+    await doubleClickField(tester, const Translation2d(0, -1));
+    expect(path.branches.single.sourceId, rootId);
+    expect(path.branches.single.targetId, path.nodes.last.id);
+  });
+
+  testWidgets('waypoint chips edit directly on the card and support undo', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final id = path.nodes.first.id;
+    final section = find.byKey(ValueKey('waypointEvents-$id'));
+    await tester.tap(
+      find.descendant(of: section, matching: find.byIcon(Icons.add_rounded)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byKey(ValueKey('pathNodeSettingsPanel-$id')), findsNothing);
+    await tester.enterText(find.byType(TextField).last, '  Intake  ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create “Intake”'));
+    await tester.pumpAndSettle();
+    expect(path.nodes.first.waypoint.events, ['Intake']);
+    expect(
+      find.descendant(of: section, matching: find.text('Intake')),
+      findsOneWidget,
+    );
+    undoStack.undo();
+    await tester.pumpAndSettle();
+    expect(path.nodes.first.waypoint.events, isEmpty);
+    undoStack.redo();
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: section, matching: find.byIcon(Icons.close_rounded)),
+    );
+    await tester.pumpAndSettle();
+    expect(path.nodes.first.waypoint.events, isEmpty);
+  });
+
+  testWidgets(
+    'branch chips edit inline, preserve duplicate positions and undo once per drag',
+    (tester) async {
+      path.branches.first.events = [
+        path_model.BranchEvent(name: 'Intake', position: 0.2),
+        path_model.BranchEvent(name: 'Intake', position: 0.8),
+      ];
+      await pumpEditor(tester);
+      final id = path.branches.first.id;
+      final first = find.byKey(ValueKey('branchEventChip-$id-0'));
+      expect(first, findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      await tester.tap(
+        find.descendant(of: first, matching: find.byIcon(Icons.close_rounded)),
+      );
+      await tester.pumpAndSettle();
+      expect(path.branches.first.events.single.position, 0.8);
+      final chipBounds = tester.getRect(first);
+      await tester.tap(find.byKey(ValueKey('branchEventPercent-$id-0')));
+      await tester.pumpAndSettle();
+      final slider = tester.widget<Slider>(
+        find.byKey(ValueKey('branchEventPosition-$id-0')),
+      );
+      final sliderBounds = tester.getRect(
+        find.byKey(ValueKey('branchEventPosition-$id-0')),
+      );
+      expect(tester.getRect(first), chipBounds);
+      expect(sliderBounds.left, greaterThanOrEqualTo(chipBounds.right));
+      expect(sliderBounds.top, lessThan(chipBounds.bottom));
+      slider.onChanged!(0.6);
+      await tester.pump();
+      expect(path.branches.first.events.single.position, 0.8);
+      slider.onChangeEnd!(0.6);
+      await tester.pumpAndSettle();
+      expect(path.branches.first.events.single.position, 0.6);
+      undoStack.undo();
+      await tester.pumpAndSettle();
+      expect(path.branches.first.events.single.position, 0.8);
+      undoStack.undo();
+      await tester.pumpAndSettle();
+      expect(path.branches.first.events.map((event) => event.position), [
+        0.2,
+        0.8,
+      ]);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('editBranchTransition-$id')));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit Branch'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Events'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'long event stacks stay on the existing branch without rerouting',
+    (tester) async {
+      path.nodes.first.waypoint.events = [
+        'Deploy the intake mechanism',
+        'Prepare the shooter for scoring',
+        'Acquire',
+        'Acquire',
+      ];
+      path.branches.first.events = [
+        for (var index = 0; index < 8; index++)
+          path_model.BranchEvent(name: 'Event $index', position: index / 8),
+      ];
+      await pumpEditor(tester);
+      // Check the actual painted route, not just the badge's collision box.
+      final dynamic painter = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .firstWhere(
+            (painter) =>
+                painter.runtimeType.toString() == '_GraphBranchPainter',
+          );
+      final dynamic layout = painter.layouts.first;
+      final points = (layout.points as List).cast<Offset>();
+      final center = layout.badgeCenter as Offset;
+      expect(
+        List.generate(points.length - 1, (index) {
+          final a = points[index];
+          final b = points[index + 1];
+          final vertical =
+              (a.dx - center.dx).abs() < 0.001 &&
+              (b.dx - center.dx).abs() < 0.001 &&
+              (center.dy - a.dy) * (center.dy - b.dy) <= 0;
+          final horizontal =
+              (a.dy - center.dy).abs() < 0.001 &&
+              (b.dy - center.dy).abs() < 0.001 &&
+              (center.dx - a.dx) * (center.dx - b.dx) <= 0;
+          return vertical || horizontal;
+        }).any((crossesBadge) => crossesBadge),
+        isTrue,
+        reason: 'the event stack must be centered on the existing branch',
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.byIcon(Icons.close_rounded), findsNWidgets(12));
+      path.branches.first.events.clear();
+      await pumpEditor(tester);
+      final dynamic plainPainter = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .firstWhere(
+            (painter) =>
+                painter.runtimeType.toString() == '_GraphBranchPainter',
+          );
+      expect(
+        plainPainter.layouts.first.points,
+        points,
+        reason: 'event labels must not change branch routing',
+      );
+    },
+  );
+
+  testWidgets('shows graph cards and a stopped zero-time seekbar', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+
+    expect(find.byType(VisualGraphEditor), findsOneWidget);
+    expect(
+      tester
+          .widget<VisualGraphEditor>(find.byType(VisualGraphEditor))
+          .fitToContentOnInitialLayout,
+      isTrue,
+    );
+    expect(find.byType(PathPainter), findsNothing);
+    expect(
+      find.byKey(ValueKey('graphNode-${path.nodes.first.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('graphNode-${path.nodes.last.id}')),
+      findsOneWidget,
+    );
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('End'), findsOneWidget);
+
+    final seekbar = tester.widget<PreviewSeekbar>(find.byType(PreviewSeekbar));
+    expect(seekbar.enabled, isFalse);
+    expect(seekbar.totalPathTime, 0);
+    expect(seekbar.previewController.value, 0);
+    expect(seekbar.previewController.isAnimating, isFalse);
+
+    expect(find.text('Constraint Zones'), findsNothing);
+    expect(find.text('Event Markers'), findsNothing);
+    expect(find.text('Point Towards Zones'), findsNothing);
+  });
+
+  testWidgets('toolbar adds a disconnected field-centered node with undo', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('addPathNodeButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Translation waypoint').last);
+    await tester.pumpAndSettle();
+
+    expect(path.nodes, hasLength(3));
+    expect(path.branches, hasLength(1));
+    expect(path.nodes.last.waypoint, isA<TranslationWaypoint>());
+    expect(path.nodes.last.waypoint.position, const Translation2d());
+    expect(find.byKey(const ValueKey('pathGraphDiagnostics')), findsOneWidget);
 
     undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.waypoints.length, 2);
+    await tester.pumpAndSettle();
+    expect(path.nodes, hasLength(2));
+    undoStack.redo();
+    await tester.pumpAndSettle();
+    expect(path.nodes, hasLength(3));
   });
 
-  testWidgets('drag waypoint', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
+  testWidgets('toolbar creates a point-towards waypoint', (tester) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byKey(const ValueKey('addPathNodeButton')));
+    await tester.pumpAndSettle();
 
-    final fieldImage = FieldImage.official(OfficialField.chargedUp);
+    expect(find.text('Point towards waypoint'), findsOneWidget);
+    await tester.tap(find.text('Point towards waypoint'));
+    await tester.pumpAndSettle();
 
-    await widgetTester.pumpWidget(
+    final waypoint = path.nodes.last.waypoint as PointTowardsWaypoint;
+    expect(waypoint.position, const Translation2d());
+    expect(waypoint.targetPosition, PointTowardsWaypoint.defaultTargetPosition);
+    expect(waypoint.rotationOffset, const Rotation2d());
+    expect(waypoint.unprofiled, isFalse);
+  });
+
+  testWidgets('leaf tolerances depend on node and waypoint type', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final start = path.nodes.first;
+    final end = path.nodes.last;
+    await tester.tap(find.byKey(ValueKey('graphNode-${end.id}')));
+    await tester.pump();
+
+    expect(
+      find.byKey(ValueKey('pathNodeDistanceTolerance-${start.id}')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(ValueKey('pathNodeDistanceTolerance-${end.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('pathNodeAngleTolerance-${end.id}')),
+      findsOneWidget,
+    );
+
+    final typeSelector = find.byKey(ValueKey('pathNodeType-${end.id}'));
+    await tester.ensureVisible(typeSelector);
+    await tester.tap(typeSelector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Translation waypoint').last);
+    await tester.pumpAndSettle();
+    expect(path.nodeById(end.id)!.waypoint, isA<TranslationWaypoint>());
+    expect(
+      find.byKey(ValueKey('pathNodeDistanceTolerance-${end.id}')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('pathNodeAngleTolerance-${end.id}')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+    'waypoint constraint toggle enables manual edits and supports undo',
+    (tester) async {
+      await prefs.setDouble(PrefsKeys.defaultMaxVel, 2.5);
+      await pumpEditor(tester);
+      final id = path.nodes.first.id;
+      await tester.tap(find.byKey(ValueKey('graphNode-$id')));
+      await tester.pump();
+      final toggle = find.byKey(ValueKey('pathNodeUseDefaultConstraints-$id'));
+      final field = find.byKey(ValueKey('pathNodeMaxVelocity-$id'));
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      expect(tester.widget<NumberTextField>(field).enabled, isFalse);
+      expect(path.nodeById(id)!.waypoint.maxVelocity, 2.5);
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(path.nodeById(id)!.waypoint.useDefaultConstraints, isFalse);
+      expect(tester.widget<NumberTextField>(field).enabled, isTrue);
+      undoStack.undo();
+      await tester.pump();
+      expect(path.nodeById(id)!.waypoint.useDefaultConstraints, isTrue);
+      expect(tester.widget<NumberTextField>(field).enabled, isFalse);
+      undoStack.redo();
+      await tester.pump();
+      expect(path.nodeById(id)!.waypoint.useDefaultConstraints, isFalse);
+    },
+  );
+
+  testWidgets('selected pose node opens its settings in a floating panel', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final start = path.nodes.first;
+    final card = find.byKey(ValueKey('graphNode-${start.id}'));
+    final heading = find.byKey(ValueKey('pathNodeHeading-${start.id}'));
+    final constraintsSection = find.byKey(
+      ValueKey('pathNodeConstraintsSection-${start.id}'),
+    );
+    final maxVelocity = find.byKey(ValueKey('pathNodeMaxVelocity-${start.id}'));
+
+    expect(
+      PathGraphNodeCard.sizeFor(path, start).height,
+      greaterThan(PathGraphNodeCard.cardSize.height),
+    );
+    expect(heading, findsNothing);
+    await tester.tap(card);
+    await tester.pump();
+
+    final panel = find.byKey(ValueKey('pathNodeSettingsPanel-${start.id}'));
+    expect(panel, findsOneWidget);
+    expect(heading, findsOneWidget);
+    expect(constraintsSection, findsOneWidget);
+    expect(maxVelocity, findsOneWidget);
+    expect(
+      tester.getTopLeft(constraintsSection).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(heading).dy),
+    );
+    expect(
+      tester.getBottomLeft(constraintsSection).dy,
+      lessThanOrEqualTo(tester.getTopLeft(maxVelocity).dy),
+    );
+    expect(
+      tester.getRect(panel).contains(tester.getRect(heading).center),
+      isTrue,
+    );
+    expect(
+      tester.getSize(panel).height,
+      lessThan(540),
+      reason: 'the panel should shrink to the height of its settings',
+    );
+    expect(
+      find.descendant(of: panel, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'point-towards settings conditionally show inheritance and warnings',
+    (tester) async {
+      final fs = path.fs;
+      final first = path_model.PathNode(
+        waypoint: PointTowardsWaypoint(
+          position: const Translation2d(-2, 1),
+          targetPosition: const Translation2d(1, 2),
+        ),
+        editorPosition: const Offset(80, 80),
+      );
+      final second = path_model.PathNode(
+        waypoint: PointTowardsWaypoint(
+          position: const Translation2d(-2, -1),
+          targetPosition: const Translation2d(3, 4),
+        ),
+        editorPosition: const Offset(420, 80),
+      );
+      final child = path_model.PathNode(
+        waypoint: PointTowardsWaypoint(
+          position: const Translation2d(),
+          inheritTargetFromParent: true,
+        ),
+        editorPosition: const Offset(250, 430),
+      );
+      path = path_model.Path(
+        name: 'Point settings',
+        nodes: [first, second, child],
+        branches: [
+          path_model.PathBranch(sourceId: second.id, targetId: child.id),
+          path_model.PathBranch(sourceId: first.id, targetId: child.id),
+        ],
+        fs: fs,
+        pathDir: '/paths',
+      );
+      await pumpEditor(tester);
+
+      expect(
+        find.byKey(ValueKey('pathNodeTargetPreview-${first.id}')),
+        findsOneWidget,
+      );
+      expect(find.text('Target: 1.00, 2.00'), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('pathNodeInheritedTarget-${child.id}')),
+        findsOneWidget,
+      );
+      expect(find.text('Target inherited'), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('pathNodeTargetPreview-${child.id}')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('pathNodeRotationOffsetPreview-${child.id}')),
+        findsOneWidget,
+      );
+      expect(find.text('Offset: 0.0°'), findsNWidgets(3));
+      expect(
+        tester
+            .getTopLeft(
+              find.byKey(ValueKey('pathNodeInheritedTarget-${child.id}')),
+            )
+            .dy,
+        greaterThan(tester.getTopLeft(find.text('End')).dy),
+      );
+
+      BoxDecoration badgeDecoration(Finder badge) =>
+          tester
+                  .widget<Container>(
+                    find.descendant(
+                      of: badge,
+                      matching: find.byType(Container),
+                    ),
+                  )
+                  .decoration!
+              as BoxDecoration;
+      final targetDecoration = badgeDecoration(
+        find.byKey(ValueKey('pathNodeTargetPreview-${first.id}')),
+      );
+      final inheritedDecoration = badgeDecoration(
+        find.byKey(ValueKey('pathNodeInheritedTarget-${child.id}')),
+      );
+      final offsetDecoration = badgeDecoration(
+        find.byKey(ValueKey('pathNodeRotationOffsetPreview-${child.id}')),
+      );
+      expect(inheritedDecoration.color, targetDecoration.color);
+      expect(offsetDecoration.color, isNot(inheritedDecoration.color));
+
+      await tester.tap(find.byKey(ValueKey('graphNode-${first.id}')));
+      await tester.pump();
+      expect(
+        find.byKey(ValueKey('pathNodeInheritTarget-${first.id}')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(ValueKey('pathNodeTargetX-${first.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('pathNodeRotationOffset-${first.id}')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('closePathNodeSettings')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(ValueKey('graphNode-${child.id}')));
+      await tester.pump();
+      expect(find.byKey(ValueKey('pathNodeTargetX-${child.id}')), findsNothing);
+      expect(find.byKey(ValueKey('pathNodeTargetY-${child.id}')), findsNothing);
+      final rotationOffset = find.byKey(
+        ValueKey('pathNodeRotationOffset-${child.id}'),
+      );
+      expect(rotationOffset, findsOneWidget);
+      expect(
+        find.byKey(ValueKey('pathNodeUnprofiled-${child.id}')),
+        findsOneWidget,
+      );
+      final inheritToggle = find.byKey(
+        ValueKey('pathNodeInheritTarget-${child.id}'),
+      );
+      final warning = find.byKey(
+        ValueKey('pathNodeMultiplePointParentsWarning-${child.id}'),
+      );
+      expect(inheritToggle, findsOneWidget);
+      expect(warning, findsOneWidget);
+      expect(
+        (child.waypoint as PointTowardsWaypoint).targetPosition,
+        const Translation2d(3, 4),
+      );
+
+      await tester.enterText(rotationOffset, '45');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(
+        (child.waypoint as PointTowardsWaypoint).rotationOffset.degrees,
+        closeTo(45, 0.001),
+      );
+      expect(find.text('Offset: 45.0°'), findsOneWidget);
+
+      await tester.ensureVisible(inheritToggle);
+      await tester.tap(inheritToggle);
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+      expect(
+        find.byKey(ValueKey('pathNodeTargetX-${child.id}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(ValueKey('pathNodeTargetY-${child.id}')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('preview enables, animates, and displays the leaf runtime', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1500, 900));
+    await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SplitPathEditor(
@@ -271,478 +690,335 @@ void main() {
             path: path,
             fieldImage: fieldImage,
             undoStack: undoStack,
+            simulatePath: (path, config) async =>
+                PathSimulator.simulateTraversals(
+                  PathSimulator.previewTraversals(path),
+                  PathRobotConfigSnapshot.fromRobotConfig(config),
+                ),
           ),
         ),
       ),
     );
+    await tester.pump();
+    await tester.pump();
 
-    final startX = path.waypoints.last.anchor.x;
-    final startY = path.waypoints.last.anchor.y;
-    var dragLocation =
+    final seekbar = tester.widget<PreviewSeekbar>(find.byType(PreviewSeekbar));
+    expect(seekbar.enabled, isTrue);
+    expect(seekbar.totalPathTime, greaterThan(0));
+    expect(seekbar.previewController.isAnimating, isTrue);
+    expect(
+      find.byKey(ValueKey('pathNodeRuntime-${path.nodes.last.id}')),
+      findsOneWidget,
+    );
+    seekbar.previewController.stop();
+  });
+
+  testWidgets('clicking empty graph space deselects the waypoint', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final start = path.nodes.first;
+    await tester.tap(find.byKey(ValueKey('graphNode-${start.id}')));
+    await tester.pump();
+    expect(
+      find.byKey(ValueKey('pathNodeSettingsPanel-${start.id}')),
+      findsOneWidget,
+    );
+
+    final graph = find.byType(VisualGraphEditor);
+    await tester.tap(
+      find.descendant(of: graph, matching: find.byTooltip('Fit Graph to View')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapAt(tester.getTopLeft(graph) + const Offset(24, 24));
+    await tester.pump();
+
+    expect(find.byType(PathGraphNodeSettingsPanel), findsNothing);
+  });
+
+  testWidgets('condition branch edits its preview handoff distance', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final branch = path.branches.single;
+    await tester.tap(find.byKey(ValueKey('editBranchTransition-${branch.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pathTransitionType')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Condition').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('pathTransitionCondition')),
+      'ready',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('pathConditionPreviewDistance')),
+      '0.8',
+    );
+    await tester.tap(find.byKey(const ValueKey('savePathTransitionButton')));
+    await tester.pumpAndSettle();
+
+    final transition = path.branches.single.transition as ConditionTransition;
+    expect(transition.conditionName, 'ready');
+    expect(transition.previewDistanceMeters, 0.8);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('graphBranchBadge-${branch.id}')),
+        matching: find.textContaining('0.80 m'),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('field viewport extends behind the side panel', (tester) async {
+    await pumpEditor(tester);
+    final gesture = find.byKey(const ValueKey('pathFieldGesture'));
+    final viewer = find.ancestor(
+      of: gesture,
+      matching: find.byType(InteractiveViewer),
+    );
+
+    expect(viewer, findsOneWidget);
+    expect(tester.getSize(viewer), const Size(1500, 900));
+    expect(
+      tester
+          .getRect(viewer)
+          .overlaps(tester.getRect(find.byType(VisualGraphEditor))),
+      isTrue,
+    );
+    expect(
+      tester.getRect(viewer).contains(tester.getRect(gesture).center),
+      isTrue,
+    );
+  });
+
+  testWidgets('branch deletion creates a saveable draft and is undoable', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final branchId = path.branches.single.id;
+    await tester.tap(find.byKey(ValueKey('editBranchTransition-$branchId')));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Branch'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('deletePathBranchButton')));
+    await tester.pumpAndSettle();
+
+    expect(path.branches, isEmpty);
+    expect(path.diagnostics.hasWarnings, isTrue);
+    expect(find.byKey(const ValueKey('pathGraphDiagnostics')), findsOneWidget);
+
+    undoStack.undo();
+    await tester.pumpAndSettle();
+    expect(path.branches, hasLength(1));
+  });
+
+  testWidgets('cycle-producing connector is rejected', (tester) async {
+    await pumpEditor(tester);
+    final startTop = find.byKey(
+      ValueKey('graphConnector-${path.nodes.first.id}-top'),
+    );
+    final endBottom = find.byKey(
+      ValueKey('graphConnector-${path.nodes.last.id}-bottom'),
+    );
+
+    await tester.dragFrom(
+      tester.getCenter(startTop),
+      tester.getCenter(endBottom) - tester.getCenter(startTop),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+
+    expect(path.branches, hasLength(1));
+    expect(find.text('That branch would create a cycle.'), findsOneWidget);
+    expect(find.text('Create Branch'), findsNothing);
+  });
+
+  testWidgets('connector-to-empty cancellation is transactional', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final connector = find.byKey(
+      ValueKey('graphConnector-${path.nodes.first.id}-bottom'),
+    );
+    final start = tester.getCenter(connector);
+    await tester.dragFrom(
+      start,
+      const Offset(300, 80),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Create Branch'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('newConnectedWaypointType')));
+    await tester.pumpAndSettle();
+    expect(find.text('Point towards waypoint'), findsOneWidget);
+    await tester.tap(find.text('Translation waypoint').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(path.nodes, hasLength(2));
+    expect(path.branches, hasLength(1));
+  });
+
+  testWidgets('field anchor drag commits one undoable node edit', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final node = path.nodes.last;
+    final original = node.waypoint.position;
+    final painterFinder = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is PathPainter,
+    );
+    final location =
         PathPainterUtil.pointToPixelOffset(
-          path.waypoints.last.anchor,
+          original,
           PathPainter.scale,
           fieldImage,
         ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(0.0, 23.0); // Some weird buffer going on
-    var meterPixels = PathPainterUtil.metersToPixels(
-      1.0,
+        tester.getTopLeft(painterFinder);
+    final meterPixels = PathPainterUtil.metersToPixels(
+      1,
       PathPainter.scale,
       fieldImage,
     );
 
-    var gesture = await widgetTester.startGesture(
-      dragLocation,
+    await tester.dragFrom(
+      location,
+      Offset(meterPixels, 0),
       kind: PointerDeviceKind.mouse,
     );
-    await widgetTester.pump();
-
-    for (int i = 0; i < meterPixels.ceil(); i++) {
-      await gesture.moveBy(const Offset(1, 0));
-      await widgetTester.pump();
-    }
-
-    await gesture.up();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.waypoints.last.anchor.x, closeTo(startX + 1.0, 0.05));
-    expect(path.waypoints.last.anchor.y, closeTo(startY, 0.05));
-
-    undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.waypoints.last.anchor.x, closeTo(startX, 0.05));
-    expect(path.waypoints.last.anchor.y, closeTo(startY, 0.05));
-  });
-
-  testWidgets('drag rotation target', (widgetTester) async {
-    path.pointTowardsZones = [];
-    path.generatePathPoints();
-
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    final fieldImage = FieldImage.official(OfficialField.chargedUp);
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: fieldImage,
-            undoStack: undoStack,
-          ),
-        ),
-      ),
+    await tester.pumpAndSettle();
+    expect(
+      path.nodeById(node.id)!.waypoint.position.x,
+      closeTo(original.x + 1, 0.06),
     );
 
-    Translation2d targetPos = path.pathPoints
-        .firstWhere((p) => p.rotationTarget == path.rotationTargets[0])
-        .position;
-    var dragLocation =
+    undoStack.undo();
+    await tester.pumpAndSettle();
+    expect(
+      path.nodeById(node.id)!.waypoint.position.x,
+      closeTo(original.x, 0.01),
+    );
+  });
+
+  testWidgets(
+    'inherited target drag wins hit testing and commits one undo step',
+    (tester) async {
+      final fs = path.fs;
+      final parent = path_model.PathNode(
+        waypoint: PointTowardsWaypoint(
+          position: const Translation2d(-2, 0),
+          targetPosition: const Translation2d(),
+        ),
+        editorPosition: const Offset(100, 80),
+      );
+      final child = path_model.PathNode(
+        waypoint: PointTowardsWaypoint(
+          position: const Translation2d(),
+          targetPosition: const Translation2d(),
+          inheritTargetFromParent: true,
+        ),
+        editorPosition: const Offset(100, 500),
+      );
+      path = path_model.Path(
+        name: 'Inherited drag',
+        nodes: [parent, child],
+        branches: [
+          path_model.PathBranch(sourceId: parent.id, targetId: child.id),
+        ],
+        fs: fs,
+        pathDir: '/paths',
+      );
+      await pumpEditor(tester);
+      await tester.tap(find.byKey(ValueKey('graphNode-${child.id}')));
+      await tester.pump();
+
+      await panFieldIntoView(tester);
+
+      final painterFinder = find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is PathPainter,
+      );
+      final targetLocation =
+          PathPainterUtil.pointToPixelOffset(
+            const Translation2d(),
+            PathPainter.scale,
+            fieldImage,
+          ) +
+          tester.getTopLeft(painterFinder);
+      final meterPixels = PathPainterUtil.metersToPixels(
+        1,
+        PathPainter.scale,
+        fieldImage,
+      );
+
+      await tester.dragFrom(
+        targetLocation,
+        Offset(meterPixels, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+
+      expect(path.nodeById(child.id)!.waypoint.position, const Translation2d());
+      expect(
+        (path.nodeById(parent.id)!.waypoint as PointTowardsWaypoint)
+            .targetPosition
+            .x,
+        closeTo(1, 0.06),
+      );
+      expect(
+        (path.nodeById(child.id)!.waypoint as PointTowardsWaypoint)
+            .targetPosition
+            .x,
+        closeTo(1, 0.06),
+      );
+      expect(undoStack.canUndo, isTrue);
+
+      undoStack.undo();
+      await tester.pumpAndSettle();
+      expect(undoStack.canUndo, isFalse);
+      expect(
+        (path.nodeById(parent.id)!.waypoint as PointTowardsWaypoint)
+            .targetPosition,
+        const Translation2d(),
+      );
+      expect(
+        (path.nodeById(child.id)!.waypoint as PointTowardsWaypoint)
+            .targetPosition,
+        const Translation2d(),
+      );
+
+      undoStack.redo();
+      await tester.pumpAndSettle();
+      expect(
+        (path.nodeById(child.id)!.waypoint as PointTowardsWaypoint)
+            .targetPosition
+            .x,
+        closeTo(1, 0.06),
+      );
+    },
+  );
+
+  testWidgets('field click selects and centers by stable node id', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final node = path.nodes.first;
+    final painterFinder = find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.painter is PathPainter,
+    );
+    final location =
         PathPainterUtil.pointToPixelOffset(
-          targetPos + const Translation2d(0.5, 0.0),
+          node.waypoint.position,
           PathPainter.scale,
           fieldImage,
         ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(0.0, 25.0); // Some weird buffer going on
-    var halfMeterPixels = PathPainterUtil.metersToPixels(
-      0.5,
-      PathPainter.scale,
-      fieldImage,
-    );
+        tester.getTopLeft(painterFinder);
 
-    var gesture = await widgetTester.startGesture(
-      dragLocation,
-      kind: PointerDeviceKind.mouse,
-    );
-    await widgetTester.pump();
+    await tester.tapAt(location);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
-    for (int i = 0; i <= halfMeterPixels.ceil(); i++) {
-      await gesture.moveBy(const Offset(-1, -1.5));
-      await widgetTester.pump();
-    }
-
-    await gesture.up();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.rotationTargets[0].rotation.degrees, closeTo(90, 10.0));
-
-    undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.rotationTargets[0].rotation.degrees, closeTo(0, 0.1));
-  });
-
-  testWidgets('drag end rotation', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    final fieldImage = FieldImage.official(OfficialField.chargedUp);
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: fieldImage,
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    Translation2d targetPos = path.waypoints.last.anchor;
-    var dragLocation =
-        PathPainterUtil.pointToPixelOffset(
-          targetPos + const Translation2d(0.5, 0.0),
-          PathPainter.scale,
-          fieldImage,
-        ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(0.0, 25.0); // Some weird buffer going on
-    var halfMeterPixels = PathPainterUtil.metersToPixels(
-      0.5,
-      PathPainter.scale,
-      fieldImage,
-    );
-
-    var gesture = await widgetTester.startGesture(
-      dragLocation,
-      kind: PointerDeviceKind.mouse,
-    );
-    await widgetTester.pump();
-
-    for (int i = 0; i <= halfMeterPixels.ceil(); i++) {
-      await gesture.moveBy(const Offset(-1, -1.5));
-      await widgetTester.pump();
-    }
-
-    await gesture.up();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.goalEndState.rotation.degrees, closeTo(90, 10.0));
-
-    undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.goalEndState.rotation.degrees, closeTo(0, 0.1));
-  });
-
-  testWidgets('drag ideal starting state rotation', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.idealStartingState = IdealStartingState(0.0, const Rotation2d());
-    final fieldImage = FieldImage.official(OfficialField.chargedUp);
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: fieldImage,
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    Translation2d targetPos = path.waypoints.first.anchor;
-    var dragLocation =
-        PathPainterUtil.pointToPixelOffset(
-          targetPos + const Translation2d(0.5, 0.0),
-          PathPainter.scale,
-          fieldImage,
-        ) +
-        const Offset(48, 48) + // Add 48 for padding
-        const Offset(2.0, 28.0); // Some weird buffer going on
-    var halfMeterPixels = PathPainterUtil.metersToPixels(
-      0.5,
-      PathPainter.scale,
-      fieldImage,
-    );
-
-    var gesture = await widgetTester.startGesture(
-      dragLocation,
-      kind: PointerDeviceKind.mouse,
-    );
-    await widgetTester.pump();
-
-    for (int i = 0; i <= halfMeterPixels.ceil(); i++) {
-      await gesture.moveBy(const Offset(-1, -1.5));
-      await widgetTester.pump();
-    }
-
-    await gesture.up();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.idealStartingState.rotation.degrees, closeTo(90, 10.0));
-
-    undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.idealStartingState.rotation.degrees, closeTo(0, 0.1));
-  });
-
-  testWidgets('delete waypoint', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.waypointsExpanded = true;
-    path.addWaypoint(const Translation2d(7.0, 4.0));
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final deleteButtons = find.byTooltip('Delete Waypoint');
-
-    expect(deleteButtons, findsNWidgets(3));
-
-    PathPlannerPath oldPath = path.duplicate(path.name);
-
-    await widgetTester.tap(deleteButtons.at(1));
-    await widgetTester.pumpAndSettle();
-
-    expect(path.waypoints.length, 2);
-
-    undoStack.undo();
-    await widgetTester.pumpAndSettle();
-
-    expect(path.waypoints.length, 3);
-    expect(path, oldPath);
-  });
-
-  testWidgets('hover waypoint', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.waypointsExpanded = true;
-    path.addWaypoint(const Translation2d(7.0, 4.0));
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final gesture = await widgetTester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    await gesture.moveTo(widgetTester.getCenter(find.text('Waypoint 1')));
-    await widgetTester.pump();
-
-    // nothing to test here, just covering the hover code
-  });
-
-  testWidgets('hover/select constraints zone', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.constraintZonesExpanded = true;
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final gesture = await widgetTester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    final zoneCard = find.descendant(
-      of: find.byType(TreeCardNode),
-      matching: find.widgetWithText(TreeCardNode, 'z'),
-    );
-
-    await gesture.moveTo(widgetTester.getCenter(zoneCard));
-    await widgetTester.pumpAndSettle();
-
-    await gesture.moveTo(Offset.infinite);
-    await widgetTester.pumpAndSettle();
-
-    await widgetTester.tap(zoneCard);
-    await widgetTester.pumpAndSettle();
-
-    // nothing to test here, just covering the hover/select code
-  });
-
-  testWidgets('hover/select point towards zone', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.pointTowardsZonesExpanded = true;
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final gesture = await widgetTester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    final zoneCard = find.descendant(
-      of: find.byType(TreeCardNode),
-      matching: find.widgetWithText(TreeCardNode, 'pz'),
-    );
-
-    await gesture.moveTo(widgetTester.getCenter(zoneCard));
-    await widgetTester.pumpAndSettle();
-
-    await gesture.moveTo(Offset.infinite);
-    await widgetTester.pumpAndSettle();
-
-    await widgetTester.tap(zoneCard);
-    await widgetTester.pumpAndSettle();
-
-    // nothing to test here, just covering the hover/select code
-  });
-
-  testWidgets('hover/select rotation target', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.rotationTargetsExpanded = true;
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final gesture = await widgetTester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    final targetCard = find.descendant(
-      of: find.byType(TreeCardNode),
-      matching: find.widgetWithText(TreeCardNode, 'Rotation Target 1'),
-    );
-
-    await gesture.moveTo(widgetTester.getCenter(targetCard));
-    await widgetTester.pump();
-
-    await gesture.moveTo(Offset.infinite);
-    await widgetTester.pump();
-
-    await widgetTester.tap(targetCard);
-    await widgetTester.pumpAndSettle();
-
-    // Verify that the rotation target is selected
-    expect(find.byType(NumberTextField), findsNWidgets(2));
-    expect(find.text('Rotation (Deg)'), findsOneWidget);
-    expect(find.text('Position'), findsOneWidget);
-
-    // Verify that at least one slider is present
-    expect(find.byType(Slider), findsAtLeastNWidgets(1));
-
-    // Find the specific slider for the rotation target
-    final rotationTargetSlider = find.descendant(
-      of: find.ancestor(of: targetCard, matching: find.byType(TreeCardNode)),
-      matching: find.byType(Slider),
-    );
-    expect(rotationTargetSlider, findsOneWidget);
-
-    // Verify that the InfoCard is present with the correct information
-    final infoCard = find.descendant(
-      of: targetCard,
-      matching: find.byType(InfoCard),
-    );
-    expect(infoCard, findsOneWidget);
-
-    final infoCardText = find.descendant(
-      of: infoCard,
-      matching: find.textContaining('° at'),
-    );
-    expect(infoCardText, findsOneWidget);
-  });
-
-  testWidgets('hover/select event marker', (widgetTester) async {
-    await widgetTester.binding.setSurfaceSize(const Size(1280, 720));
-
-    path.eventMarkersExpanded = true;
-
-    await widgetTester.pumpWidget(
-      MaterialApp(
-        builder: legacyMaterialAppBuilder,
-        home: Scaffold(
-          body: SplitPathEditor(
-            prefs: prefs,
-            path: path,
-            fieldImage: FieldImage.official(OfficialField.crescendo),
-            undoStack: undoStack,
-          ),
-        ),
-      ),
-    );
-
-    final gesture = await widgetTester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    final markerCard = find.descendant(
-      of: find.byType(TreeCardNode),
-      matching: find.widgetWithText(TreeCardNode, 'm'),
-    );
-
-    await gesture.moveTo(widgetTester.getCenter(markerCard));
-    await widgetTester.pump();
-
-    await gesture.moveTo(Offset.infinite);
-    await widgetTester.pump();
-
-    await widgetTester.tap(markerCard);
-    await widgetTester.pumpAndSettle();
-
-    // nothing to test here, just covering the hover/select code
+    final paint = tester.widget<CustomPaint>(painterFinder);
+    expect((paint.painter as PathPainter).selectedNodeId, node.id);
   });
 }

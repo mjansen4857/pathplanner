@@ -1,9 +1,6 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:nt4/nt4.dart';
-import 'package:pathplanner/auto/pathplanner_auto.dart';
-import 'package:pathplanner/services/hot_reloadable_path.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 
 class PPLibTelemetry {
@@ -12,9 +9,6 @@ class PPLibTelemetry {
   late NT4Subscription _currentPoseSub;
   late NT4Subscription _activePathSub;
   late NT4Subscription _targetPoseSub;
-
-  late NT4Topic _hotReloadPathTopic;
-  late NT4Topic _hotReloadAutoTopic;
 
   bool _isConnected = false;
 
@@ -35,15 +29,6 @@ class PPLibTelemetry {
       '/PathPlanner/targetPose',
       0.033,
     );
-
-    _hotReloadPathTopic = _client.publishNewTopic(
-      '/PathPlanner/HotReload/hotReloadPath',
-      NT4TypeStr.typeStr,
-    );
-    _hotReloadAutoTopic = _client.publishNewTopic(
-      '/PathPlanner/HotReload/hotReloadAuto',
-      NT4TypeStr.typeStr,
-    );
   }
 
   void setServerAddress(String serverAddress) {
@@ -52,24 +37,6 @@ class PPLibTelemetry {
 
   String getServerAddress() {
     return _client.serverBaseAddress;
-  }
-
-  void hotReloadPath(HotReloadablePath path) {
-    String pathName = path.name;
-
-    Map<String, dynamic> msgJson = {'name': pathName, 'path': path.toJson()};
-
-    _client.addSample(_hotReloadPathTopic, jsonEncode(msgJson));
-  }
-
-  void hotReloadAuto(PathPlannerAuto auto) {
-    _publishHotReloadAuto(auto.name, auto.toJson());
-  }
-
-  void _publishHotReloadAuto(String autoName, Map<String, dynamic> autoJson) {
-    Map<String, dynamic> msgJson = {'name': autoName, 'auto': autoJson};
-
-    _client.addSample(_hotReloadAutoTopic, jsonEncode(msgJson));
   }
 
   Stream<List<num>> velocitiesStream() {

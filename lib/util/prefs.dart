@@ -17,12 +17,9 @@ class PrefsKeys {
   static const String pathFolders = 'pathFolders';
   static const String autoFolders = 'autoFolders';
   static const String snapToGuidelines = 'snapToGuidelines';
-  static const String hidePathsOnHover = 'hidePathsOnHover';
   static const String defaultMaxVel = 'defaultMaxVel';
-  static const String defaultMaxAccel = 'defaultMaxAccel';
   static const String defaultMaxAngVel = 'defaultMaxAngVel';
   static const String defaultMaxAngAccel = 'defaultMaxAngAccel';
-  static const String defaultNominalVoltage = 'defaultNominalVoltage';
   static const String robotMass = 'robotMass';
   static const String robotMOI = 'robotMOI';
   static const String robotTrackwidth = 'robotTrackwidth';
@@ -32,7 +29,6 @@ class PrefsKeys {
   static const String driveMotor = 'driveMotorType';
   static const String driveCurrentLimit = 'driveCurrentLimit';
   static const String wheelCOF = 'wheelCOF';
-  static const String showStates = 'showStates';
   static const String showRobotDetails = 'showRobotDetails';
   static const String showGrid = 'showGrid';
   static const String telemetryUseSim = 'telemetryUseSim';
@@ -67,12 +63,9 @@ class Defaults {
   static List<String> autoFolders =
       []; // Can't be const or user wont be able to add new folders
   static const bool snapToGuidelines = true;
-  static const bool hidePathsOnHover = true;
   static const double defaultMaxVel = 3.0;
-  static const double defaultMaxAccel = 3.0;
   static const double defaultMaxAngVel = 540.0;
   static const double defaultMaxAngAccel = 720.0;
-  static const double defaultNominalVoltage = 12.0;
   static const double robotMass = 74.088;
   static const double robotMOI = 6.883;
   static const double robotTrackwidth = 0.546;
@@ -82,7 +75,6 @@ class Defaults {
   static const String driveMotor = 'krakenX60';
   static const double driveCurrentLimit = 60.0;
   static const double wheelCOF = 1.2;
-  static const bool showStates = false;
   static const bool showRobotDetails = false;
   static const bool showGrid = false;
   static const bool telemetryUseSim = true;

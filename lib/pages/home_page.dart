@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pathplanner/pages/nav_grid_page.dart';
-import 'package:pathplanner/pages/project/path2_project_page.dart';
+import 'package:pathplanner/pages/project/project_page.dart';
 import 'package:pathplanner/pages/telemetry_page.dart';
 import 'package:pathplanner/pages/welcome_page.dart';
 import 'package:pathplanner/services/log.dart';
@@ -396,7 +396,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               controller: _pageController,
               physics: const NeverScrollableScrollPhysics(),
               children: [
-                Path2ProjectPage(
+                ProjectPage(
                   key: ValueKey(_projectDir!.path.hashCode),
                   prefs: widget.prefs,
                   fieldImage: _fieldImage ?? FieldImage.defaultField,
@@ -448,7 +448,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   void _onProjectSettingsChanged() {
-    Path2ProjectPage.settingsUpdated = true;
+    ProjectPage.settingsUpdated = true;
     _saveProjectSettingsToFile(_projectDir!);
 
     bool useSim =

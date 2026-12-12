@@ -237,54 +237,6 @@ class PathPainterUtil {
     canvas.restore();
   }
 
-  static void paintMarker(
-    Canvas canvas,
-    Offset location,
-    Color color,
-    Color strokeColor,
-  ) {
-    const IconData markerIcon = Icons.location_on_rounded;
-
-    TextPainter textPainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(markerIcon.codePoint),
-        style: TextStyle(
-          fontSize: 35, // Set the font size to 35
-          color: color,
-          fontFamily: markerIcon.fontFamily,
-        ),
-      ),
-    );
-
-    TextPainter textStrokePainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      text: TextSpan(
-        text: String.fromCharCode(markerIcon.codePoint),
-        style: TextStyle(
-          fontSize: 35, // Set the font size to 35
-          fontFamily: markerIcon.fontFamily,
-          foreground: Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 2
-            ..color = strokeColor,
-        ),
-      ),
-    );
-
-    textPainter.layout();
-    textStrokePainter.layout();
-
-    textPainter.paint(
-      canvas,
-      location - const Offset(17.5, 27.5),
-    ); // Adjust the offset
-    textStrokePainter.paint(
-      canvas,
-      location - const Offset(17.5, 27.5),
-    ); // Adjust the offset
-  }
-
   static Offset pointToPixelOffset(
     Translation2d point,
     double scale,

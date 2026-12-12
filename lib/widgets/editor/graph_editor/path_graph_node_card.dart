@@ -3,9 +3,9 @@ import 'dart:ui' show ImageFilter;
 import 'package:pathplanner/widgets/editor/event_names_editor.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:pathplanner/path2/path.dart' as path2;
-import 'package:pathplanner/path2/waypoint.dart';
-import 'package:pathplanner/path2/waypoint_constraints.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/path/waypoint.dart';
+import 'package:pathplanner/path/waypoint_constraints.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/graph_node_badges.dart';
@@ -13,7 +13,7 @@ import 'package:pathplanner/widgets/number_text_field.dart';
 
 typedef PathNodeEdit = void Function(
   String nodeId,
-  void Function(path2.PathNode node) edit,
+  void Function(path_model.PathNode node) edit,
 );
 
 String _waypointLabel(Waypoint waypoint) => switch (waypoint.type) {
@@ -37,8 +37,8 @@ class PathGraphNodeCard extends StatelessWidget {
   static const Size pointTowardsCardSize = Size(300, 132);
 
   static Size sizeFor(
-    path2.Path path,
-    path2.PathNode node, {
+    path_model.Path path,
+    path_model.PathNode node, {
     TextScaler textScaler = TextScaler.noScaling,
   }) {
     final base = node.waypoint is PointTowardsWaypoint
@@ -51,8 +51,8 @@ class PathGraphNodeCard extends StatelessWidget {
     );
   }
 
-  final path2.Path path;
-  final path2.PathNode node;
+  final path_model.Path path;
+  final path_model.PathNode node;
   final bool selected;
   final ValueChanged<String> onDelete;
   final ValueChanged<String?> onHovered;
@@ -280,8 +280,8 @@ class PathGraphNodeCard extends StatelessWidget {
 
 /// Floating settings menu for the currently selected path node.
 class PathGraphNodeSettingsPanel extends StatelessWidget {
-  final path2.Path path;
-  final path2.PathNode node;
+  final path_model.Path path;
+  final path_model.PathNode node;
   final PathNodeEdit onEdit;
   final VoidCallback onClose;
   final WaypointConstraints defaultConstraints;

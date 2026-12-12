@@ -1,15 +1,12 @@
 import 'package:pathplanner/widgets/editor/split_field_clipper.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:multi_split_view/multi_split_view.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/auto/pathplanner_auto.dart';
-import 'package:pathplanner/path/choreo_path.dart';
-import 'package:pathplanner/services/log.dart';
-import 'package:pathplanner/trajectory/auto_simulator.dart';
-import 'package:pathplanner/trajectory/config.dart';
-import 'package:pathplanner/trajectory/trajectory.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
+import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
-import 'package:pathplanner/widgets/dialogs/trajectory_render_dialog.dart';
+import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
 import 'package:pathplanner/widgets/editor/tree_widgets/auto_tree.dart';
@@ -17,28 +14,30 @@ import 'package:pathplanner/widgets/field_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 
+/// Split field/graph editor for autos.
+///
+/// Auto graph previews are intentionally static. The seekbar remains visible
+/// to preserve the editor layout, but it is stopped at zero and disabled.
 class SplitAutoEditor extends StatefulWidget {
   final SharedPreferences prefs;
   final PathPlannerAuto auto;
-  final List<PathPlannerPath> autoPaths;
-  final List<ChoreoPath> autoChoreoPaths;
+  final List<path_model.Path> allPaths;
   final List<String> allPathNames;
   final VoidCallback? onAutoChanged;
   final FieldImage fieldImage;
   final ChangeStack undoStack;
-  final Function(String?)? onEditPathPressed;
+  final ValueChanged<String?>? onEditPathPressed;
 
   const SplitAutoEditor({
+    super.key,
     required this.prefs,
     required this.auto,
-    required this.autoPaths,
-    required this.autoChoreoPaths,
+    required this.allPaths,
     required this.allPathNames,
     required this.fieldImage,
     required this.undoStack,
     this.onAutoChanged,
     this.onEditPathPressed,
-    super.key,
   });
 
   @override
@@ -48,31 +47,37 @@ class SplitAutoEditor extends StatefulWidget {
 class _SplitAutoEditorState extends State<SplitAutoEditor>
     with SingleTickerProviderStateMixin {
   final MultiSplitViewController _controller = MultiSplitViewController();
-  String? _hoveredPath;
+  late final AnimationController _previewController;
   late bool _treeOnRight;
-  PathPlannerTrajectory? _simTraj;
-  bool _paused = false;
-
-  late AnimationController _previewController;
+  String? _hoveredAutoNodeId;
+  Offset? _panDownPosition;
+  bool _draggingStartingPosition = false;
+  bool _draggingStartingRotation = false;
+  _StartingPoseSnapshot? _startingPoseBeforeDrag;
+  late final Size _robotSize;
+  late final Translation2d _bumperOffset;
 
   @override
   void initState() {
     super.initState();
-
-    _previewController = AnimationController(vsync: this);
-
+    _previewController = AnimationController(vsync: this, value: 0);
     _treeOnRight =
         widget.prefs.getBool(PrefsKeys.treeOnRight) ?? Defaults.treeOnRight;
-
-    double treeWeight =
+    _robotSize = Size(
+      widget.prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth,
+      widget.prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength,
+    );
+    _bumperOffset = Translation2d(
+      widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ?? Defaults.bumperOffsetX,
+      widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ?? Defaults.bumperOffsetY,
+    );
+    final treeWeight =
         widget.prefs.getDouble(PrefsKeys.editorTreeWeight) ??
         Defaults.editorTreeWeight;
     _controller.areas = [
-      Area(flex: _treeOnRight ? (1.0 - treeWeight) : treeWeight, min: 0.4),
-      Area(flex: _treeOnRight ? treeWeight : (1.0 - treeWeight), min: 0.4),
+      Area(flex: _treeOnRight ? 1 - treeWeight : treeWeight, min: 0.4),
+      Area(flex: _treeOnRight ? treeWeight : 1 - treeWeight, min: 0.4),
     ];
-
-    WidgetsBinding.instance.addPostFrameCallback((_) => _simulateAuto());
   }
 
   @override
@@ -83,44 +88,98 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final visibleOccurrences = _visiblePathOccurrences();
+
+    final seekbar = PreviewSeekbar(
+      previewController: _previewController,
+      onPauseStateChanged: (_) {},
+      totalPathTime: 0,
+      enabled: false,
+    );
+    final graph = Card(
+      margin: EdgeInsets.zero,
+      elevation: 4,
+      color: colorScheme.surface,
+      surfaceTintColor: colorScheme.surfaceTint,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: _treeOnRight ? const Radius.circular(12) : Radius.zero,
+          topRight: _treeOnRight ? Radius.zero : const Radius.circular(12),
+          bottomLeft: _treeOnRight ? const Radius.circular(12) : Radius.zero,
+          bottomRight: _treeOnRight ? Radius.zero : const Radius.circular(12),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: AutoTree(
+          auto: widget.auto,
+          allPathNames: widget.allPathNames,
+          undoStack: widget.undoStack,
+          onNodeHovered: (nodeId) {
+            setState(() => _hoveredAutoNodeId = nodeId);
+          },
+          onAutoChanged: () {
+            widget.onAutoChanged?.call();
+            setState(() {});
+          },
+          onEditPathPressed: widget.onEditPathPressed,
+          onSideSwapped: _swapTreeSide,
+        ),
+      ),
+    );
 
     return Stack(
       children: [
-        ClipRect(
-          clipper: SplitFieldClipper(
-            controller: _controller,
-            fieldOnRight: !_treeOnRight,
-          ),
-          child: Center(
+        Positioned.fill(
+          child: ClipRect(
+            clipper: SplitFieldClipper(
+              controller: _controller,
+              fieldOnRight: !_treeOnRight,
+            ),
             child: InteractiveViewer(
-              maxScale: 10.0,
+              maxScale: 10,
+              boundaryMargin: const EdgeInsets.all(200),
               child: Padding(
-                padding: const EdgeInsets.all(48),
-                child: Stack(
-                  children: [
-                    widget.fieldImage.getWidget(),
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: PathPainter(
-                          colorScheme: colorScheme,
-                          paths: widget.autoPaths,
-                          choreoPaths: widget.autoChoreoPaths,
-                          simple: true,
-                          hideOtherPathsOnHover:
-                              widget.prefs.getBool(
-                                PrefsKeys.hidePathsOnHover,
-                              ) ??
-                              Defaults.hidePathsOnHover,
-                          hoveredPath: _hoveredPath,
-                          fieldImage: widget.fieldImage,
-                          simulatedPath: _simTraj,
-                          animation: _previewController.view,
-                          prefs: widget.prefs,
-                        ),
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio:
+                        widget.fieldImage.defaultSize.width /
+                        widget.fieldImage.defaultSize.height,
+                    child: GestureDetector(
+                      key: const ValueKey('autoFieldGesture'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
+                      onPanDown: (details) =>
+                          _panDownPosition = details.localPosition,
+                      onPanStart: _handlePanStart,
+                      onPanUpdate: _handlePanUpdate,
+                      onPanEnd: (_) => _finishStartingPoseDrag(),
+                      onPanCancel: _finishStartingPoseDrag,
+                      child: Stack(
+                        children: [
+                          widget.fieldImage.getWidget(),
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: PathPainter(
+                                colorScheme: colorScheme,
+                                paintPaths: visibleOccurrences,
+                                fieldImage: widget.fieldImage,
+                                prefs: widget.prefs,
+                                simple: true,
+                                hoveredOccurrenceId: _hoveredAutoNodeId,
+                                autoStartingPose: widget.auto.startingPose,
+                                showStartingPoseHandles: true,
+                                showWaypointRobotPreviews: false,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -137,200 +196,258 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
             axis: Axis.horizontal,
             controller: _controller,
             onDividerDragUpdate: (_) {
-              double? newWeight = _treeOnRight
+              final newWeight = _treeOnRight
                   ? _controller.areas[1].flex
                   : _controller.areas[0].flex;
               widget.prefs.setDouble(
                 PrefsKeys.editorTreeWeight,
-                newWeight ?? 0.5,
+                newWeight ?? Defaults.editorTreeWeight,
               );
             },
-            builder: (context, area) => ([
-              if (_treeOnRight)
-                PreviewSeekbar(
-                  previewController: _previewController,
-                  onPauseStateChanged: (value) => _paused = value,
-                  totalPathTime: _simTraj?.states.last.timeSeconds ?? 1.0,
-                ),
-              Card(
-                margin: const EdgeInsets.all(0),
-                elevation: 4.0,
-                color: colorScheme.surface,
-                surfaceTintColor: colorScheme.surfaceTint,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.only(
-                    topLeft: _treeOnRight
-                        ? const Radius.circular(12)
-                        : Radius.zero,
-                    topRight: _treeOnRight
-                        ? Radius.zero
-                        : const Radius.circular(12),
-                    bottomLeft: _treeOnRight
-                        ? const Radius.circular(12)
-                        : Radius.zero,
-                    bottomRight: _treeOnRight
-                        ? Radius.zero
-                        : const Radius.circular(12),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: AutoTree(
-                    auto: widget.auto,
-                    autoRuntime: _simTraj?.states.last.timeSeconds,
-                    allPathNames: widget.allPathNames,
-                    onRenderAuto: () {
-                      if (_simTraj != null) {
-                        showDialog(
-                          context: context,
-                          builder: (context) {
-                            return TrajectoryRenderDialog(
-                              fieldImage: widget.fieldImage,
-                              prefs: widget.prefs,
-                              trajectory: _simTraj!,
-                            );
-                          },
-                        );
-                      }
-                    },
-                    onPathHovered: (value) {
-                      setState(() {
-                        _hoveredPath = value;
-                      });
-                    },
-                    onAutoChanged: () {
-                      widget.onAutoChanged?.call();
-                      // Delay this because it needs the parent widget to rebuild first
-                      Future.delayed(const Duration(milliseconds: 100))
-                          .then((_) {
-                            _simulateAuto();
-                          });
-                    },
-                    onSideSwapped: () => setState(() {
-                      _treeOnRight = !_treeOnRight;
-                      widget.prefs.setBool(PrefsKeys.treeOnRight, _treeOnRight);
-                      _controller.areas = _controller.areas.reversed.toList();
-                    }),
-                    undoStack: widget.undoStack,
-                    onEditPathPressed: widget.onEditPathPressed,
-                  ),
-                ),
-              ),
-              if (!_treeOnRight)
-                PreviewSeekbar(
-                  previewController: _previewController,
-                  onPauseStateChanged: (value) => _paused = value,
-                  totalPathTime: _simTraj?.states.last.timeSeconds ?? 1.0,
-                ),
-            ])[area.index],
+            builder: (context, area) => (_treeOnRight
+                ? [seekbar, graph]
+                : [graph, seekbar])[area.index],
           ),
         ),
       ],
     );
   }
 
-  // Marked as async so it can run from initState
-  void _simulateAuto() async {
-    if (widget.autoPaths.isEmpty && widget.autoChoreoPaths.isEmpty) {
+  /// Resolves paths by auto-node occurrence, rather than collapsing them by
+  /// path name. This makes predecessor filtering deterministic even when two
+  /// auto nodes reference the same path.
+  List<PaintPath> _visiblePathOccurrences() {
+    final hoveredId = _hoveredAutoNodeId;
+    final visibleNodeIds = hoveredId == null
+        ? {for (final node in widget.auto.nodes) node.id}
+        : widget.auto.reverseReachableNodeIds(hoveredId);
+    final occurrences = <PaintPath>[];
+    for (final node in widget.auto.nodes) {
+      if (!visibleNodeIds.contains(node.id) || node is! PathAutoNode) {
+        continue;
+      }
+      final pathName = node.pathName;
+      if (pathName == null) {
+        continue;
+      }
+      path_model.Path? resolved;
+      for (final candidate in widget.allPaths) {
+        if (candidate.name == pathName) {
+          resolved = candidate;
+          break;
+        }
+      }
+      if (resolved != null) {
+        occurrences.add(PaintPath(path: resolved, occurrenceId: node.id));
+      }
+    }
+    // Duplicate auto nodes can reference the exact same path geometry. Paint
+    // the hovered occurrence last so a later unhighlighted duplicate cannot
+    // cover its highlighted waypoints.
+    if (hoveredId != null) {
+      final hoveredIndex = occurrences.indexWhere(
+        (occurrence) => occurrence.occurrenceId == hoveredId,
+      );
+      if (hoveredIndex >= 0 && hoveredIndex != occurrences.length - 1) {
+        occurrences.add(occurrences.removeAt(hoveredIndex));
+      }
+    }
+    return occurrences;
+  }
+
+  void _swapTreeSide() {
+    setState(() {
+      _treeOnRight = !_treeOnRight;
+      widget.prefs.setBool(PrefsKeys.treeOnRight, _treeOnRight);
+      _controller.areas = _controller.areas.reversed.toList();
+    });
+  }
+
+  void _handlePanStart(DragStartDetails details) {
+    final localPosition = _panDownPosition ?? details.localPosition;
+    _panDownPosition = null;
+    final pointer = Translation2d(
+      _xPixelsToMeters(localPosition.dx),
+      _yPixelsToMeters(localPosition.dy),
+    );
+    final pose = widget.auto.startingPose;
+    final rotationHandle = _startingRotationHandlePosition(pose);
+    final rotationRadius = _pixelsToMeters(
+      PathPainterUtil.uiPointSizeToPixels(
+        16,
+        PathPainter.scale,
+        widget.fieldImage,
+      ),
+    );
+    final positionRadius = _pixelsToMeters(
+      PathPainterUtil.uiPointSizeToPixels(
+        25,
+        PathPainter.scale,
+        widget.fieldImage,
+      ),
+    );
+
+    if (rotationHandle.getDistance(pointer) < rotationRadius) {
+      _startingPoseBeforeDrag = _StartingPoseSnapshot(
+        pose,
+        widget.auto.startingPoseInitialized,
+      );
+      _draggingStartingRotation = true;
+    } else if (pose.translation.getDistance(pointer) < positionRadius) {
+      _startingPoseBeforeDrag = _StartingPoseSnapshot(
+        pose,
+        widget.auto.startingPoseInitialized,
+      );
+      _draggingStartingPosition = true;
+    }
+  }
+
+  void _handlePanUpdate(DragUpdateDetails details) {
+    if (_draggingStartingRotation) {
+      final x = _xPixelsToMeters(details.localPosition.dx);
+      final y = _yPixelsToMeters(details.localPosition.dy);
+      final pose = widget.auto.startingPose;
       setState(() {
-        _simTraj = null;
+        widget.auto.startingPose = Pose2d(
+          pose.translation,
+          Rotation2d.fromComponents(x - pose.x, y - pose.y),
+        );
       });
-
-      _previewController.stop();
-      _previewController.reset();
-
+      return;
+    }
+    if (!_draggingStartingPosition) {
       return;
     }
 
-    PathPlannerTrajectory? simPath;
-
-    if (widget.auto.choreoAuto) {
-      List<TrajectoryState> allStates = [];
-      num timeOffset = 0.0;
-
-      for (ChoreoPath p in widget.autoChoreoPaths) {
-        for (TrajectoryState s in p.trajectory.states) {
-          allStates.add(s.copyWithTime(s.timeSeconds + timeOffset));
+    var targetX = _xPixelsToMeters(
+      details.localPosition.dx.clamp(
+        0,
+        widget.fieldImage.defaultSize.width * PathPainter.scale,
+      ),
+    );
+    var targetY = _yPixelsToMeters(
+      details.localPosition.dy.clamp(
+        0,
+        widget.fieldImage.defaultSize.height * PathPainter.scale,
+      ),
+    );
+    final snapSetting =
+        widget.prefs.getBool(PrefsKeys.snapToGuidelines) ??
+        Defaults.snapToGuidelines;
+    final ctrlHeld =
+        HardwareKeyboard.instance.logicalKeysPressed.contains(
+          LogicalKeyboardKey.controlLeft,
+        ) ||
+        HardwareKeyboard.instance.logicalKeysPressed.contains(
+          LogicalKeyboardKey.controlRight,
+        );
+    if (snapSetting ^ ctrlHeld) {
+      final waypointPositions = widget.allPaths
+          .expand((path) => path.nodes)
+          .map((node) => node.waypoint.position);
+      num? closestX;
+      num? closestY;
+      for (final position in waypointPositions) {
+        if (closestX == null ||
+            (targetX - position.x).abs() < (targetX - closestX).abs()) {
+          closestX = position.x;
         }
-
-        if (allStates.isNotEmpty) {
-          timeOffset = allStates.last.timeSeconds;
+        if (closestY == null ||
+            (targetY - position.y).abs() < (targetY - closestY).abs()) {
+          closestY = position.y;
         }
       }
-
-      if (allStates.isNotEmpty) {
-        simPath = PathPlannerTrajectory.fromStates(allStates);
+      if (closestX != null && (targetX - closestX).abs() < 0.1) {
+        targetX = closestX.toDouble();
       }
-    } else {
-      RobotConfig config = RobotConfig.fromPrefs(widget.prefs);
-
-      try {
-        simPath = AutoSimulator.simulateAuto(widget.autoPaths, config);
-        if (!(simPath?.getTotalTimeSeconds().isFinite ?? false)) {
-          simPath = null;
-        }
-      } catch (err) {
-        Log.error('Failed to simulate auto', err);
+      if (closestY != null && (targetY - closestY).abs() < 0.1) {
+        targetY = closestY.toDouble();
       }
     }
 
-    if (simPath != null &&
-        simPath.states.last.timeSeconds.isFinite &&
-        !simPath.states.last.timeSeconds.isNaN) {
-      setState(() {
-        _simTraj = simPath;
-      });
-
-      try {
-        if (!_paused) {
-          _previewController.stop();
-          _previewController.reset();
-          _previewController.duration = Duration(
-            milliseconds: (simPath.states.last.timeSeconds * 1000).toInt(),
-          );
-          _previewController.repeat();
-        } else {
-          double prevTime =
-              _previewController.value *
-              (_previewController.duration!.inMilliseconds / 1000.0);
-          _previewController.duration = Duration(
-            milliseconds: (simPath.states.last.timeSeconds * 1000).toInt(),
-          );
-          double newPos = prevTime / simPath.states.last.timeSeconds;
-          _previewController.forward(from: newPos);
-          _previewController.stop();
-        }
-      } catch (_) {
-        _showGenerationFailedError();
-      }
-    } else {
-      // Trajectory failed to generate. Notify the user
-      _showGenerationFailedError();
-    }
+    final pose = widget.auto.startingPose;
+    setState(() {
+      widget.auto.startingPose = Pose2d(
+        Translation2d(targetX, targetY),
+        pose.rotation,
+      );
+    });
   }
 
-  void _showGenerationFailedError() {
-    Log.warning('Failed to generate trajectory for auto: ${widget.auto.name}');
+  void _finishStartingPoseDrag() {
+    _panDownPosition = null;
+    final before = _startingPoseBeforeDrag;
+    if (before == null ||
+        (!_draggingStartingPosition && !_draggingStartingRotation)) {
+      _clearStartingPoseDrag();
+      return;
+    }
+    final after = widget.auto.startingPose;
+    _clearStartingPoseDrag();
+    if (_samePose(before.pose, after)) {
+      return;
+    }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Failed to generate trajectory for ${widget.auto.name}. This is likely due to bad control point placement. Please adjust your control points to avoid kinks in the path.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onErrorContainer,
-          ),
-        ),
-        backgroundColor: Theme.of(context).colorScheme.errorContainer,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        action: SnackBarAction(
-          label: 'Dismiss',
-          textColor: Theme.of(context).colorScheme.onErrorContainer,
-          onPressed: () {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
-          },
-        ),
+    widget.undoStack.add(
+      Change<_StartingPoseSnapshot>(
+        before,
+        () {
+          setState(() => widget.auto.setStartingPose(after));
+          widget.onAutoChanged?.call();
+        },
+        (oldValue) {
+          setState(() {
+            widget.auto.startingPose = oldValue.pose;
+            widget.auto.startingPoseInitialized = oldValue.initialized;
+          });
+          widget.onAutoChanged?.call();
+        },
       ),
     );
   }
+
+  void _clearStartingPoseDrag() {
+    _draggingStartingPosition = false;
+    _draggingStartingRotation = false;
+    _startingPoseBeforeDrag = null;
+  }
+
+  Translation2d _startingRotationHandlePosition(Pose2d pose) {
+    return pose.translation +
+        Translation2d(
+          _robotSize.height / 2 + _bumperOffset.x,
+          _bumperOffset.y,
+        ).rotateBy(pose.rotation);
+  }
+
+  double _xPixelsToMeters(double pixels) {
+    return PathPainterUtil.xPixelsToMeters(
+      pixels,
+      PathPainter.scale,
+      widget.fieldImage,
+    );
+  }
+
+  double _yPixelsToMeters(double pixels) {
+    return PathPainterUtil.yPixelsToMeters(
+      pixels,
+      PathPainter.scale,
+      widget.fieldImage,
+    );
+  }
+
+  double _pixelsToMeters(double pixels) =>
+      (pixels / PathPainter.scale) / widget.fieldImage.pixelsPerMeter;
+
+  static bool _samePose(Pose2d first, Pose2d second) {
+    return first.translation == second.translation &&
+        first.rotation == second.rotation;
+  }
+}
+
+class _StartingPoseSnapshot {
+  final Pose2d pose;
+  final bool initialized;
+
+  const _StartingPoseSnapshot(this.pose, this.initialized);
 }

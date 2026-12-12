@@ -19,8 +19,6 @@ class ProjectItemCard extends StatefulWidget {
   final ValueChanged<String>? onRenamed;
   final bool compact;
   final String? warningMessage;
-  final bool showOptions;
-  final Widget? bottomRightBadge;
 
   const ProjectItemCard({
     super.key,
@@ -35,8 +33,6 @@ class ProjectItemCard extends StatefulWidget {
     this.onRenamed,
     this.compact = false,
     this.warningMessage,
-    this.showOptions = true,
-    this.bottomRightBadge,
   });
 
   @override
@@ -77,43 +73,42 @@ class _ProjectItemCardState extends State<ProjectItemCard> {
                           ),
                         ),
                       ),
-                      if (widget.showOptions)
-                        FittedBox(
-                          child: PopupMenuButton<String>(
-                            tooltip: '',
-                            onSelected: (value) {
-                              if (value == 'duplicate') {
-                                widget.onDuplicated?.call();
-                              } else if (value == 'delete') {
-                                _showDeleteDialog();
-                              }
-                            },
-                            itemBuilder: (_) {
-                              return const [
-                                PopupMenuItem(
-                                  value: 'duplicate',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.copy),
-                                      SizedBox(width: 12),
-                                      Text('Duplicate'),
-                                    ],
-                                  ),
+                      FittedBox(
+                        child: PopupMenuButton<String>(
+                          tooltip: '',
+                          onSelected: (value) {
+                            if (value == 'duplicate') {
+                              widget.onDuplicated?.call();
+                            } else if (value == 'delete') {
+                              _showDeleteDialog();
+                            }
+                          },
+                          itemBuilder: (_) {
+                            return const [
+                              PopupMenuItem(
+                                value: 'duplicate',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.copy),
+                                    SizedBox(width: 12),
+                                    Text('Duplicate'),
+                                  ],
                                 ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.delete_forever),
-                                      SizedBox(width: 12),
-                                      Text('Delete'),
-                                    ],
-                                  ),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.delete_forever),
+                                    SizedBox(width: 12),
+                                    Text('Delete'),
+                                  ],
                                 ),
-                              ];
-                            },
-                          ),
+                              ),
+                            ];
+                          },
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -229,14 +224,6 @@ class _ProjectItemCardState extends State<ProjectItemCard> {
                   ),
                 ),
               ),
-            ),
-          ),
-        if (widget.bottomRightBadge != null)
-          Align(
-            alignment: Alignment.bottomRight,
-            child: Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: widget.bottomRightBadge,
             ),
           ),
       ],

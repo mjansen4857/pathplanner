@@ -77,9 +77,9 @@ jobs:
           java-version: '25'
           distribution: 'zulu'
 
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: ./.github/actions/pplib-gradle
         with:
-          cache-read-only: false
+          workload: api-docs
 
       - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib

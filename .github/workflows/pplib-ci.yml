@@ -19,9 +19,9 @@ jobs:
         working-directory: pathplannerlib
     steps:
       - uses: actions/checkout@v6
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: ./.github/actions/pplib-gradle
         with:
-          cache-read-only: false
+          workload: library-tests
       - run: ./gradlew spotlessCheck :core:build :commandsV2:build :commandsV3:build -Ponlylinuxx86-64
 
   distribution:

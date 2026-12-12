@@ -1,0 +1,58 @@
+name: Set up PathPlannerLib Gradle dependencies
+description: Cache resolved modules by build inputs and run warm builds offline.
+inputs:
+  workload:
+    description: Gradle task set and target platform used to populate this cache.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Keep wrapper validation and Gradle User Home detection on hosts and in containers.
+    - uses: gradle/actions/setup-gradle@v5
+      with:
+        cache-disabled: true
+
+    - name: Cache Gradle distributions
+      uses: actions/cache@v5
+      with:
+        path: ${{ env.GRADLE_USER_HOME }}/wrapper/dists
+        key: pplib-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pathplannerlib/gradle/wrapper/gradle-wrapper.properties') }}
+
+    - name: Cache GradleRIO example wrapper distributions
+      if: inputs.workload == 'release-consumers'
+      uses: actions/cache@v5
+      with:
+        path: ${{ env.GRADLE_USER_HOME }}/permwrapper/dists
+        key: pplib-example-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('examples/*/gradle/wrapper/gradle-wrapper.properties') }}
+
+    - name: Cache Gradle dependencies
+      id: dependencies
+      uses: actions/cache@v5
+      with:
+        # modules-2 contains both artifacts and repository resolution metadata.
+        # Spotless obtains its Eclipse formatters separately through P2.
+        path: |
+          ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+          ${{ env.GRADLE_USER_HOME }}/caches/p2-data
+          !${{ env.GRADLE_USER_HOME }}/caches/modules-2/modules-2.lock
+          !${{ env.GRADLE_USER_HOME }}/caches/modules-2/gc.properties
+        key: >-
+          pplib-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.workload }}-${{ hashFiles(
+          'pathplannerlib/**/*.gradle', 'examples/*/*.gradle',
+          'pathplannerlib/**/gradle.properties', 'examples/*/gradle.properties',
+          '**/gradle-wrapper.properties', '**/libs.versions.toml',
+          'pathplannerlib/**/vendordeps/*.json', 'examples/*/vendordeps/*.json',
+          '.github/workflows/pplib-ci.yml', '.github/workflows/pplib-distribution.yml',
+          '.github/workflows/publish-docs.yml', '.github/scripts/test-pplib-core.py') }}
+        restore-keys: |
+          pplib-deps-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.workload }}-
+          pplib-deps-v1-${{ runner.os }}-${{ runner.arch }}-
+
+    # Prefix matches can lack modules for this platform or newer versions.
+    # Only a successful build of this exact workload can populate the primary key.
+    - name: Use cached dependencies offline
+      if: steps.dependencies.outputs.cache-hit == 'true'
+      shell: bash
+      run: |
+        mkdir -p "$GRADLE_USER_HOME/init.d"
+        echo 'gradle.startParameter.offline = true' > "$GRADLE_USER_HOME/init.d/pplib-offline.gradle"

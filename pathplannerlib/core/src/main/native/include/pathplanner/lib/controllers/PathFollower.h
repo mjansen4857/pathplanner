@@ -3,6 +3,7 @@
 
 #include "pathplanner/lib/path/PathPlannerPath.h"
 #include <functional>
+#include <limits>
 #include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/controller/ProfiledPIDController.hpp>
 #include <wpi/math/kinematics/ChassisVelocities.hpp>
@@ -22,7 +23,10 @@ public:
 			EmitEvent emit, wpi::units::second_t period =
 					SwerveDriveConfig::kDefaultLoopPeriod,
 			ChangeTargetEvents changeTarget = { },
-			PathFollowerGains gains = { });
+			PathFollowerGains gains = { },
+			wpi::units::meters_per_second_squared_t maxBrakingAcceleration =
+					wpi::units::meters_per_second_squared_t {
+							std::numeric_limits<double>::infinity() });
 	void stop();
 	wpi::math::ChassisVelocities calculate(wpi::math::Pose2d pose,
 			wpi::math::ChassisVelocities speeds);
@@ -53,6 +57,7 @@ private:
 	wpi::math::Rotation2d m_heldHeading, m_targetHeading;
 	wpi::math::PIDController m_translation, m_crossTrack, m_directRotation;
 	wpi::math::ProfiledPIDController<wpi::units::radians> m_rotation;
+	wpi::units::meters_per_second_squared_t m_maxBrakingAcceleration;
 	bool m_unprofiled = false;
 	bool m_finished = false;
 };

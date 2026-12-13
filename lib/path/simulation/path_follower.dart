@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:pathplanner/path/simulation/swerve_math.dart';
 import 'package:pathplanner/path/waypoint.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/util/wpimath/kinematics.dart';
@@ -175,6 +176,7 @@ class PathFollower {
 
   final List<PathSimulationWaypoint> waypoints;
   final double endToleranceMeters;
+  final double maxBrakingAcceleration;
   final double endAngleToleranceRadians;
 
   final _PidController _translationController = _PidController(
@@ -202,6 +204,7 @@ class PathFollower {
   PathFollower({
     required this.waypoints,
     required this.endToleranceMeters,
+    this.maxBrakingAcceleration = double.infinity,
     required this.endAngleToleranceRadians,
     required Pose2d initialPose,
     required ChassisSpeeds initialRobotRelativeSpeeds,
@@ -286,10 +289,8 @@ class PathFollower {
     final distanceToTarget = toTarget.norm.toDouble();
     final angleToTarget = toTarget.angle;
 
-    var translationOutput = -_translationController.calculate(
-      distanceToTarget + _distancesToEnd[_targetWaypointIndex],
-      0.0,
-    );
+    final remaining = distanceToTarget + _distancesToEnd[_targetWaypointIndex];
+    var translationOutput = -_translationController.calculate(remaining, 0.0);
     final maxVelocity = activeConstraints.maxVelocity;
     translationOutput = distanceToTarget == 0
         ? 0
@@ -306,14 +307,37 @@ class PathFollower {
     vx += crossTrackOutput * perpendicular.cosine;
     vy += crossTrackOutput * perpendicular.sine;
 
+    // Reserve one control tick of travel before applying v² = 2ad. Limit
+    // the combined request because cross-track correction also uses traction.
+    if (maxBrakingAcceleration.isFinite) {
+      final brakingDistance = math.max(
+        0.0,
+        remaining - currentRobotRelativeSpeeds.linearVel * periodSeconds,
+      );
+      // Leave room for PID corrections below 1 m/s near the endpoint.
+      final brakingSpeed = math.max(
+        1.0,
+        math.sqrt(2 * maxBrakingAcceleration * brakingDistance),
+      );
+      final requestedSpeed = math.sqrt(vx * vx + vy * vy);
+      if (requestedSpeed > brakingSpeed) {
+        final scale = brakingSpeed / requestedSpeed;
+        vx *= scale;
+        vy *= scale;
+      }
+    }
+
     final targetHeading = _rotationTarget(currentPose);
     final headingError = (targetHeading - currentPose.rotation).radians.abs();
-    _finished =
-        _targetWaypointIndex == waypoints.length - 1 &&
+    if (_targetWaypointIndex == waypoints.length - 1 &&
         distanceToTarget <= endToleranceMeters &&
-        headingError <= endAngleToleranceRadians;
-
-    if (_finished) return const ChassisSpeeds();
+        headingError <= endAngleToleranceRadians) {
+      _finished = PathSimulationMath.chassisSpeedsEpsilonEquals(
+        currentRobotRelativeSpeeds,
+        const ChassisSpeeds(),
+      );
+      return const ChassisSpeeds();
+    }
     final double rotationOutput;
     if (_usingUnprofiledRotation) {
       rotationOutput = _unprofiledRotationController.calculate(

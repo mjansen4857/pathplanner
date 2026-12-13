@@ -50,6 +50,14 @@ public class RobotConfig {
   /** The maximum torque a drive module can apply without slipping the wheels */
   public final double maxTorqueFriction;
 
+  /** Straight-line braking acceleration in m/s², limited by motor current and wheel grip. */
+  public double maxBrakingAcceleration() {
+    var motor = moduleConfig.driveMotor;
+    double current = Math.min(moduleConfig.driveCurrentLimit, motor.stallCurrent);
+    double torque = Math.min(motor.getTorque(current) + moduleConfig.torqueLoss, maxTorqueFriction);
+    return numModules * torque / (moduleConfig.wheelRadiusMeters * massKG);
+  }
+
   // Validation alerts
   private static final Alert BAD_GUI_CONFIG =
       new Alert("PathPlanner", "gui", "GUI Config Couldn't be loaded", Level.HIGH);

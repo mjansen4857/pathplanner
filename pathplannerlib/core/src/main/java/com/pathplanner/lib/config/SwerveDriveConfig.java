@@ -36,6 +36,7 @@ public final class SwerveDriveConfig {
   private final Consumer<SwerveSetpoint> output;
   private final BooleanSupplier flip;
   private final SwerveSetpointGenerator generator;
+  private final double maxBrakingAcceleration;
 
   /** Configures a four-module drivetrain. Module order is FL, FR, BL, BR. */
   public SwerveDriveConfig(
@@ -129,6 +130,7 @@ public final class SwerveDriveConfig {
     this.modules = Objects.requireNonNull(modules);
     this.output = Objects.requireNonNull(output);
     this.flip = Objects.requireNonNull(flip);
+    this.maxBrakingAcceleration = config.maxBrakingAcceleration();
     this.generator = new SwerveSetpointGenerator(config, maxSteerRadiansPerSecond);
   }
 
@@ -219,7 +221,14 @@ public final class SwerveDriveConfig {
       if (follower != null) follower.stop();
       follower =
           new PathFollower(
-              path, pose.get(), speeds.get(), conditions, events, followerGains, loopPeriodSeconds);
+              path,
+              pose.get(),
+              speeds.get(),
+              conditions,
+              events,
+              followerGains,
+              loopPeriodSeconds,
+              maxBrakingAcceleration);
     }
 
     private void startPathfinding(Pose2d goal, PathConstraints constraints) {

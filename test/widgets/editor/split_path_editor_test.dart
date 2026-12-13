@@ -476,6 +476,49 @@ void main() {
     },
   );
 
+  for (final offset in [const Offset(-600, -900), const Offset(5000, 5200)]) {
+    testWidgets('graph cards remain interactive at $offset', (tester) async {
+      for (final node in path.nodes) {
+        node.editorPosition += offset;
+      }
+      await pumpEditor(tester);
+      final node = path.nodes.first;
+      final id = node.id;
+      final card = find.byKey(ValueKey('graphNode-$id'));
+      final header = find.descendant(
+        of: card,
+        matching: find.byType(GraphNodeDragHandle),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      addTearDown(mouse.removePointer);
+      final start = tester.getCenter(header);
+      await mouse.moveTo(start);
+      await tester.pump();
+      final paint = tester.widget<CustomPaint>(
+        find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.painter is PathPainter,
+        ),
+      );
+      expect((paint.painter as PathPainter).hoveredNodeId, id);
+
+      final before = node.editorPosition;
+      const delta = Offset(45, 30);
+      await mouse.down(start);
+      await mouse.moveBy(delta);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(path.nodeById(id)!.editorPosition, isNot(before));
+      expect(
+        (tester.getCenter(header) - (start + delta)).distance,
+        lessThan(1),
+      );
+      await tester.tap(header);
+      await tester.pump();
+      expect(find.byKey(ValueKey('pathNodeSettingsPanel-$id')), findsOneWidget);
+    });
+  }
+
   testWidgets('selected pose node opens its settings in a floating panel', (
     tester,
   ) async {

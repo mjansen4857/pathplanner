@@ -41,6 +41,15 @@ RobotConfig::RobotConfig(wpi::units::kilogram_t mass,
 	}
 }
 
+wpi::units::meters_per_second_squared_t RobotConfig::maxBrakingAcceleration() const {
+	const auto &motor = moduleConfig.driveMotor;
+	auto current = std::min(moduleConfig.driveCurrentLimit, motor.stallCurrent);
+	auto torque = std::min(motor.Torque(current) + moduleConfig.torqueLoss,
+			maxTorqueFriction);
+	return static_cast<double>(numModules) * torque
+			/ (moduleConfig.wheelRadius * mass);
+}
+
 RobotConfig RobotConfig::fromGUISettings() {
 	const std::string filePath = wpi::filesystem::GetDeployDirectory()
 			+ "/pathplanner/settings.json";

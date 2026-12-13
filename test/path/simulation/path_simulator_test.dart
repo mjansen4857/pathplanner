@@ -412,6 +412,61 @@ void main() {
     }
   });
 
+  test('a fast three-waypoint approach brakes and settles inside the leaf tolerance', () {
+    final nodes = [node(-6, 3), node(-2.91, 2.43), node(0.47, 0.39)];
+    for (final node in nodes) {
+      node.waypoint.maxVelocity = 5;
+    }
+    final path = graph(nodes, [
+      for (var i = 1; i < nodes.length; i++)
+        path_model.PathBranch(sourceId: nodes[i - 1].id, targetId: nodes[i].id),
+    ]);
+    final outcome = PathSimulator.simulateTraversals(
+      PathSimulator.previewTraversals(path),
+      robotConfig,
+    );
+    expect(outcome.failure, isNull);
+    final samples = outcome.result!.traversals.single.samples;
+    final leaf = nodes.last;
+    final nearEnd = samples.firstWhere(
+      (s) => s.pose.translation.getDistance(leaf.waypoint.position) < 0.2,
+    );
+    expect(
+      samples
+          .map((s) => s.state.robotRelativeSpeeds.linearVel)
+          .reduce(math.max),
+      greaterThan(4.5),
+    );
+    expect(nearEnd.state.robotRelativeSpeeds.linearVel, lessThan(2));
+    expect(samples.last.state.robotRelativeSpeeds.linearVel, closeTo(0, 1e-6));
+    expect(
+      samples.last.pose.translation.getDistance(leaf.waypoint.position),
+      lessThanOrEqualTo(leaf.endTolerance.distanceMeters),
+    );
+  });
+
+  test('braking allows PID corrections below 1 m/s', () {
+    const start = Pose2d(Translation2d(), Rotation2d());
+    final follower = PathFollower(
+      waypoints: [simulationWaypoint(1, 0, handoffDistance: 0)],
+      initialPose: start,
+      initialRobotRelativeSpeeds: const ChassisSpeeds(),
+      targetFirstWaypoint: true,
+      endToleranceMeters: 0.01,
+      endAngleToleranceRadians: 0.03,
+      maxBrakingAcceleration: 1,
+    );
+
+    expect(
+      follower.calculate(const Pose2d(Translation2d(0.7, 0), Rotation2d())).vx,
+      closeTo(1, 1e-9),
+    );
+    expect(
+      follower.calculate(const Pose2d(Translation2d(0.8, 0), Rotation2d())).vx,
+      closeTo(0.8, 1e-9),
+    );
+  });
+
   test('a translation target holds heading and carries speed through', () {
     final follower = PathFollower(
       waypoints: [

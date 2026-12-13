@@ -22,6 +22,7 @@ import org.wpilib.math.trajectory.TrapezoidProfile;
 /** Per-run graph traversal and holonomic feedback, independent of the WPILib scheduler. */
 public final class PathFollower {
   private final PathPlannerPath path;
+  private final double maxBrakingAcceleration;
   private final Predicate<String> condition;
   private final PathEvents events;
   private List<String> activeEvents = List.of();
@@ -121,6 +122,30 @@ public final class PathFollower {
       PathEvents events,
       PathFollowerGains gains,
       double periodSeconds) {
+    this(
+        path,
+        initialPose,
+        initialSpeeds,
+        condition,
+        events,
+        gains,
+        periodSeconds,
+        Double.POSITIVE_INFINITY);
+  }
+
+  /** Tracks a path with the supplied straight-line braking acceleration in m/s². */
+  public PathFollower(
+      PathPlannerPath path,
+      Pose2d initialPose,
+      ChassisVelocities initialSpeeds,
+      Predicate<String> condition,
+      PathEvents events,
+      PathFollowerGains gains,
+      double periodSeconds,
+      double maxBrakingAcceleration) {
+    if (!(maxBrakingAcceleration > 0))
+      throw new IllegalArgumentException("Braking acceleration must be positive");
+    this.maxBrakingAcceleration = maxBrakingAcceleration;
     if (!(periodSeconds > 0) || !Double.isFinite(periodSeconds))
       throw new IllegalArgumentException("Loop period must be finite and positive");
     this.path = Objects.requireNonNull(path);
@@ -271,6 +296,18 @@ public final class PathFollower {
                 translationController.calculate(0, remaining), 0, waypoint.limits().maxVelocity());
     double vx = linear * direction.getCos() + correction * direction.getSin();
     double vy = linear * direction.getSin() - correction * direction.getCos();
+    if (Double.isFinite(maxBrakingAcceleration)) {
+      // Reserve one tick of travel and leave room for PID corrections below 1 m/s.
+      double travel = Math.hypot(speeds.vx, speeds.vy) * translationController.getPeriod();
+      double brakingDistance = Math.max(0, remaining - travel);
+      double speedLimit = Math.max(1.0, Math.sqrt(2 * maxBrakingAcceleration * brakingDistance));
+      double requestedSpeed = Math.hypot(vx, vy);
+      if (requestedSpeed > speedLimit) {
+        double scale = speedLimit / requestedSpeed;
+        vx *= scale;
+        vy *= scale;
+      }
+    }
     double omega;
     if (waypoint.unprofiled()) {
       omega =

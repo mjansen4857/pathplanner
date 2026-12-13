@@ -2,6 +2,8 @@ package com.pathplanner.lib.path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.pathplanner.lib.config.PathFollowerGains;
+import com.pathplanner.lib.controllers.PathEvents;
 import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
@@ -74,6 +76,29 @@ class GraphTest {
     Files.writeString(file, "{\"distance\": \"2\"}");
     assertThrows(
         IOException.class, () -> GraphJson.read(file, json -> GraphJson.number(json, "distance")));
+  }
+
+  @Test
+  void brakingLimitsTheCombinedTranslationDemandAndAllowsSmallCorrections() {
+    var path = PathPlannerPath.startAt(PathNode.translation(3, 0)).build();
+    var speeds = new ChassisVelocities(3, 4, 0);
+    var follower =
+        new PathFollower(
+            path,
+            Pose2d.ZERO,
+            speeds,
+            name -> false,
+            new PathEvents(name -> {}),
+            PathFollowerGains.DEFAULT,
+            0.05,
+            2.0);
+
+    // At 5 m/s one tick uses 0.25 m of the remaining 1.25 m. The cap is 2 m/s.
+    var demand = follower.calculate(pose(2, 0.75, 0), speeds);
+    assertEquals(2, Math.hypot(demand.vx, demand.vy), 1e-9);
+    assertEquals(-2 * demand.vx, demand.vy, 1e-9);
+    assertEquals(1, follower.calculate(pose(2.7, 0, 0), speeds).vx, 1e-9);
+    assertEquals(0.8, follower.calculate(pose(2.8, 0, 0), speeds).vx, 1e-9);
   }
 
   @Test

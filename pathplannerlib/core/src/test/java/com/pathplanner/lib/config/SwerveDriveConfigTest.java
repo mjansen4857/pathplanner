@@ -51,6 +51,7 @@ class SwerveDriveConfigTest {
   @Test
   void matchesGuiSteeringFrictionAndCurrentLimits() {
     var robot = config(500, 1.2);
+    assertEquals(1.2 * 9.8, robot.maxBrakingAcceleration(), 1e-9);
     var generator = new SwerveSetpointGenerator(robot, 20 * Math.PI);
     var side =
         generator.generateSetpoint(atRest(robot), new ChassisVelocities(0, 2, 0), null, DT, 12);
@@ -73,6 +74,7 @@ class SwerveDriveConfigTest {
             .generateSetpoint(atRest(limited), demand, null, DT, 12);
     double expected = limited.moduleConfig.driveMotor.getTorque(5) / .05 * 4 / 50 * DT;
     assertEquals(expected, first.robotRelativeSpeeds().vx, 1e-9);
+    assertEquals(expected / DT, limited.maxBrakingAcceleration(), 1e-9);
   }
 
   @Test

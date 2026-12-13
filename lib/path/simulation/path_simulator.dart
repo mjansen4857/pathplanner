@@ -400,6 +400,7 @@ abstract final class PathSimulator {
   ) {
     final follower = PathFollower(
       waypoints: path.waypoints,
+      maxBrakingAcceleration: robotConfig.maxBrakingAcceleration,
       endToleranceMeters: path.endToleranceMeters,
       endAngleToleranceRadians: path.endAngleToleranceRadians,
       initialPose: initialState.pose,

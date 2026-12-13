@@ -438,6 +438,18 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
     }
   }
 
+  Rect _contentBounds(Rect bounds, List<_BranchLayout> branchLayouts) {
+    for (final node in widget.nodes) {
+      bounds = bounds.expandToInclude(_nodeRect(node));
+    }
+    for (final layout in branchLayouts) {
+      bounds = bounds
+          .expandToInclude(layout.bounds)
+          .expandToInclude(layout.badgeRect);
+    }
+    return bounds;
+  }
+
   Offset? get _viewportCenterInScene {
     final box = _viewportKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) {
@@ -452,20 +464,10 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
     if (viewport == null || !viewport.hasSize || widget.nodes.isEmpty) {
       return;
     }
-    Rect bounds = _nodeRect(widget.nodes.first);
-    for (final node in widget.nodes.skip(1)) {
-      bounds = bounds.expandToInclude(_nodeRect(node));
-    }
-    for (final branch in _branchLayouts()) {
-      bounds = bounds.expandToInclude(branch.bounds);
-      bounds = bounds.expandToInclude(
-        Rect.fromCenter(
-          center: branch.badgeCenter,
-          width: branch.branch.badgeSize.width,
-          height: branch.branch.badgeSize.height,
-        ),
-      );
-    }
+    var bounds = _contentBounds(
+      _nodeRect(widget.nodes.first),
+      _branchLayouts(),
+    );
     bounds = Rect.fromLTRB(
       bounds.left - widget.contentPadding.left,
       bounds.top - widget.contentPadding.top,
@@ -518,6 +520,12 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final branchLayouts = _branchLayouts();
+    // Cards can be dragged to either side of the original canvas origin.
+    // Give every painted control real layout bounds so it stays hit-testable.
+    final bounds = _contentBounds(
+      Offset.zero & widget.canvasSize,
+      branchLayouts,
+    );
 
     return _GraphInteractionScope(
       state: this,
@@ -536,9 +544,20 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
                   constrained: false,
                   minScale: 0.1,
                   maxScale: 3,
-                  boundaryMargin: const EdgeInsets.all(1200),
-                  child: SizedBox.fromSize(
-                    size: widget.canvasSize,
+                  boundaryMargin: EdgeInsets.fromLTRB(
+                    1200 - bounds.left,
+                    1200 - bounds.top,
+                    1200,
+                    1200,
+                  ),
+                  child: Container(
+                    transform: Matrix4.translationValues(
+                      bounds.left,
+                      bounds.top,
+                      0,
+                    ),
+                    width: bounds.width,
+                    height: bounds.height,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -546,6 +565,7 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
                           child: IgnorePointer(
                             child: CustomPaint(
                               painter: _GraphBranchPainter(
+                                origin: bounds.topLeft,
                                 layouts: branchLayouts,
                                 provisional: _connectionDrag == null
                                     ? null
@@ -562,12 +582,8 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
                             key: ValueKey(
                               'graphBranchBadge-${layout.branch.id}',
                             ),
-                            left:
-                                layout.badgeCenter.dx -
-                                layout.branch.badgeSize.width / 2,
-                            top:
-                                layout.badgeCenter.dy -
-                                layout.branch.badgeSize.height / 2,
+                            left: layout.badgeRect.left - bounds.left,
+                            top: layout.badgeRect.top - bounds.top,
                             width: layout.branch.badgeSize.width,
                             height: layout.branch.badgeSize.height,
                             child: layout.branch.customBadge
@@ -607,8 +623,8 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
                         for (final node in widget.nodes)
                           Positioned(
                             key: ValueKey('graphNode-${node.id}'),
-                            left: _positions[node.id]!.dx,
-                            top: _positions[node.id]!.dy,
+                            left: _positions[node.id]!.dx - bounds.left,
+                            top: _positions[node.id]!.dy - bounds.top,
                             width: node.size.width,
                             height: node.size.height,
                             child: node.child,
@@ -641,12 +657,7 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
     if (pointer == null) return false;
     final point = _globalToScene(pointer);
     final radius = 18 / _transformationController.value.getMaxScaleOnAxis();
-    final badge = Rect.fromCenter(
-      center: layout.badgeCenter,
-      width: layout.branch.badgeSize.width,
-      height: layout.branch.badgeSize.height,
-    );
-    if (badge.inflate(radius).contains(point)) return true;
+    if (layout.badgeRect.inflate(radius).contains(point)) return true;
     for (var i = 1; i < layout.points.length; i++) {
       final start = layout.points[i - 1];
       final delta = layout.points[i] - start;
@@ -934,11 +945,7 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
       return;
     }
     if (_branchLayouts().any(
-      (layout) => Rect.fromCenter(
-        center: layout.badgeCenter,
-        width: layout.branch.badgeSize.width,
-        height: layout.branch.badgeSize.height,
-      ).contains(scenePosition),
+      (layout) => layout.badgeRect.contains(scenePosition),
     )) {
       return;
     }
@@ -1103,11 +1110,13 @@ class _GraphInteractionScope extends InheritedWidget {
 }
 
 class _GraphBranchPainter extends CustomPainter {
+  final Offset origin;
   final List<_BranchLayout> layouts;
   final _ProvisionalLine? provisional;
   final Color defaultColor;
 
   const _GraphBranchPainter({
+    required this.origin,
     required this.layouts,
     required this.provisional,
     required this.defaultColor,
@@ -1115,6 +1124,8 @@ class _GraphBranchPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.translate(-origin.dx, -origin.dy);
     for (final layout in layouts) {
       _paintDottedPath(
         canvas,
@@ -1134,6 +1145,7 @@ class _GraphBranchPainter extends CustomPainter {
         strokeWidth: 2.5,
       );
     }
+    canvas.restore();
   }
 
   static Path _roundedOrthogonalPath(
@@ -1247,6 +1259,12 @@ class _BranchLayout {
   final Offset badgeCenter;
 
   const _BranchLayout(this.branch, this.points, this.badgeCenter);
+
+  Rect get badgeRect => Rect.fromCenter(
+    center: badgeCenter,
+    width: branch.badgeSize.width,
+    height: branch.badgeSize.height,
+  );
 
   Rect get bounds {
     var left = points.first.dx;

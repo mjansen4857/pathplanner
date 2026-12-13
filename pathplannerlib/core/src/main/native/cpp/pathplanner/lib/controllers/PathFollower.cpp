@@ -22,7 +22,8 @@ double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
 PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::math::Pose2d pose, wpi::math::ChassisVelocities speeds,
 		Condition condition, EmitEvent emit, wpi::units::second_t period,
-		ChangeTargetEvents changeTarget, PathFollowerGains gains) : m_path(
+		ChangeTargetEvents changeTarget, PathFollowerGains gains,
+		wpi::units::meters_per_second_squared_t maxBrakingAcceleration) : m_path(
 		std::move(path)), m_condition(std::move(condition)), m_emit(
 		std::move(emit)), m_changeTarget(std::move(changeTarget)), m_target(
 		&m_path->root()), m_start(pose.Translation()), m_translation(
@@ -31,7 +32,10 @@ PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		gains.crossTrack.kD, period), m_directRotation(gains.rotation.kP,
 		gains.rotation.kI, gains.rotation.kD, period), m_rotation(
 		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD, {
-				540_deg_per_s, 720_deg_per_s_sq }, period) {
+				540_deg_per_s, 720_deg_per_s_sq }, period), m_maxBrakingAcceleration(
+		maxBrakingAcceleration) {
+	if (!(maxBrakingAcceleration > 0_mps_sq))
+		throw std::invalid_argument("Braking acceleration must be positive");
 	if (!(period > 0_s) || !std::isfinite(period.value()))
 		throw std::invalid_argument("Loop period must be finite and positive");
 	if (!gains.translation.isValid() || !gains.crossTrack.isValid()
@@ -174,10 +178,26 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 		omega = m_rotation.Calculate(pose.Rotation().Radians(),
 				m_targetHeading.Radians());
 	}
-	return wpi::math::ChassisVelocities { wpi::units::meters_per_second_t {
-			forward * direction.Cos() + correction * direction.Sin() },
-			wpi::units::meters_per_second_t { forward * direction.Sin()
-					- correction * direction.Cos() },
+	wpi::units::meters_per_second_t vx { forward * direction.Cos()
+			+ correction * direction.Sin() };
+	wpi::units::meters_per_second_t vy { forward * direction.Sin()
+			- correction * direction.Cos() };
+	if (std::isfinite(m_maxBrakingAcceleration.value())) {
+		// Reserve one tick of travel and leave room for PID corrections below 1 m/s.
+		auto travel = wpi::units::math::hypot(speeds.vx, speeds.vy)
+				* m_translation.GetPeriod();
+		auto brakingDistance = std::max(0_m, remaining - travel);
+		auto speedLimit = std::max(1_mps,
+				wpi::units::math::sqrt(
+						2.0 * m_maxBrakingAcceleration * brakingDistance));
+		auto requestedSpeed = wpi::units::math::hypot(vx, vy);
+		if (requestedSpeed > speedLimit) {
+			double scale = speedLimit / requestedSpeed;
+			vx *= scale;
+			vy *= scale;
+		}
+	}
+	return wpi::math::ChassisVelocities { vx, vy,
 			wpi::units::radians_per_second_t { omega } }.ToRobotRelative(
 			pose.Rotation());
 }

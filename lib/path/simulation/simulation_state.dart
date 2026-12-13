@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:pathplanner/path/simulation/swerve_module_state.dart';
 import 'package:pathplanner/config/robot_config.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
@@ -112,6 +114,16 @@ class PathRobotConfigSnapshot {
 
   double get maxDriveVelocityRadiansPerSecond =>
       maxDriveVelocityMetersPerSecond / wheelRadiusMeters;
+
+  /// Straight-line braking with all modules limited by drive current or grip.
+  double get maxBrakingAcceleration {
+    final current = math.min(driveCurrentLimitAmps, motorStallCurrentAmps);
+    final torque = math.min(
+      motorTorque(current) + torqueLoss,
+      maxTorqueBeforeWheelSlip,
+    );
+    return numModules * torque / (wheelRadiusMeters * massKg);
+  }
 
   double get torqueLoss => motorTorque(frictionTorqueCurrentAmps);
 

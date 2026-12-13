@@ -1,6 +1,7 @@
 #pragma once
 
 #include <wpi/units/mass.hpp>
+#include <wpi/units/acceleration.hpp>
 #include <wpi/units/length.hpp>
 #include <wpi/units/force.hpp>
 #include <wpi/units/torque.hpp>
@@ -32,6 +33,9 @@ public:
 			std::vector<wpi::math::Translation2d> moduleOffsets);
 
 	static RobotConfig fromGUISettings();
+
+	/** Straight-line braking acceleration limited by motor current and wheel grip. */
+	wpi::units::meters_per_second_squared_t maxBrakingAcceleration() const;
 
 	/**
 	 * Convert robot-relative chassis speeds to a vector of swerve module states.

@@ -79,6 +79,20 @@ TEST_CASE("Speed uses the shortest reachable polyline after each handoff") {
 	CHECK(follow.calculate( {0.3_m, 0.35_m, {}}, {}).vy.value() == Catch::Approx(4 * 0.05));
 }
 
+TEST_CASE("Braking limits the combined translation demand and allows small corrections") {
+	auto path = PathPlannerPath::startAt(PathNode::translation(3_m, 0_m)).build();
+	wpi::math::ChassisVelocities speeds {3_mps, 4_mps, 0_rad_per_s};
+	PathFollower follower(path, {}, speeds, [](auto&) {return false;}, [](auto&) {},
+			50_ms, {}, {}, 2_mps_sq);
+
+	// At 5 m/s one tick uses 0.25 m of the remaining 1.25 m. The cap is 2 m/s.
+	auto demand = follower.calculate( {2_m, 0.75_m, {}}, speeds);
+	CHECK(std::hypot(demand.vx.value(), demand.vy.value()) == Catch::Approx(2));
+	CHECK(demand.vy.value() == Catch::Approx(-2 * demand.vx.value()));
+	CHECK(follower.calculate( {2.7_m, 0_m, {}}, speeds).vx.value() == Catch::Approx(1));
+	CHECK(follower.calculate( {2.8_m, 0_m, {}}, speeds).vx.value() == Catch::Approx(0.8));
+}
+
 TEST_CASE("GUI fixtures resolve branches in file order and emit only traversed events") {
 	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromFile(fixtures / "paths/Branching.path"));
 	std::vector<std::string> events;

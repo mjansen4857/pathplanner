@@ -103,6 +103,8 @@ class PathSimulatedTraversal {
   };
 }
 
+typedef PreviewRouteTime = ({int routeIndex, double seconds});
+
 /// All simulations that begin together for a path graph.
 class PathGraphSimulationResult {
   final List<PathSimulatedTraversal> simulatedTraversals;
@@ -129,18 +131,29 @@ class PathGraphSimulationResult {
     simulatedTraversals.map((traversal) => traversal.simulation),
   );
 
-  Map<String, List<double>> get runtimesByLeafNodeId {
-    final runtimes = <String, List<double>>{};
-    for (final traversal in simulatedTraversals) {
-      runtimes
-          .putIfAbsent(traversal.leafNodeId, () => [])
-          .add(traversal.simulation.totalTimeSeconds);
+  late final Map<String, List<PreviewRouteTime>> routeTimesByLeafNodeId =
+      _groupRouteTimes();
+
+  Map<String, List<PreviewRouteTime>> _groupRouteTimes() {
+    final runtimes = <String, List<PreviewRouteTime>>{};
+    for (final (index, traversal) in simulatedTraversals.indexed) {
+      runtimes.putIfAbsent(traversal.leafNodeId, () => []).add((
+        routeIndex: index,
+        seconds: traversal.simulation.totalTimeSeconds,
+      ));
     }
     return Map.unmodifiable({
       for (final entry in runtimes.entries)
-        entry.key: List<double>.unmodifiable(entry.value..sort()),
+        entry.key: List<PreviewRouteTime>.unmodifiable(entry.value),
     });
   }
+
+  Map<String, List<double>> get runtimesByLeafNodeId => Map.unmodifiable({
+    for (final entry in routeTimesByLeafNodeId.entries)
+      entry.key: List<double>.unmodifiable(
+        entry.value.map((route) => route.seconds).toList()..sort(),
+      ),
+  });
 
   double get totalTimeSeconds => simulatedTraversals.fold(
     0.0,

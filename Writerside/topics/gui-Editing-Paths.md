@@ -26,6 +26,6 @@ If several branches are eligible on the same update, the robot takes the first o
 
 ## Preview the route
 
-The field preview starts the simulated robot at rest at the first waypoint and shows every route to an end. Use the playback bar to pause, restart, or scrub the motion. End cards show estimated runtimes for the project's robot configuration. If two routes reach the same end in different times, the card displays both.
+The field preview starts the simulated robot at rest at the first waypoint and shows every route to an end. Use the playback bar to pause, restart, or scrub the motion. Each route’s trace and robot share a color with its time flag on the end card. When routes meet at the same end, the card shows a flag for each route, even if their times match.
 
 Hover over a card to see the waypoints and branches that can lead to it. If playback is unavailable after adding a waypoint, check the warning at the top of the graph and connect any extra start nodes. To run the finished path independently, see [Following a single path](pplib-Follow-a-Single-Path.md).

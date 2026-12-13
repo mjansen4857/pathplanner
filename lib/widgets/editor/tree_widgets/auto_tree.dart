@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/auto/auto_preview_selection.dart';
+import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/path/graph.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
 import 'package:pathplanner/services/project_condition_registry.dart';
@@ -20,6 +21,7 @@ class AutoTree extends StatefulWidget {
   final ChangeStack undoStack;
   final ValueChanged<String?>? onEditPathPressed;
   final Set<String> selectedPreviewNodeIds;
+  final List<double> previewTimes;
   final Set<String> enabledPreviewNodeIds;
   final ValueChanged<String>? onPreviewToggled;
 
@@ -33,6 +35,7 @@ class AutoTree extends StatefulWidget {
     this.onAutoChanged,
     this.onEditPathPressed,
     this.selectedPreviewNodeIds = const {},
+    this.previewTimes = const [],
     this.enabledPreviewNodeIds = const {},
     this.onPreviewToggled,
   });
@@ -183,6 +186,16 @@ class _AutoTreeState extends State<AutoTree> {
                     onConnectToEmpty: _connectToNewNode,
                     onBranchTap: _editBranch,
                   ),
+                  if (widget.previewTimes.length > 1)
+                    Positioned(
+                      top: 56,
+                      right: 8,
+                      bottom: 8,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: _PreviewLegend(times: widget.previewTimes),
+                      ),
+                    ),
                   if (widget.auto.nodes.isEmpty)
                     const Positioned.fill(
                       child: IgnorePointer(
@@ -828,6 +841,42 @@ class _AutoTreeState extends State<AutoTree> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _PreviewLegend extends StatelessWidget {
+  final List<double> times;
+
+  const _PreviewLegend({required this.times});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, seconds) in times.indexed)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 10,
+                    color: previewRouteColor(scheme, index),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('${seconds.toStringAsFixed(2)} s'),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

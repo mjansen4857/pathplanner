@@ -149,6 +149,9 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
         padding: const EdgeInsets.all(8),
         child: AutoTree(
           auto: widget.auto,
+          previewTimes: [
+            for (final route in _simulations) route.totalTimeSeconds,
+          ],
           allPathNames: widget.allPathNames,
           undoStack: widget.undoStack,
           selectedPreviewNodeIds: widget.auto.previewNodeIds,

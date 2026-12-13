@@ -10,6 +10,7 @@ import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/field_image.dart';
+import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// One occurrence of a path on the field.
@@ -210,7 +211,10 @@ class PathPainter extends CustomPainter {
           ..strokeWidth = 2
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
-          ..color = _previewColor.withAlpha(150),
+          ..color = previewRouteColor(
+            colorScheme,
+            traversalIndex,
+          ).withAlpha(150),
       );
     }
   }
@@ -229,7 +233,8 @@ class PathPainter extends CustomPainter {
       final sample = simulation.sampleAt(
         time.clamp(0, simulation.totalTimeSeconds).toDouble(),
       );
-      _paintRobotModules(canvas, sample);
+      final color = previewRouteColor(colorScheme, traversalIndex);
+      _paintRobotModules(canvas, sample, color);
       PathPainterUtil.paintRobotOutline(
         sample.pose,
         fieldImage,
@@ -237,7 +242,7 @@ class PathPainter extends CustomPainter {
         bumperOffset,
         scale,
         canvas,
-        _previewColor,
+        color,
         colorScheme.surfaceContainer.withAlpha(190),
         robotFeatures,
         showDetails:
@@ -247,9 +252,11 @@ class PathPainter extends CustomPainter {
     }
   }
 
-  Color get _previewColor => colorScheme.primary;
-
-  void _paintRobotModules(Canvas canvas, PathSimulationSample sample) {
+  void _paintRobotModules(
+    Canvas canvas,
+    PathSimulationSample sample,
+    Color color,
+  ) {
     final locations = <Translation2d>[
       Translation2d(
         prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
@@ -282,7 +289,7 @@ class PathPainter extends CustomPainter {
       fieldImage,
       scale,
       canvas,
-      _previewColor,
+      color,
     );
   }
 

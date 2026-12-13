@@ -124,10 +124,12 @@ void main() {
       expect(requests, isEmpty);
       for (final id in ['start', 'other', 'left', 'right']) {
         final card = find.byKey(ValueKey('autoNode-$id'));
-        final title = find.descendant(
-          of: card,
-          matching: find.text(id == 'other' ? 'External Command' : 'Path'),
-        ).first;
+        final title = find
+            .descendant(
+              of: card,
+              matching: find.text(id == 'other' ? 'External Command' : 'Path'),
+            )
+            .first;
         expect(
           tester.getRect(preview(id)).right,
           lessThanOrEqualTo(tester.getRect(title).left),
@@ -302,6 +304,8 @@ void main() {
       }
       PreviewSeekbar seekbar() => tester.widget(find.byType(PreviewSeekbar));
       expect(seekbar().totalPathTime, 8);
+      expect(find.text('2.00 s'), findsOneWidget);
+      expect(find.text('8.00 s'), findsOneWidget);
       expect(seekbar().previewController.isAnimating, isTrue);
       await tester.pump(const Duration(seconds: 3));
       expect(short.lastPaintedTime, 2);
@@ -315,6 +319,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(seekbar().totalPathTime, 4);
+      expect(find.text('8.00 s'), findsNothing);
       expect(seekbar().previewController.isAnimating, isFalse);
       expect(find.text('2.50'), findsOneWidget);
       await tester.tap(find.byTooltip('Play'));

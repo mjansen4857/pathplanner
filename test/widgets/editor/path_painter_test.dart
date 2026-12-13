@@ -11,6 +11,7 @@ import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
+import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -322,60 +323,71 @@ void main() {
     },
   );
 
-  test(
-    'all preview traces, robots, and swerve modules use one color',
-    () async {
-      PathSimulationResult traversalAt(double y) => PathSimulationResult([
-        PathSimulationSample(
-          timeSeconds: 0,
-          state: PathSimulationState.atRest(
-            Pose2d(Translation2d(1, y), const Rotation2d()),
-          ),
-        ),
-        PathSimulationSample(
-          timeSeconds: 1,
-          state: PathSimulationState.atRest(
-            Pose2d(Translation2d(3, y), const Rotation2d()),
-          ),
-        ),
-      ]);
-
-      final image = await _render(
-        painter(makePath(), simulations: [traversalAt(-2), traversalAt(2)]),
-      );
-      final primary = const ColorScheme.light().primary;
-      final traceColor = primary.withAlpha(150);
-
-      for (final y in [-2.0, 2.0]) {
-        final traceMidpoint = PathPainterUtil.pointToPixelOffset(
-          Translation2d(2, y),
-          PathPainter.scale,
-          fieldImage,
-        );
-        expect(
-          _containsColorNear(image, traceMidpoint, _rgba(traceColor), 4) ||
-              _containsColorNear(
-                image,
-                traceMidpoint,
-                _premultipliedRgba(traceColor),
-                4,
-              ),
-          isTrue,
-        );
+  test('route hues rotate with the primary preview color', () {
+    for (final primary in [const Color(0xFF0080FF), const Color(0xFF00AA00)]) {
+      final scheme = const ColorScheme.light().copyWith(primary: primary);
+      final primaryHue = HSLColor.fromColor(primary).hue;
+      expect(previewRouteColor(scheme, 0), primary);
+      for (final index in [1, 2, 3]) {
+        final hue = HSLColor.fromColor(previewRouteColor(scheme, index)).hue;
+        expect(hue, closeTo((primaryHue + index * 137.508) % 360, 1));
       }
+    }
+  });
 
-      final frontLeftModule = PathPainterUtil.pointToPixelOffset(
-        const Translation2d(1.25, -1.75),
+  test('each preview trace and robot uses its traversal color', () async {
+    PathSimulationResult traversalAt(double y) => PathSimulationResult([
+      PathSimulationSample(
+        timeSeconds: 0,
+        state: PathSimulationState.atRest(
+          Pose2d(Translation2d(1, y), const Rotation2d()),
+        ),
+      ),
+      PathSimulationSample(
+        timeSeconds: 1,
+        state: PathSimulationState.atRest(
+          Pose2d(Translation2d(3, y), const Rotation2d()),
+        ),
+      ),
+    ]);
+
+    final image = await _render(
+      painter(makePath(), simulations: [traversalAt(-2), traversalAt(2)]),
+    );
+    const scheme = ColorScheme.light();
+    expect(previewRouteColor(scheme, 0), scheme.primary);
+    expect(previewRouteColor(scheme, 1), isNot(scheme.primary));
+
+    for (final (index, y) in [-2.0, 2.0].indexed) {
+      final color = previewRouteColor(scheme, index);
+      final traceColor = color.withAlpha(150);
+      final traceMidpoint = PathPainterUtil.pointToPixelOffset(
+        Translation2d(2, y),
         PathPainter.scale,
         fieldImage,
       );
       expect(
-        _containsColorNear(image, frontLeftModule, _rgba(primary), 8),
+        _containsColorNear(image, traceMidpoint, _rgba(traceColor), 4) ||
+            _containsColorNear(
+              image,
+              traceMidpoint,
+              _premultipliedRgba(traceColor),
+              4,
+            ),
+        isTrue,
+      );
+      final frontLeftModule = PathPainterUtil.pointToPixelOffset(
+        Translation2d(1.25, y + 0.25),
+        PathPainter.scale,
+        fieldImage,
+      );
+      expect(
+        _containsColorNear(image, frontLeftModule, _rgba(color), 8),
         isTrue,
         reason: 'the preview should draw the simulated swerve modules',
       );
-    },
-  );
+    }
+  });
 }
 
 class _RenderedImage {

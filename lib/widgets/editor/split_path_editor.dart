@@ -230,8 +230,6 @@ class _SplitPathEditorState extends State<SplitPathEditor>
     final selectedNode = _selectedNodeId == null
         ? null
         : widget.path.nodeById(_selectedNodeId!);
-    final runtimesByLeaf =
-        _simulation?.runtimesByLeafNodeId ?? const <String, List<double>>{};
     return Card(
       margin: EdgeInsets.zero,
       elevation: 4,
@@ -310,11 +308,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
                           VisualGraphNode(
                             id: node.id,
                             position: node.editorPosition,
-                            size: PathGraphNodeCard.sizeFor(
-                              widget.path,
-                              node,
-                              textScaler: MediaQuery.textScalerOf(context),
-                            ),
+                            size: _nodeCardSize(node),
                             child: PathGraphNodeCard(
                               path: widget.path,
                               node: node,
@@ -331,8 +325,10 @@ class _SplitPathEditorState extends State<SplitPathEditor>
                                   setState(() => _selectedNodeId = id);
                                 }
                               },
-                              estimatedRuntimeSeconds:
-                                  runtimesByLeaf[node.id] ?? const [],
+                              routeTimes:
+                                  _simulation?.routeTimesByLeafNodeId[node
+                                      .id] ??
+                                  const [],
                             ),
                           ),
                       ],
@@ -688,6 +684,13 @@ class _SplitPathEditorState extends State<SplitPathEditor>
     }
   }
 
+  Size _nodeCardSize(path_model.PathNode node) => PathGraphNodeCard.sizeFor(
+    widget.path,
+    node,
+    textScaler: MediaQuery.textScalerOf(context),
+    routeCount: _simulation?.routeTimesByLeafNodeId[node.id]?.length ?? 0,
+  );
+
   void _addFieldWaypoint() {
     final position = _doubleTapPosition;
     _doubleTapPosition = null;
@@ -705,35 +708,15 @@ class _SplitPathEditorState extends State<SplitPathEditor>
       ),
       editorPosition: Offset.zero,
     );
-    final textScaler = MediaQuery.textScalerOf(context);
-    final size = PathGraphNodeCard.sizeFor(
-      widget.path,
-      node,
-      textScaler: textScaler,
-    );
+    final size = _nodeCardSize(node);
     node.editorPosition = parent == null
         ? (_graphController.viewportCenterInScene ?? const Offset(300, 250)) -
               Offset(size.width / 2, size.height / 2)
-        : parent.editorPosition +
-              Offset(
-                0,
-                PathGraphNodeCard.sizeFor(
-                      widget.path,
-                      parent,
-                      textScaler: textScaler,
-                    ).height +
-                    120,
-              );
+        : parent.editorPosition + Offset(0, _nodeCardSize(parent).height + 120);
     while (widget.path.nodes.any(
-      (existing) =>
-          (existing.editorPosition &
-                  PathGraphNodeCard.sizeFor(
-                    widget.path,
-                    existing,
-                    textScaler: textScaler,
-                  ))
-              .inflate(16)
-              .overlaps(node.editorPosition & size),
+      (existing) => (existing.editorPosition & _nodeCardSize(existing))
+          .inflate(16)
+          .overlaps(node.editorPosition & size),
     )) {
       node.editorPosition += Offset(size.width + 40, 0);
     }

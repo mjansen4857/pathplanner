@@ -12,6 +12,8 @@ import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/path_graph_node_card.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_node_badges.dart';
+import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
@@ -721,9 +723,16 @@ void main() {
     },
   );
 
-  testWidgets('preview enables, animates, and displays the leaf runtime', (
+  testWidgets('preview animates and shows both route colors at a shared end', (
     tester,
   ) async {
+    final branch = path.branches.single;
+    path.addBranch(
+      path_model.PathBranch(
+        sourceId: branch.sourceId,
+        targetId: branch.targetId,
+      ),
+    );
     await tester.binding.setSurfaceSize(const Size(1500, 900));
     await tester.pumpWidget(
       MaterialApp(
@@ -749,10 +758,17 @@ void main() {
     expect(seekbar.enabled, isTrue);
     expect(seekbar.totalPathTime, greaterThan(0));
     expect(seekbar.previewController.isAnimating, isTrue);
-    expect(
-      find.byKey(ValueKey('pathNodeRuntime-${path.nodes.last.id}')),
-      findsOneWidget,
+    final endTimes = find.byKey(
+      ValueKey('pathNodeRuntime-${path.nodes.last.id}'),
     );
+    final flags = tester.widgetList<GraphCornerFlag>(
+      find.descendant(of: endTimes, matching: find.byType(GraphCornerFlag)),
+    );
+    final scheme = Theme.of(tester.element(endTimes)).colorScheme;
+    expect(flags.map((flag) => flag.color), [
+      scheme.primary,
+      previewRouteColor(scheme, 1),
+    ]);
     seekbar.previewController.stop();
   });
 

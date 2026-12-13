@@ -4,6 +4,8 @@ import 'package:pathplanner/widgets/editor/event_names_editor.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/path/simulation/path_simulator.dart';
+import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/path/waypoint.dart';
 import 'package:pathplanner/path/waypoint_constraints.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
@@ -40,6 +42,7 @@ class PathGraphNodeCard extends StatelessWidget {
     path_model.Path path,
     path_model.PathNode node, {
     TextScaler textScaler = TextScaler.noScaling,
+    int routeCount = 0,
   }) {
     final base = node.waypoint is PointTowardsWaypoint
         ? pointTowardsCardSize
@@ -47,6 +50,7 @@ class PathGraphNodeCard extends StatelessWidget {
     return Size(
       base.width,
       base.height +
+          (routeCount > 1 ? ((routeCount + 2) ~/ 3) * 24 : 0) +
           WaypointEventsSection.heightFor(node.waypoint.events, textScaler),
     );
   }
@@ -58,7 +62,7 @@ class PathGraphNodeCard extends StatelessWidget {
   final ValueChanged<String?> onHovered;
   final ValueChanged<String> onSelected;
   final PathNodeEdit onEdit;
-  final List<double> estimatedRuntimeSeconds;
+  final List<PreviewRouteTime> routeTimes;
 
   const PathGraphNodeCard({
     super.key,
@@ -69,7 +73,7 @@ class PathGraphNodeCard extends StatelessWidget {
     required this.onHovered,
     required this.onSelected,
     required this.onEdit,
-    this.estimatedRuntimeSeconds = const [],
+    this.routeTimes = const [],
   });
 
   @override
@@ -212,6 +216,19 @@ class PathGraphNodeCard extends StatelessWidget {
                         (current) => current.waypoint.events.removeAt(index),
                       ),
                     ),
+                    if (isLeaf && routeTimes.length > 1)
+                      Wrap(
+                        key: ValueKey('pathNodeRuntime-${node.id}'),
+                        spacing: 4,
+                        runSpacing: 2,
+                        children: [
+                          for (final route in routeTimes)
+                            SizedBox(
+                              width: 90,
+                              child: _timeFlag(route, colorScheme),
+                            ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -239,16 +256,12 @@ class PathGraphNodeCard extends StatelessWidget {
                   ],
                 ),
               ),
-            if (isLeaf && estimatedRuntimeSeconds.isNotEmpty)
+            if (isLeaf && routeTimes.length == 1)
               Positioned(
                 top: -8,
                 right: 16,
-                child: GraphCornerFlag(
-                  key: ValueKey('pathNodeRuntime-${node.id}'),
-                  icon: Icons.timer_outlined,
-                  label: _runtimeLabel(estimatedRuntimeSeconds),
-                  color: colorScheme.primary,
-                ),
+                key: ValueKey('pathNodeRuntime-${node.id}'),
+                child: _timeFlag(routeTimes.single, colorScheme),
               ),
             Positioned(
               top: 0,
@@ -272,10 +285,15 @@ class PathGraphNodeCard extends StatelessWidget {
     );
   }
 
-  static String _runtimeLabel(List<double> values) {
-    final labels = values.map((value) => value.toStringAsFixed(2)).toSet();
-    return '${labels.join(' / ')} s';
-  }
+  Widget _timeFlag(PreviewRouteTime route, ColorScheme scheme) => Tooltip(
+    message:
+        'Branch ${route.routeIndex + 1} · ${route.seconds.toStringAsFixed(2)} s',
+    child: GraphCornerFlag(
+      icon: Icons.timer_outlined,
+      label: '${route.seconds.toStringAsFixed(2)} s',
+      color: previewRouteColor(scheme, route.routeIndex),
+    ),
+  );
 }
 
 /// Floating settings menu for the currently selected path node.

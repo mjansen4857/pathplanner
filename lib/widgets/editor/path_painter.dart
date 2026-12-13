@@ -46,6 +46,7 @@ class PathPainter extends CustomPainter {
   final Pose2d? autoStartingPose;
   final bool showStartingPoseHandles;
   final bool showWaypointRobotPreviews;
+  final bool showEventMarkers;
   final List<PathSimulationResult> simulations;
   final Animation<double>? animation;
   final double simulationDurationSeconds;
@@ -69,6 +70,7 @@ class PathPainter extends CustomPainter {
     this.autoStartingPose,
     this.showStartingPoseHandles = false,
     this.showWaypointRobotPreviews = true,
+    this.showEventMarkers = true,
     this.simulations = const [],
     this.animation,
     this.simulationDurationSeconds = 0,
@@ -128,7 +130,7 @@ class PathPainter extends CustomPainter {
     if (startingPose != null) {
       _paintAutoStartingPose(canvas, startingPose);
     }
-    _paintBranchEvents(canvas);
+    if (showEventMarkers) _paintBranchEvents(canvas);
     _paintSimulationPreviews(canvas);
   }
 

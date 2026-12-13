@@ -64,6 +64,7 @@ void main() {
     final external = path_auto.ExternalCommandAutoNode(
       id: _nodeB,
       commandName: 'Intake.Start',
+      previewDelaySeconds: 1.375,
       editorPosition: const Offset(80, 300),
       events: ['started'],
     );
@@ -77,14 +78,25 @@ void main() {
     );
     expect(restored, graph);
     expect(restored.nodes.last, external);
+    expect(
+      (restored.nodes.last as path_auto.ExternalCommandAutoNode)
+          .previewDelaySeconds,
+      1.375,
+    );
     expect(graph.getAllPathNames(), ['First']);
     final snapshot = graph.snapshotGraph();
     final duplicate = graph.duplicate('Copy');
     external.commandName = 'Changed';
+    external.previewDelaySeconds = 3;
     external.events.add('later');
     expect(
       (duplicate.nodes.last as path_auto.ExternalCommandAutoNode).commandName,
       'Intake.Start',
+    );
+    expect(
+      (duplicate.nodes.last as path_auto.ExternalCommandAutoNode)
+          .previewDelaySeconds,
+      1.375,
     );
     graph.restoreGraph(snapshot);
     expect(
@@ -92,8 +104,92 @@ void main() {
       'Intake.Start',
     );
     expect(graph.nodes.last.events, ['started']);
+    expect(
+      (graph.nodes.last as path_auto.ExternalCommandAutoNode)
+          .previewDelaySeconds,
+      1.375,
+    );
     expect(graph.branches.single.targetId, external.id);
   });
+
+  test('command preview delay defaults to zero and rejects invalid values', () {
+    final node = path_auto.ExternalCommandAutoNode(editorPosition: Offset.zero);
+    final oldJson = node.toJson()..remove('previewDelaySeconds');
+    final restored = path_auto.ExternalCommandAutoNode.fromJson(oldJson);
+    expect(restored.previewDelaySeconds, 0);
+    expect(node.previewDelaySeconds, 0);
+    for (final invalid in [-0.1, double.nan, double.infinity]) {
+      expect(() => node.previewDelaySeconds = invalid, throwsArgumentError);
+      expect(
+        () => path_auto.ExternalCommandAutoNode(
+          editorPosition: Offset.zero,
+          previewDelaySeconds: invalid,
+        ),
+        throwsArgumentError,
+      );
+    }
+    for (final invalid in [-1, '1', null, double.nan, double.infinity]) {
+      expect(
+        () => path_auto.ExternalCommandAutoNode.fromJson({
+          ...oldJson,
+          'previewDelaySeconds': invalid,
+        }),
+        throwsFormatException,
+      );
+    }
+    expect(node, restored);
+    node.previewDelaySeconds = 1;
+    expect(node, isNot(restored));
+  });
+
+  test(
+    'node preview choices round-trip and default off in older autos',
+    () async {
+      final root = node(_nodeA, 'First');
+      final external = path_auto.ExternalCommandAutoNode(
+        id: _nodeB,
+        commandName: 'Intake',
+        previewDelaySeconds: 0.5,
+        editorPosition: Offset.zero,
+      );
+      final graph = auto(nodes: [root, external]);
+      for (final node in graph.nodes) {
+        expect(node.previewEnabled, isFalse);
+        final oldJson = node.toJson()..remove('previewEnabled');
+        expect(path_auto.AutoNode.fromJson(oldJson).previewEnabled, isFalse);
+        expect(
+          () => path_auto.AutoNode.fromJson({...oldJson, 'previewEnabled': 1}),
+          throwsFormatException,
+        );
+        final original = node.clone();
+        node.previewEnabled = true;
+        expect(node, isNot(original));
+      }
+      graph.saveFile();
+      final restored = (await path_auto.PathPlannerAuto.loadAllAutosInDir(
+        '/autos',
+        fs,
+      )).single;
+      expect(restored.nodes.map((node) => node.previewEnabled), [true, true]);
+      expect(restored, graph);
+
+      final snapshot = graph.snapshotGraph();
+      final copy = graph.duplicate('Copy');
+      for (final node in graph.nodes) {
+        node.previewEnabled = false;
+      }
+      expect(copy.nodes.map((node) => node.previewEnabled), [true, true]);
+      graph.restoreGraph(snapshot);
+      expect(graph.nodes.map((node) => node.previewEnabled), [true, true]);
+      graph.nodes.last.previewEnabled = false;
+      graph.saveFile();
+      final mixed = (await path_auto.PathPlannerAuto.loadAllAutosInDir(
+        '/autos',
+        fs,
+      )).single;
+      expect(mixed.nodes.map((node) => node.previewEnabled), [true, false]);
+    },
+  );
 
   test('external command names must be strings and may be empty drafts', () {
     final external = path_auto.ExternalCommandAutoNode(

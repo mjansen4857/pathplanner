@@ -25,4 +25,10 @@ Expand **Starting Pose** to enter field-centered X and Y in meters and a heading
 
 Robot code can request an odometry reset to the saved starting pose when building the auto. With the default reset option, the auto starts from the robot's measured pose. [Building an auto](pplib-Build-an-Auto.md)
 
-The auto editor shows a static field view of its paths. Hover over a node to see the paths that can lead to that step. To play back an individual path, use **Open Path** on its card.
+## Preview the auto
+
+Click the eye icon in the upper-left corner of a **Start** card. This starts the preview at the auto's starting pose and enables the preview buttons on that card's direct children. Select the next steps you want to see. Turning off a card also clears any selected steps you can no longer reach from the selected Start. The auto file saves your selection and command delays, so opening it again restores the same preview. Hover over a card to highlight the paths that lead to it.
+
+Select both arms of a branch to play both routes together. Branches inside a selected path also appear as separate routes. Each robot continues from the pose and speed it reached in the previous step. Use the playback bar to pause, restart, or scrub through all routes together. Shorter routes hold their final pose until the longest route ends.
+
+A **Finished** branch follows its path to completion. For a **Condition** branch leaving a path, **Preview Distance (m)** controls how close the robot gets to the final waypoint on its approach before switching to the next step. On an **External Command** card, set **Preview Delay (s)** to the time the robot should wait in place before taking either type of branch. The default is zero. This setting affects GUI playback only.

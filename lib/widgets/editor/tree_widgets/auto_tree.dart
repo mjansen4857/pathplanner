@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/auto/auto_preview_selection.dart';
 import 'package:pathplanner/path/graph.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
 import 'package:pathplanner/services/project_condition_registry.dart';
@@ -18,6 +19,9 @@ class AutoTree extends StatefulWidget {
   final VoidCallback? onAutoChanged;
   final ChangeStack undoStack;
   final ValueChanged<String?>? onEditPathPressed;
+  final Set<String> selectedPreviewNodeIds;
+  final Set<String> enabledPreviewNodeIds;
+  final ValueChanged<String>? onPreviewToggled;
 
   const AutoTree({
     super.key,
@@ -28,6 +32,9 @@ class AutoTree extends StatefulWidget {
     this.onSideSwapped,
     this.onAutoChanged,
     this.onEditPathPressed,
+    this.selectedPreviewNodeIds = const {},
+    this.enabledPreviewNodeIds = const {},
+    this.onPreviewToggled,
   });
 
   @override
@@ -125,6 +132,7 @@ class _AutoTreeState extends State<AutoTree> {
                           size: Size(
                             _nodeSize.width,
                             _nodeSize.height +
+                                (node is ExternalCommandAutoNode ? 56 : 0) +
                                 (_isPathMissing(node) ||
                                         _isCommandNameMissing(node)
                                     ? 28
@@ -197,6 +205,9 @@ class _AutoTreeState extends State<AutoTree> {
 
   Widget _buildNodeCard(AutoNode node) {
     final colorScheme = Theme.of(context).colorScheme;
+    final previewSelected = widget.selectedPreviewNodeIds.contains(node.id);
+    final previewEnabled = widget.enabledPreviewNodeIds.contains(node.id);
+    final onPreviewToggled = widget.onPreviewToggled;
     final incoming = widget.auto.branches
         .where((branch) => branch.targetId == node.id)
         .length;
@@ -237,13 +248,23 @@ class _AutoTreeState extends State<AutoTree> {
                       child: SizedBox(
                         height: 48,
                         child: Padding(
-                          padding: const EdgeInsets.only(left: 12, right: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Row(
                             children: [
-                              if (pathNode != null) ...[
-                                const Icon(Icons.route_rounded, size: 19),
-                                const SizedBox(width: 8),
-                              ],
+                              IconButton(
+                                key: ValueKey('autoPreviewNode-${node.id}'),
+                                tooltip: previewSelected
+                                    ? 'Turn Node Preview Off'
+                                    : 'Turn Node Preview On',
+                                isSelected: previewSelected,
+                                icon: const Icon(Icons.visibility_off),
+                                selectedIcon: const Icon(Icons.visibility),
+                                iconSize: 20,
+                                onPressed:
+                                    previewEnabled && onPreviewToggled != null
+                                    ? () => onPreviewToggled(node.id)
+                                    : null,
+                              ),
                               Expanded(
                                 child: Text(
                                   pathNode != null
@@ -280,15 +301,32 @@ class _AutoTreeState extends State<AutoTree> {
                       ),
                     ),
                   ),
-                  if (node is ExternalCommandAutoNode)
+                  if (node is ExternalCommandAutoNode) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                      child: _ExternalCommandNameField(
+                      child: _ExternalCommandField<String>(
                         key: ValueKey('autoCommandName-${node.id}'),
-                        name: node.commandName,
+                        label: 'Command Name',
+                        value: node.commandName,
+                        parse: (name) => name,
                         onSubmitted: (name) => _setCommandName(node.id, name),
                       ),
                     ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                      child: _ExternalCommandField<double>(
+                        key: ValueKey('autoPreviewDelay-${node.id}'),
+                        label: 'Preview Delay (s)',
+                        value: node.previewDelaySeconds,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        parse: _parsePreviewDelay,
+                        onSubmitted: (seconds) =>
+                            _setPreviewDelay(node.id, seconds),
+                      ),
+                    ),
+                  ],
                   if (pathNode != null)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
@@ -495,6 +533,29 @@ class _AutoTreeState extends State<AutoTree> {
     });
   }
 
+  double? _parsePreviewDelay(String text) {
+    final seconds = double.tryParse(text);
+    if (seconds == null || !seconds.isFinite || seconds < 0) {
+      _showMessage('Enter a finite preview delay of zero seconds or more.');
+      return null;
+    }
+    return seconds;
+  }
+
+  void _setPreviewDelay(String nodeId, double seconds) {
+    final node = widget.auto.nodeById(nodeId);
+    if (node is! ExternalCommandAutoNode ||
+        node.previewDelaySeconds == seconds) {
+      return;
+    }
+    _performGraphChange(() {
+      final current = widget.auto.nodeById(nodeId);
+      if (current is ExternalCommandAutoNode) {
+        current.previewDelaySeconds = seconds;
+      }
+    });
+  }
+
   Future<void> _addToolbarNode() async {
     final pathName = await _choosePath();
     if (!mounted || pathName == null) {
@@ -514,7 +575,9 @@ class _AutoTreeState extends State<AutoTree> {
       _showMessage('That connection would create a cycle');
       return;
     }
-    final transition = await _chooseTransition(sourceId: request.sourceId);
+    final transition = await _chooseTransition(
+      widget.auto.nodeById(request.sourceId)!,
+    );
     if (!mounted || transition == null) {
       return;
     }
@@ -564,10 +627,11 @@ class _AutoTreeState extends State<AutoTree> {
     }
     final sourceId = request.existingNodeIsSource ? request.nodeId : node.id;
     final targetId = request.existingNodeIsSource ? node.id : request.nodeId;
-    final transition = await _chooseTransition(
-      sourceId: sourceId,
-      sourceIsNew: !request.existingNodeIsSource,
-    );
+    final source = request.existingNodeIsSource
+        ? widget.auto.nodeById(sourceId)
+        : node;
+    if (source == null) return;
+    final transition = await _chooseTransition(source);
     if (!mounted || transition == null) {
       return;
     }
@@ -609,6 +673,8 @@ class _AutoTreeState extends State<AutoTree> {
       anchorPoint: globalPosition,
       builder: (context) => _AutoTransitionDialog(
         initialTransition: branch!.transition,
+        showPreviewDistance:
+            widget.auto.nodeById(branch.sourceId) is PathAutoNode,
         finishedEnabled: !_hasFinishedBranch(
           branch.sourceId,
           excludingBranchId: branch.id,
@@ -669,15 +735,13 @@ class _AutoTreeState extends State<AutoTree> {
     );
   }
 
-  Future<AutoTransition?> _chooseTransition({
-    required String sourceId,
-    bool sourceIsNew = false,
-  }) async {
+  Future<AutoTransition?> _chooseTransition(AutoNode source) async {
     final result = await showDialog<_TransitionDialogResult>(
       context: context,
       builder: (context) => _AutoTransitionDialog(
         initialTransition: const FinishedTransition(),
-        finishedEnabled: sourceIsNew || !_hasFinishedBranch(sourceId),
+        showPreviewDistance: source is PathAutoNode,
+        finishedEnabled: !_hasFinishedBranch(source.id),
       ),
     );
     return result?.transition;
@@ -745,7 +809,11 @@ class _AutoTreeState extends State<AutoTree> {
       Change<AutoGraphSnapshot>(
         oldGraph,
         () {
-          setState(execute);
+          setState(() {
+            final startId = widget.auto.previewStartId;
+            execute();
+            widget.auto.reconcileNodePreviews(startId);
+          });
           widget.onAutoChanged?.call();
         },
         (snapshot) {
@@ -798,11 +866,13 @@ enum _AutoTransitionKind { finished, condition }
 class _AutoTransitionDialog extends StatefulWidget {
   final AutoTransition initialTransition;
   final bool finishedEnabled;
+  final bool showPreviewDistance;
   final bool allowDelete;
 
   const _AutoTransitionDialog({
     required this.initialTransition,
     required this.finishedEnabled,
+    required this.showPreviewDistance,
     this.allowDelete = false,
   });
 
@@ -908,21 +978,22 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
                       );
                     },
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('autoConditionPreviewDistance'),
-                controller: _previewDistanceController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+              if (widget.showPreviewDistance) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('autoConditionPreviewDistance'),
+                  controller: _previewDistanceController,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Preview Distance (m)',
+                    helperText: 'Used as the handoff distance when previewing conditions',
+                    errorText: _previewDistanceError,
+                    border: const OutlineInputBorder(),
+                  ),
                 ),
-                decoration: InputDecoration(
-                  labelText: 'Preview Distance (m)',
-                  helperText:
-                      'Used as the handoff distance when previewing conditions',
-                  errorText: _previewDistanceError,
-                  border: const OutlineInputBorder(),
-                ),
-              ),
+              ],
             ],
           ],
         ),
@@ -978,41 +1049,58 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
   }
 }
 
-class _ExternalCommandNameField extends StatefulWidget {
-  final String name;
-  final ValueChanged<String> onSubmitted;
+class _ExternalCommandField<T> extends StatefulWidget {
+  final String label;
+  final T value;
+  final T? Function(String) parse;
+  final ValueChanged<T> onSubmitted;
+  final TextInputType? keyboardType;
 
-  const _ExternalCommandNameField({
+  const _ExternalCommandField({
     super.key,
-    required this.name,
+    required this.label,
+    required this.value,
+    required this.parse,
     required this.onSubmitted,
+    this.keyboardType,
   });
 
   @override
-  State<_ExternalCommandNameField> createState() =>
-      _ExternalCommandNameFieldState();
+  State<_ExternalCommandField<T>> createState() =>
+      _ExternalCommandFieldState<T>();
 }
 
-class _ExternalCommandNameFieldState extends State<_ExternalCommandNameField> {
+class _ExternalCommandFieldState<T> extends State<_ExternalCommandField<T>> {
   late final TextEditingController _controller;
   final FocusNode _focusNode = FocusNode();
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.name);
+    _controller = TextEditingController(text: widget.value.toString());
     _focusNode.addListener(_onFocusChanged);
   }
 
   void _onFocusChanged() {
-    if (!_focusNode.hasFocus) widget.onSubmitted(_controller.text);
+    if (!_focusNode.hasFocus) _submit();
+  }
+
+  void _submit() {
+    if (_controller.text == widget.value.toString()) return;
+    final value = widget.parse(_controller.text);
+    if (value == null) {
+      _controller.text = widget.value.toString();
+    } else {
+      widget.onSubmitted(value);
+    }
   }
 
   @override
-  void didUpdateWidget(covariant _ExternalCommandNameField oldWidget) {
+  void didUpdateWidget(covariant _ExternalCommandField<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.name != widget.name && _controller.text != widget.name) {
-      _controller.text = widget.name;
+    if (oldWidget.value != widget.value &&
+        _controller.text != widget.value.toString()) {
+      _controller.text = widget.value.toString();
     }
   }
 
@@ -1028,12 +1116,13 @@ class _ExternalCommandNameFieldState extends State<_ExternalCommandNameField> {
   Widget build(BuildContext context) => TextField(
     controller: _controller,
     focusNode: _focusNode,
-    decoration: const InputDecoration(
-      labelText: 'Command Name',
-      border: OutlineInputBorder(),
+    keyboardType: widget.keyboardType,
+    decoration: InputDecoration(
+      labelText: widget.label,
+      border: const OutlineInputBorder(),
       isDense: true,
     ),
-    onSubmitted: widget.onSubmitted,
+    onSubmitted: (_) => _submit(),
     onTapOutside: (_) => _focusNode.unfocus(),
   );
 }

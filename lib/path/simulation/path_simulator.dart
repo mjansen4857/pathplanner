@@ -323,15 +323,13 @@ abstract final class PathSimulator {
     PathSimulationFailure? firstFailure;
     for (final traversal in traversals) {
       try {
-        _validatePath(traversal);
         successfulResults.add(
           PathSimulatedTraversal(
             path: traversal,
-            simulation: _simulateSinglePath(
+            simulation: simulateTraversal(
               traversal,
               robotConfig,
-              _standaloneInitialState(traversal),
-            ),
+            ).single.simulation,
           ),
         );
       } on PathSimulationFailure catch (failure) {
@@ -393,11 +391,21 @@ abstract final class PathSimulator {
     };
   }
 
-  static PathSimulationResult _simulateSinglePath(
+  /// Simulates one physical traversal once for all requested auto handoffs.
+  /// A null distance requests normal path completion. A distance handoff uses
+  /// the first state within range while approaching the final waypoint, or the
+  /// completed state if the follower finishes before reaching that distance.
+  static Iterable<({double? handoffDistance, PathSimulationResult simulation})>
+  simulateTraversal(
     PathSimulationPathSnapshot path,
-    PathRobotConfigSnapshot robotConfig,
-    PathSimulationState initialState,
-  ) {
+    PathRobotConfigSnapshot robotConfig, {
+    PathSimulationState? startingState,
+    Set<double?> handoffDistances = const {null},
+  }) sync* {
+    _validatePath(path);
+    final initialState = startingState ?? _standaloneInitialState(path);
+    final remaining = handoffDistances.whereType<double>().toList()..sort();
+    final needsCompletion = handoffDistances.contains(null);
     final follower = PathFollower(
       waypoints: path.waypoints,
       maxBrakingAcceleration: robotConfig.maxBrakingAcceleration,
@@ -458,6 +466,22 @@ abstract final class PathSimulator {
       if (follower.targetWaypointIndex != previousTarget) {
         evaluateEvents(follower.targetWaypointIndex, evaluationTime);
       }
+      if (remaining.isNotEmpty &&
+          follower.targetWaypointIndex == path.waypoints.length - 1) {
+        final distance = currentState.pose.translation.getDistance(
+          path.waypoints.last.position,
+        );
+        if (distance <= remaining.last) {
+          final result = PathSimulationResult(
+            samples,
+            branchEventMarkers: eventMarkers,
+          );
+          do {
+            yield (handoffDistance: remaining.removeLast(), simulation: result);
+          } while (remaining.isNotEmpty && distance <= remaining.last);
+          if (remaining.isEmpty && !needsCompletion) return;
+        }
+      }
       setpoint = generator.generateSetpoint(setpoint, desiredSpeeds);
       currentState = PathSimulationState(
         pose: PathSimulationMath.integratePose(
@@ -484,7 +508,15 @@ abstract final class PathSimulator {
       }
 
       if (follower.isFinished) {
-        return PathSimulationResult(samples, branchEventMarkers: eventMarkers);
+        final result = PathSimulationResult(
+          samples,
+          branchEventMarkers: eventMarkers,
+        );
+        for (final threshold in remaining) {
+          yield (handoffDistance: threshold, simulation: result);
+        }
+        if (needsCompletion) yield (handoffDistance: null, simulation: result);
+        return;
       }
       if (stalledSteps >= stalledStepLimit) {
         throw PathSimulationFailure(

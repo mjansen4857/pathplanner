@@ -20,8 +20,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 
 void main() {
-  for (final type in ['Path', 'External Command']) {
-    testWidgets('connects to a new $type node as one undoable change', (
+  for (final (type, side) in [
+    ('Path', GraphConnectorSide.top),
+    ('Path', GraphConnectorSide.bottom),
+    ('External Command', GraphConnectorSide.top),
+    ('External Command', GraphConnectorSide.bottom),
+  ]) {
+    testWidgets('connects a new $type at ${side.name} with undo', (
       tester,
     ) async {
       await tester.binding.setSurfaceSize(const Size(1000, 800));
@@ -55,7 +60,7 @@ void main() {
       final pending = editor.onConnectToEmpty!(
         GraphEmptyConnectionRequest(
           nodeId: source.id,
-          side: GraphConnectorSide.bottom,
+          side: side,
           scenePosition: const Offset(200, 450),
           globalPosition: const Offset(200, 450),
         ),
@@ -70,13 +75,28 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(auto.nodes, hasLength(1));
+      final newNodeIsSource = side == GraphConnectorSide.top;
+      await tester.tap(find.text('Condition'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('autoConditionPreviewDistance')),
+        newNodeIsSource && type == 'Path' ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(find.text('Finished'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('autoSaveTransition')));
       await tester.pumpAndSettle();
       await pending;
       expect(auto.nodes, hasLength(2));
       expect(auto.nodes.last.type, type == 'Path' ? 'path' : 'external');
-      expect(auto.branches.single.sourceId, source.id);
-      expect(auto.branches.single.targetId, auto.nodes.last.id);
+      expect(
+        auto.branches.single.sourceId,
+        newNodeIsSource ? auto.nodes.last.id : source.id,
+      );
+      expect(
+        auto.branches.single.targetId,
+        newNodeIsSource ? source.id : auto.nodes.last.id,
+      );
       expect(auto.branches.single.transition, isA<FinishedTransition>());
       undoStack.undo();
       await tester.pumpAndSettle();
@@ -91,7 +111,7 @@ void main() {
   }
 
   testWidgets(
-    'external command names edit, undo, redo and delete without paths',
+    'external command names and preview delays edit, undo and redo without paths',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1000, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -152,6 +172,33 @@ void main() {
         (auto.nodes.single as ExternalCommandAutoNode).commandName,
         'Stop Intake',
       );
+      final delayField = find.descendant(
+        of: find.byKey(ValueKey('autoPreviewDelay-$id')),
+        matching: find.byType(TextField),
+      );
+      double delay() =>
+          (auto.nodes.single as ExternalCommandAutoNode).previewDelaySeconds;
+      expect(delay(), 0);
+      await tester.enterText(delayField, '1.375');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(delay(), 1.375);
+
+      for (final invalid in ['-1', 'NaN', 'Infinity', 'seconds']) {
+        await tester.enterText(delayField, invalid);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+        expect(delay(), 1.375);
+        expect(tester.widget<TextField>(delayField).controller!.text, '1.375');
+      }
+      undoStack.undo();
+      await tester.pumpAndSettle();
+      expect(delay(), 0);
+      expect(tester.widget<TextField>(delayField).controller!.text, '0.0');
+      undoStack.redo();
+      await tester.pumpAndSettle();
+      expect(delay(), 1.375);
+      expect(tester.widget<TextField>(delayField).controller!.text, '1.375');
       await tester.tap(find.byKey(ValueKey('autoDeleteNode-$id')));
       await tester.pumpAndSettle();
       expect(auto.nodes, isEmpty);
@@ -161,9 +208,67 @@ void main() {
         (auto.nodes.single as ExternalCommandAutoNode).commandName,
         'Stop Intake',
       );
+      expect(delay(), 1.375);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('command condition edits preserve the hidden preview distance', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final source = ExternalCommandAutoNode(
+      commandName: 'Intake',
+      editorPosition: const Offset(40, 40),
+    );
+    final target = PathAutoNode(
+      pathName: 'Score',
+      editorPosition: const Offset(40, 400),
+    );
+    final branch = AutoBranch(
+      sourceId: source.id,
+      targetId: target.id,
+      transition: ConditionTransition(
+        conditionName: 'loaded',
+        previewDistanceMeters: 2.5,
+      ),
+    );
+    final auto = PathPlannerAuto(
+      name: 'Test',
+      nodes: [source, target],
+      branches: [branch],
+      autoDir: '/autos',
+      fs: MemoryFileSystem(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AutoTree(
+            auto: auto,
+            allPathNames: const ['Score'],
+            undoStack: ChangeStack(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(ValueKey('graphBranchBadge-${branch.id}')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('autoConditionPreviewDistance')),
+      findsNothing,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('autoConditionName')),
+      'ready',
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final edited = auto.branches.single.transition as ConditionTransition;
+    expect(edited.conditionName, 'ready');
+    expect(edited.previewDistanceMeters, 2.5);
+  });
 
   testWidgets(
     'auto node and branch events use inline pickers and undoable string lists',
@@ -315,6 +420,7 @@ void main() {
         .whereType<PathPainter>()
         .single;
     expect(painter.paintPaths, isEmpty);
+    expect(painter.showEventMarkers, isFalse);
     final seekbar = tester.widget<PreviewSeekbar>(find.byType(PreviewSeekbar));
     expect(seekbar.enabled, isFalse);
     expect(seekbar.totalPathTime, 0);

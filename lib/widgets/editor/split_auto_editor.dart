@@ -1,23 +1,28 @@
-import 'package:pathplanner/widgets/editor/split_field_clipper.dart';
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:multi_split_view/multi_split_view.dart';
-import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/auto/auto_preview_selection.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
+import 'package:pathplanner/config/robot_config.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
+import 'package:pathplanner/path/simulation/auto_simulator.dart';
+import 'package:pathplanner/path/simulation/simulation_state.dart';
+import 'package:pathplanner/services/log.dart';
 import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
+import 'package:pathplanner/widgets/editor/split_field_clipper.dart';
 import 'package:pathplanner/widgets/editor/tree_widgets/auto_tree.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
 
 /// Split field/graph editor for autos.
-///
-/// Auto graph previews are intentionally static. The seekbar remains visible
-/// to preserve the editor layout, but it is stopped at zero and disabled.
 class SplitAutoEditor extends StatefulWidget {
   final SharedPreferences prefs;
   final PathPlannerAuto auto;
@@ -27,6 +32,13 @@ class SplitAutoEditor extends StatefulWidget {
   final FieldImage fieldImage;
   final ChangeStack undoStack;
   final ValueChanged<String?>? onEditPathPressed;
+  final Future<List<PathSimulationResult>> Function(
+    PathPlannerAuto auto,
+    List<path_model.Path> paths,
+    Set<String> selectedNodeIds,
+    RobotConfig config,
+  )
+  simulateAuto;
 
   const SplitAutoEditor({
     super.key,
@@ -38,6 +50,7 @@ class SplitAutoEditor extends StatefulWidget {
     required this.undoStack,
     this.onAutoChanged,
     this.onEditPathPressed,
+    this.simulateAuto = AutoSimulator.simulateAutoInBackground,
   });
 
   @override
@@ -48,6 +61,10 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
     with SingleTickerProviderStateMixin {
   final MultiSplitViewController _controller = MultiSplitViewController();
   late final AnimationController _previewController;
+  List<PathSimulationResult> _simulations = const [];
+  double _previewDuration = 0;
+  double? _pausedTimeSeconds;
+  int _previewGeneration = 0;
   late bool _treeOnRight;
   String? _hoveredAutoNodeId;
   Offset? _panDownPosition;
@@ -78,6 +95,20 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
       Area(flex: _treeOnRight ? 1 - treeWeight : treeWeight, min: 0.4),
       Area(flex: _treeOnRight ? treeWeight : 1 - treeWeight, min: 0.4),
     ];
+    _restorePreview();
+  }
+
+  @override
+  void didUpdateWidget(covariant SplitAutoEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.auto, oldWidget.auto)) {
+      _hoveredAutoNodeId = null;
+      _restorePreview();
+    } else if (widget.auto.previewNodeIds.isNotEmpty &&
+        (!listEquals(widget.allPaths, oldWidget.allPaths) ||
+            widget.prefs != oldWidget.prefs)) {
+      _simulateAuto();
+    }
   }
 
   @override
@@ -93,9 +124,13 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
 
     final seekbar = PreviewSeekbar(
       previewController: _previewController,
-      onPauseStateChanged: (_) {},
-      totalPathTime: 0,
-      enabled: false,
+      onPauseStateChanged: (paused) {
+        _pausedTimeSeconds = paused
+            ? _previewController.value * _previewDuration
+            : null;
+      },
+      totalPathTime: _previewDuration,
+      enabled: _previewDuration > 0,
     );
     final graph = Card(
       margin: EdgeInsets.zero,
@@ -116,13 +151,13 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
           auto: widget.auto,
           allPathNames: widget.allPathNames,
           undoStack: widget.undoStack,
+          selectedPreviewNodeIds: widget.auto.previewNodeIds,
+          enabledPreviewNodeIds: widget.auto.eligiblePreviewNodeIds,
+          onPreviewToggled: _toggleNodePreview,
           onNodeHovered: (nodeId) {
             setState(() => _hoveredAutoNodeId = nodeId);
           },
-          onAutoChanged: () {
-            widget.onAutoChanged?.call();
-            setState(() {});
-          },
+          onAutoChanged: _onAutoChanged,
           onEditPathPressed: widget.onEditPathPressed,
           onSideSwapped: _swapTreeSide,
         ),
@@ -173,6 +208,10 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
                                 autoStartingPose: widget.auto.startingPose,
                                 showStartingPoseHandles: true,
                                 showWaypointRobotPreviews: false,
+                                showEventMarkers: false,
+                                simulations: _simulations,
+                                animation: _previewController.view,
+                                simulationDurationSeconds: _previewDuration,
                               ),
                             ),
                           ),
@@ -211,6 +250,90 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
         ),
       ],
     );
+  }
+
+  void _restorePreview() {
+    widget.auto.reconcileNodePreviews(widget.auto.previewStartId);
+    _pausedTimeSeconds = null;
+    _simulateAuto();
+  }
+
+  void _toggleNodePreview(String nodeId) {
+    final auto = widget.auto;
+    widget.undoStack.add(
+      Change<Set<String>>(
+        auto.previewNodeIds,
+        () {
+          auto.toggleNodePreview(nodeId);
+          _onAutoChanged();
+        },
+        (previous) {
+          for (final node in auto.nodes) {
+            node.previewEnabled = previous.contains(node.id);
+          }
+          _onAutoChanged();
+        },
+      ),
+    );
+  }
+
+  void _onAutoChanged() {
+    widget.onAutoChanged?.call();
+    _simulateAuto();
+  }
+
+  Future<void> _simulateAuto() async {
+    final generation = ++_previewGeneration;
+    final selectedIds = widget.auto.previewNodeIds;
+    if (selectedIds.isEmpty) {
+      _pausedTimeSeconds = null;
+    } else if (_pausedTimeSeconds != null && _previewDuration > 0) {
+      // Scrubbing can change the playhead while playback is already paused.
+      _pausedTimeSeconds = _previewController.value * _previewDuration;
+    }
+    _previewController.reset();
+    setState(() {
+      _simulations = const [];
+      _previewDuration = 0;
+    });
+    if (selectedIds.isEmpty) return;
+
+    late final List<PathSimulationResult> routes;
+    try {
+      routes = await widget.simulateAuto(
+        widget.auto,
+        widget.allPaths,
+        selectedIds,
+        RobotConfig.fromPrefs(widget.prefs),
+      );
+    } catch (error, stack) {
+      Log.warning('Failed to preview auto', error, stack);
+      return;
+    }
+    if (!mounted || generation != _previewGeneration) return;
+
+    setState(() {
+      _simulations = routes;
+      _previewDuration = routes.fold(
+        0.0,
+        (longest, route) => math.max(longest, route.totalTimeSeconds),
+      );
+    });
+    if (_previewDuration == 0) return;
+    _previewController.duration = Duration(
+      microseconds: (_previewDuration * Duration.microsecondsPerSecond)
+          .clamp(1, 0x7fffffffffffffff)
+          .round(),
+    );
+    final pausedTime = _pausedTimeSeconds;
+    if (pausedTime != null) {
+      _previewController.value = (pausedTime / _previewDuration).clamp(
+        0.0,
+        1.0,
+      );
+    } else {
+      _previewController.repeat();
+    }
   }
 
   /// Resolves paths by auto-node occurrence, rather than collapsing them by
@@ -393,14 +516,14 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
         before,
         () {
           setState(() => widget.auto.setStartingPose(after));
-          widget.onAutoChanged?.call();
+          _onAutoChanged();
         },
         (oldValue) {
           setState(() {
             widget.auto.startingPose = oldValue.pose;
             widget.auto.startingPoseInitialized = oldValue.initialized;
           });
-          widget.onAutoChanged?.call();
+          _onAutoChanged();
         },
       ),
     );

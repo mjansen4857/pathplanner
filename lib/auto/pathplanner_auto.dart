@@ -22,11 +22,13 @@ sealed class AutoNode implements GraphNodeData {
   Offset editorPosition;
 
   List<String> events;
+  bool previewEnabled;
 
   AutoNode({
     String? id,
     required this.editorPosition,
     List<String> events = const [],
+    this.previewEnabled = false,
   }) : id = id ?? generateGraphId(),
        events = List.of(events) {
     _validateEvents(events);
@@ -62,6 +64,7 @@ final class PathAutoNode extends AutoNode {
     this.pathName,
     required super.editorPosition,
     super.events,
+    super.previewEnabled,
   });
 
   factory PathAutoNode.fromJson(Map<String, dynamic> json) {
@@ -72,6 +75,7 @@ final class PathAutoNode extends AutoNode {
     return PathAutoNode(
       id: _requiredId(json, 'id', 'Auto node ID'),
       pathName: pathName as String?,
+      previewEnabled: _previewEnabledFromJson(json),
       events: _eventsFromJson(json['events']),
       editorPosition: editorPositionFromJson(json['editorPosition']),
     );
@@ -84,6 +88,7 @@ final class PathAutoNode extends AutoNode {
   PathAutoNode clone() => PathAutoNode(
     id: id,
     pathName: pathName,
+    previewEnabled: previewEnabled,
     editorPosition: editorPosition,
     events: events,
   );
@@ -93,6 +98,7 @@ final class PathAutoNode extends AutoNode {
     'id': id,
     'type': type,
     'pathName': pathName,
+    'previewEnabled': previewEnabled,
     'events': List<String>.of(events),
     'editorPosition': editorPositionToJson(editorPosition),
   };
@@ -102,6 +108,7 @@ final class PathAutoNode extends AutoNode {
       other is PathAutoNode &&
       other.id == id &&
       other.pathName == pathName &&
+      other.previewEnabled == previewEnabled &&
       other.editorPosition == editorPosition &&
       const ListEquality<String>().equals(other.events, events);
 
@@ -109,6 +116,7 @@ final class PathAutoNode extends AutoNode {
   int get hashCode => Object.hash(
     id,
     pathName,
+    previewEnabled,
     editorPosition,
     const ListEquality<String>().hash(events),
   );
@@ -116,22 +124,50 @@ final class PathAutoNode extends AutoNode {
 
 final class ExternalCommandAutoNode extends AutoNode {
   String commandName;
+  double _previewDelaySeconds;
 
   ExternalCommandAutoNode({
     super.id,
     this.commandName = '',
+    double previewDelaySeconds = 0,
     required super.editorPosition,
     super.events,
-  });
+    super.previewEnabled,
+  }) : _previewDelaySeconds = _checkedDelay(previewDelaySeconds);
+
+  double get previewDelaySeconds => _previewDelaySeconds;
+  set previewDelaySeconds(double seconds) =>
+      _previewDelaySeconds = _checkedDelay(seconds);
+
+  static double _checkedDelay(double seconds) {
+    if (!seconds.isFinite || seconds < 0) {
+      throw ArgumentError.value(
+        seconds,
+        'previewDelaySeconds',
+        'Must be a non-negative finite number',
+      );
+    }
+    return seconds;
+  }
 
   factory ExternalCommandAutoNode.fromJson(Map<String, dynamic> json) {
     final commandName = json['commandName'];
     if (commandName is! String) {
       throw const FormatException('commandName must be a string');
     }
+    final delay = json.containsKey('previewDelaySeconds')
+        ? json['previewDelaySeconds']
+        : 0;
+    if (delay is! num || !delay.isFinite || delay < 0) {
+      throw const FormatException(
+        'previewDelaySeconds must be a non-negative finite number',
+      );
+    }
     return ExternalCommandAutoNode(
       id: _requiredId(json, 'id', 'Auto node ID'),
       commandName: commandName,
+      previewDelaySeconds: delay.toDouble(),
+      previewEnabled: _previewEnabledFromJson(json),
       events: _eventsFromJson(json['events']),
       editorPosition: editorPositionFromJson(json['editorPosition']),
     );
@@ -144,6 +180,8 @@ final class ExternalCommandAutoNode extends AutoNode {
   ExternalCommandAutoNode clone() => ExternalCommandAutoNode(
     id: id,
     commandName: commandName,
+    previewDelaySeconds: previewDelaySeconds,
+    previewEnabled: previewEnabled,
     editorPosition: editorPosition,
     events: events,
   );
@@ -153,6 +191,8 @@ final class ExternalCommandAutoNode extends AutoNode {
     'id': id,
     'type': type,
     'commandName': commandName,
+    'previewDelaySeconds': previewDelaySeconds,
+    'previewEnabled': previewEnabled,
     'events': List<String>.of(events),
     'editorPosition': editorPositionToJson(editorPosition),
   };
@@ -162,6 +202,8 @@ final class ExternalCommandAutoNode extends AutoNode {
       other is ExternalCommandAutoNode &&
       other.id == id &&
       other.commandName == commandName &&
+      other.previewDelaySeconds == previewDelaySeconds &&
+      other.previewEnabled == previewEnabled &&
       other.editorPosition == editorPosition &&
       const ListEquality<String>().equals(other.events, events);
 
@@ -169,6 +211,8 @@ final class ExternalCommandAutoNode extends AutoNode {
   int get hashCode => Object.hash(
     id,
     commandName,
+    previewDelaySeconds,
+    previewEnabled,
     editorPosition,
     const ListEquality<String>().hash(events),
   );
@@ -913,6 +957,15 @@ List<AutoNode> _nodesFromJson(Object? value) {
     throw const FormatException('Auto nodes must be a list');
   }
   return [for (final item in value) AutoNode.fromJson(item)];
+}
+
+bool _previewEnabledFromJson(Map<String, dynamic> json) {
+  if (!json.containsKey('previewEnabled')) return false;
+  final value = json['previewEnabled'];
+  if (value is! bool) {
+    throw const FormatException('previewEnabled must be a boolean');
+  }
+  return value;
 }
 
 List<AutoBranch> _branchesFromJson(Object? value) {

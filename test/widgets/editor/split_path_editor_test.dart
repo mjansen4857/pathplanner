@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file/memory.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import 'package:pathplanner/config/robot_config.dart';
 import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
+import 'package:pathplanner/widgets/dialogs/simulation_export_dialog.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/path_graph_node_card.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/graph_node_badges.dart';
 import 'package:pathplanner/widgets/editor/preview_route_color.dart';
@@ -723,6 +726,63 @@ void main() {
     },
   );
 
+  testWidgets('path export waits for the latest successful simulation', (
+    tester,
+  ) async {
+    final requests = <Completer<PathSimulationOutcome>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SplitPathEditor(
+            prefs: prefs,
+            path: path,
+            fieldImage: fieldImage,
+            undoStack: undoStack,
+            simulatePath: (_, _) {
+              requests.add(Completer<PathSimulationOutcome>());
+              return requests.last.future;
+            },
+          ),
+        ),
+      ),
+    );
+    IconButton exportButton() =>
+        tester.widget(find.byKey(const ValueKey('exportSimulationButton')));
+    expect(exportButton().onPressed, isNull);
+    final result = PathSimulator.simulateTraversals(
+      PathSimulator.previewTraversals(path),
+      PathRobotConfigSnapshot.fromRobotConfig(RobotConfig.fromPrefs(prefs)),
+    );
+    requests.single.complete(result);
+    await tester.pump();
+    expect(exportButton().onPressed, isNotNull);
+
+    final editor = tester.widget<VisualGraphEditor>(
+      find.byType(VisualGraphEditor),
+    );
+    final start = path.nodes.first;
+    editor.onNodeMoved!(start.id, start.editorPosition, const Offset(160, 140));
+    await tester.pump();
+    // The previous preview can still play, but can no longer be exported.
+    expect(
+      tester.widget<PreviewSeekbar>(find.byType(PreviewSeekbar)).enabled,
+      isTrue,
+    );
+    expect(exportButton().onPressed, isNull);
+    undoStack.undo();
+    requests[1].complete(result);
+    await tester.pump();
+    expect(exportButton().onPressed, isNull);
+    requests[2].complete(
+      const PathSimulationOutcome.failed(
+        PathSimulationFailure(PathSimulationFailureKind.invalidPath, 'Invalid'),
+      ),
+    );
+    await tester.pump();
+    expect(exportButton().onPressed, isNull);
+    expect(exportButton().tooltip, contains('No simulated routes'));
+  });
+
   testWidgets('preview animates and shows both route colors at a shared end', (
     tester,
   ) async {
@@ -770,6 +830,13 @@ void main() {
       previewRouteColor(scheme, 1),
     ]);
     seekbar.previewController.stop();
+    await tester.tap(find.byTooltip('Export Image'));
+    await tester.pump();
+    final dialog = tester.widget<SimulationExportDialog>(
+      find.byType(SimulationExportDialog),
+    );
+    expect(dialog.name, path.name);
+    expect(dialog.routes, hasLength(2));
   });
 
   testWidgets('clicking empty graph space deselects the waypoint', (

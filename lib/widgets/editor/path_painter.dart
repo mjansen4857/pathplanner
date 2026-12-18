@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -55,10 +54,11 @@ class PathPainter extends CustomPainter {
   final Animation<double>? animation;
   final double simulationDurationSeconds;
 
-  late final Size robotSize;
-  late final Translation2d bumperOffset;
+  final RobotOutline _robot;
+  Size get robotSize => _robot.size;
+  Translation2d get bumperOffset => _robot.bumperOffset;
+  List<Feature> get robotFeatures => _robot.features;
   late final double robotRadius;
-  final List<Feature> robotFeatures = [];
 
   static double scale = 1;
 
@@ -79,34 +79,14 @@ class PathPainter extends CustomPainter {
     this.simulations = const [],
     this.animation,
     this.simulationDurationSeconds = 0,
-  }) : super(repaint: animation) {
-    robotSize = Size(
-      prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth,
-      prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength,
-    );
-    bumperOffset = Translation2d(
-      prefs.getDouble(PrefsKeys.bumperOffsetX) ?? Defaults.bumperOffsetX,
-      prefs.getDouble(PrefsKeys.bumperOffsetY) ?? Defaults.bumperOffsetY,
-    );
+  }) : _robot = RobotOutline.fromPrefs(prefs),
+       super(repaint: animation) {
     robotRadius =
         sqrt(
           robotSize.width * robotSize.width +
               robotSize.height * robotSize.height,
         ) /
         2.0;
-
-    for (final featureJson
-        in prefs.getStringList(PrefsKeys.robotFeatures) ??
-            Defaults.robotFeatures) {
-      try {
-        final feature = Feature.fromJson(jsonDecode(featureJson));
-        if (feature != null) {
-          robotFeatures.add(feature);
-        }
-      } catch (_) {
-        // An optional malformed robot feature must not break graph editing.
-      }
-    }
   }
 
   @override
@@ -125,19 +105,35 @@ class PathPainter extends CustomPainter {
     final hovered = choreoTrajectories[hoveredOccurrenceId];
     for (final recording in choreoTrajectories.values.toSet()) {
       if (recording != hovered) {
-        _paintTrace(canvas, recording, Colors.grey.shade600);
+        PathPainterUtil.paintTrace(
+          canvas,
+          recording,
+          Colors.grey.shade600,
+          scale,
+          fieldImage,
+        );
       }
     }
     for (final (index, simulation) in simulations.indexed) {
-      _paintTrace(
+      PathPainterUtil.paintTrace(
         canvas,
         simulation,
         previewRouteColor(colorScheme, index).withAlpha(150),
+        scale,
+        fieldImage,
         skipChoreo: true,
       );
     }
     if (hoveredPath != null) _paintBranches(hoveredPath, canvas);
-    if (hovered != null) _paintTrace(canvas, hovered, Colors.orange);
+    if (hovered != null) {
+      PathPainterUtil.paintTrace(
+        canvas,
+        hovered,
+        Colors.orange,
+        scale,
+        fieldImage,
+      );
+    }
     for (final occurrence in paintPaths) {
       for (final node in occurrence.path.nodes) {
         if (_isVisible(occurrence, node.id)) {
@@ -204,47 +200,6 @@ class PathPainter extends CustomPainter {
     }
   }
 
-  void _paintTrace(
-    Canvas canvas,
-    PathSimulationResult route,
-    Color color, {
-    bool skipChoreo = false,
-  }) {
-    Offset point(Pose2d pose) =>
-        PathPainterUtil.pointToPixelOffset(pose.translation, scale, fieldImage);
-
-    Path? trace;
-    var drawing = false;
-    for (final sample in route.samples) {
-      final before = sample.stateBeforeJump;
-      if (drawing) {
-        final end = point(before?.pose ?? sample.pose);
-        trace!.lineTo(end.dx, end.dy);
-      }
-      // The static line already covers this interval for every branch.
-      if (skipChoreo && sample.isChoreo) {
-        drawing = false;
-        continue;
-      }
-      if (!drawing || before != null) {
-        final position = point(sample.pose);
-        trace ??= Path();
-        trace.moveTo(position.dx, position.dy);
-      }
-      drawing = true;
-    }
-    if (trace == null) return;
-    canvas.drawPath(
-      trace,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = color,
-    );
-  }
-
   void _paintSimulationPreviews(Canvas canvas) {
     if (simulations.isEmpty) {
       return;
@@ -260,63 +215,18 @@ class PathPainter extends CustomPainter {
         time.clamp(0, simulation.totalTimeSeconds).toDouble(),
       );
       final color = previewRouteColor(colorScheme, traversalIndex);
-      _paintRobotModules(canvas, sample, color);
-      PathPainterUtil.paintRobotOutline(
-        sample.pose,
-        fieldImage,
-        robotSize,
-        bumperOffset,
-        scale,
+      _robot.paintSimulation(
         canvas,
+        sample,
+        fieldImage,
+        scale,
         color,
         colorScheme.surfaceContainer.withAlpha(190),
-        robotFeatures,
         showDetails:
             prefs.getBool(PrefsKeys.showRobotDetails) ??
             Defaults.showRobotDetails,
       );
     }
-  }
-
-  void _paintRobotModules(
-    Canvas canvas,
-    PathSimulationSample sample,
-    Color color,
-  ) {
-    final locations = <Translation2d>[
-      Translation2d(
-        prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
-        prefs.getDouble(PrefsKeys.flModuleY) ?? Defaults.flModuleY,
-      ),
-      Translation2d(
-        prefs.getDouble(PrefsKeys.frModuleX) ?? Defaults.frModuleX,
-        prefs.getDouble(PrefsKeys.frModuleY) ?? Defaults.frModuleY,
-      ),
-      Translation2d(
-        prefs.getDouble(PrefsKeys.blModuleX) ?? Defaults.blModuleX,
-        prefs.getDouble(PrefsKeys.blModuleY) ?? Defaults.blModuleY,
-      ),
-      Translation2d(
-        prefs.getDouble(PrefsKeys.brModuleX) ?? Defaults.brModuleX,
-        prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY,
-      ),
-    ];
-    final moduleCount = min(locations.length, sample.moduleStates.length);
-    final modulePoses = <Pose2d>[
-      for (var index = 0; index < moduleCount; index++)
-        Pose2d(
-          sample.pose.translation +
-              locations[index].rotateBy(sample.pose.rotation),
-          sample.pose.rotation + sample.moduleStates[index].angle,
-        ),
-    ];
-    PathPainterUtil.paintRobotModules(
-      modulePoses,
-      fieldImage,
-      scale,
-      canvas,
-      color,
-    );
   }
 
   void _paintBranches(PaintPath occurrence, Canvas canvas) {

@@ -32,6 +32,7 @@ dependencies:
   cupertino_icons: ^1.0.9
   shared_preferences: ^2.5.5
   file_selector: ^1.1.0
+  image: 4.13.1
   undo: ^1.6.0
   visibility_detector: ^0.4.0+2
   github: ^9.26.0
@@ -58,6 +59,7 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  file_selector_platform_interface: ^2.7.0
   full_coverage: ^1.0.0
   msix: ^3.18.0
   flutter_lints: ^6.0.0

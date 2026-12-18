@@ -17,6 +17,7 @@ import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
+import 'package:pathplanner/widgets/editor/simulation_export_button.dart';
 import 'package:pathplanner/widgets/editor/split_field_clipper.dart';
 import 'package:pathplanner/widgets/editor/tree_widgets/auto_tree.dart';
 import 'package:pathplanner/widgets/field_image.dart';
@@ -64,6 +65,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   final MultiSplitViewController _controller = MultiSplitViewController();
   late final AnimationController _previewController;
   List<PathSimulationResult> _simulations = const [];
+  bool _isSimulating = false;
   Map<String, PathSimulationResult> _choreoTrajectories = const {};
   Future<Map<String, PathSimulationResult>>? _loadingChoreo;
   double _previewDuration = 0;
@@ -125,6 +127,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final (paths, choreo) = _visiblePathOccurrences();
+    final selectedIds = widget.auto.previewNodeIds;
 
     final seekbar = PreviewSeekbar(
       previewController: _previewController,
@@ -160,7 +163,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
           choreoTrajectories: _choreoTrajectories,
           onRefreshChoreoTrajectories: _refreshChoreoTrajectories,
           undoStack: widget.undoStack,
-          selectedPreviewNodeIds: widget.auto.previewNodeIds,
+          selectedPreviewNodeIds: selectedIds,
           enabledPreviewNodeIds: widget.auto.eligiblePreviewNodeIds,
           onPreviewToggled: _toggleNodePreview,
           onNodeHovered: (nodeId) {
@@ -168,6 +171,14 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
           },
           onAutoChanged: _onAutoChanged,
           onEditPathPressed: widget.onEditPathPressed,
+          exportButton: SimulationExportButton(
+            name: widget.auto.name,
+            fieldImage: widget.fieldImage,
+            routes: _simulations,
+            prefs: widget.prefs,
+            isSimulating: _isSimulating,
+            needsPreviewSelection: selectedIds.isEmpty,
+          ),
           onSideSwapped: _swapTreeSide,
         ),
       ),
@@ -331,6 +342,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
     }
     _previewController.reset();
     setState(() {
+      _isSimulating = selectedIds.isNotEmpty;
       _simulations = const [];
       _previewDuration = 0;
     });
@@ -354,11 +366,12 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
       );
     } catch (error, stack) {
       Log.warning('Failed to preview auto', error, stack);
-      return;
+      routes = const [];
     }
     if (!mounted || generation != _previewGeneration) return;
 
     setState(() {
+      _isSimulating = false;
       _simulations = routes;
       _previewDuration = routes.fold(
         0.0,

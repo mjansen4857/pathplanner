@@ -23,6 +23,7 @@ import 'package:pathplanner/widgets/editor/graph_editor/path_graph_node_card.dar
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
+import 'package:pathplanner/widgets/editor/simulation_export_button.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:undo/undo.dart';
@@ -63,6 +64,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
   late final Size _robotSize;
   late final Translation2d _bumperOffset;
   PathGraphSimulationResult? _simulation;
+  bool _isSimulating = true;
   bool _previewPaused = false;
   int _simulationGeneration = 0;
 
@@ -109,6 +111,15 @@ class _SplitPathEditorState extends State<SplitPathEditor>
     ];
     if (_applyDefaultConstraints()) widget.path.saveFile();
     WidgetsBinding.instance.addPostFrameCallback((_) => _simulatePath());
+  }
+
+  @override
+  void didUpdateWidget(covariant SplitPathEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.path, oldWidget.path)) {
+      _simulation = null;
+      _simulatePath();
+    }
   }
 
   @override
@@ -283,6 +294,13 @@ class _SplitPathEditorState extends State<SplitPathEditor>
                 ),
                 const SizedBox(width: 4),
                 Expanded(child: _buildDiagnostics(diagnostics, colorScheme)),
+                SimulationExportButton(
+                  name: widget.path.name,
+                  fieldImage: widget.fieldImage,
+                  routes: _simulation?.traversals ?? const [],
+                  prefs: widget.prefs,
+                  isSimulating: _isSimulating,
+                ),
                 Tooltip(
                   message: 'Move to Other Side',
                   waitDuration: const Duration(milliseconds: 500),
@@ -1105,6 +1123,8 @@ class _SplitPathEditorState extends State<SplitPathEditor>
   }
 
   Future<void> _simulatePath() async {
+    if (!mounted) return;
+    if (!_isSimulating) setState(() => _isSimulating = true);
     final generation = ++_simulationGeneration;
     final previous = _simulation;
     final previousTime = previous == null
@@ -1130,15 +1150,17 @@ class _SplitPathEditorState extends State<SplitPathEditor>
     }
 
     final result = outcome.result;
+    setState(() {
+      _isSimulating = false;
+      _simulation = result;
+    });
     if (result == null) {
       _previewController
         ..stop()
         ..reset();
-      setState(() => _simulation = null);
       return;
     }
 
-    setState(() => _simulation = result);
     _previewController
       ..stop()
       ..duration = Duration(

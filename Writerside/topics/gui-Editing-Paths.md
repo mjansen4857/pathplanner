@@ -29,3 +29,12 @@ If several branches are eligible on the same update, the robot takes the first o
 The field preview starts the simulated robot at rest at the first waypoint and shows every route to an end. Use the playback bar to pause, restart, or scrub the motion. Each route’s trace and robot share a color with its time flag on the end card. When routes meet at the same end, the card shows a flag for each route, even if their times match.
 
 Hover over a card to see the waypoints and branches that can lead to it. If playback is unavailable after adding a waypoint, check the warning at the top of the graph and connect any extra start nodes. To run the finished path independently, see [Following a single path](pplib-Follow-a-Single-Path.md).
+
+## Export the simulation
+
+Click **Export Image** next to **Move to Other Side** in the graph toolbar. The preview shows the full field and every simulated route, even if you zoomed in or paused playback.
+
+- **Still image** saves a PNG at the field image’s original resolution. Each route keeps its preview color. The robot appears in green at the start and red at the end, including all four modules and configured shapes.
+- **Animation** saves a looping WebP at 30 frames per second. The image is 720 pixels tall and keeps the field’s proportions. Shorter routes hold their final pose until all routes restart together.
+
+Select **Save** to choose the file name and location.

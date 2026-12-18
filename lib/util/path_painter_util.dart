@@ -1,11 +1,143 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/robot_features/feature.dart';
+import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
 import 'package:pathplanner/widgets/field_image.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class RobotOutline {
+  final Size size;
+  final Translation2d bumperOffset;
+  final List<Feature> features = [];
+  late final List<Translation2d> _locations;
+
+  RobotOutline.fromPrefs(SharedPreferences prefs)
+    : size = Size(
+        prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth,
+        prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength,
+      ),
+      bumperOffset = Translation2d(
+        prefs.getDouble(PrefsKeys.bumperOffsetX) ?? Defaults.bumperOffsetX,
+        prefs.getDouble(PrefsKeys.bumperOffsetY) ?? Defaults.bumperOffsetY,
+      ) {
+    _locations = [
+      Translation2d(
+        prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
+        prefs.getDouble(PrefsKeys.flModuleY) ?? Defaults.flModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.frModuleX) ?? Defaults.frModuleX,
+        prefs.getDouble(PrefsKeys.frModuleY) ?? Defaults.frModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.blModuleX) ?? Defaults.blModuleX,
+        prefs.getDouble(PrefsKeys.blModuleY) ?? Defaults.blModuleY,
+      ),
+      Translation2d(
+        prefs.getDouble(PrefsKeys.brModuleX) ?? Defaults.brModuleX,
+        prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY,
+      ),
+    ];
+    for (final featureJson
+        in prefs.getStringList(PrefsKeys.robotFeatures) ??
+            Defaults.robotFeatures) {
+      try {
+        final feature = Feature.fromJson(jsonDecode(featureJson));
+        if (feature != null) features.add(feature);
+      } catch (_) {
+        // Ignore malformed optional features in both the editor and exports.
+      }
+    }
+  }
+
+  void paintSimulation(
+    Canvas canvas,
+    PathSimulationSample sample,
+    FieldImage fieldImage,
+    double scale,
+    Color color,
+    Color outlineColor, {
+    bool showDetails = false,
+  }) {
+    final moduleCount = min(_locations.length, sample.moduleStates.length);
+    final modulePoses = <Pose2d>[
+      for (var index = 0; index < moduleCount; index++)
+        Pose2d(
+          sample.pose.translation +
+              _locations[index].rotateBy(sample.pose.rotation),
+          sample.pose.rotation + sample.moduleStates[index].angle,
+        ),
+    ];
+    PathPainterUtil.paintRobotModules(
+      modulePoses,
+      fieldImage,
+      scale,
+      canvas,
+      color,
+    );
+    PathPainterUtil.paintRobotOutline(
+      sample.pose,
+      fieldImage,
+      size,
+      bumperOffset,
+      scale,
+      canvas,
+      color,
+      outlineColor,
+      features,
+      showDetails: showDetails,
+    );
+  }
+}
 
 class PathPainterUtil {
+  static void paintTrace(
+    Canvas canvas,
+    PathSimulationResult route,
+    Color color,
+    double scale,
+    FieldImage fieldImage, {
+    bool skipChoreo = false,
+  }) {
+    Offset point(Pose2d pose) =>
+        pointToPixelOffset(pose.translation, scale, fieldImage);
+
+    Path? trace;
+    var drawing = false;
+    for (final sample in route.samples) {
+      final before = sample.stateBeforeJump;
+      if (drawing) {
+        final end = point(before?.pose ?? sample.pose);
+        trace!.lineTo(end.dx, end.dy);
+      }
+      // The editor draws recordings separately from simulated segments.
+      if (skipChoreo && sample.isChoreo) {
+        drawing = false;
+        continue;
+      }
+      if (!drawing || before != null) {
+        final position = point(sample.pose);
+        trace ??= Path();
+        trace.moveTo(position.dx, position.dy);
+      }
+      drawing = true;
+    }
+    if (trace == null) return;
+    canvas.drawPath(
+      trace,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
+  }
+
   static void paintRobotModules(
     List<Pose2d> modulePoses,
     FieldImage fieldImage,

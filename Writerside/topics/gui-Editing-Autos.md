@@ -40,3 +40,7 @@ Place the `.traj` file in the `choreo` folder inside your project's deploy direc
 **This is a preview only.** PPLib will not automatically follow the trajectory. Your [registered command](pplib-Named-Commands.md) must handle following it on the robot.
 
 The preview uses the file's positions, headings, and timestamps directly, starting at its first pose. The recorded duration replaces the preview delay. Click the filename to choose another trajectory or **Clear Choreo preview** to restore the saved delay. If the file is missing or invalid, the card shows a warning and playback uses the saved delay.
+
+## Export the simulation
+
+Use the eye icons to select the steps and branches you want to include. Click **Export Image** next to **Move to Other Side** to [save the preview as a PNG or animated WebP](gui-Editing-Paths.md#export-the-simulation). The PNG shows the start and end of each complete route. The animation includes command delays and selected Choreo trajectories.

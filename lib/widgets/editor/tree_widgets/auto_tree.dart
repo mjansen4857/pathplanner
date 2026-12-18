@@ -20,6 +20,7 @@ class AutoTree extends StatefulWidget {
   final Future<Map<String, PathSimulationResult>> Function()?
   onRefreshChoreoTrajectories;
   final ValueChanged<String?>? onNodeHovered;
+  final Widget? exportButton;
   final VoidCallback? onSideSwapped;
   final VoidCallback? onAutoChanged;
   final ChangeStack undoStack;
@@ -37,6 +38,7 @@ class AutoTree extends StatefulWidget {
     this.choreoTrajectories = const {},
     this.onRefreshChoreoTrajectories,
     this.onNodeHovered,
+    this.exportButton,
     this.onSideSwapped,
     this.onAutoChanged,
     this.onEditPathPressed,
@@ -66,48 +68,59 @@ class _AutoTreeState extends State<AutoTree> {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              FilledButton.icon(
-                key: const ValueKey('autoAddPathNode'),
-                onPressed: widget.allPathNames.isEmpty ? null : _addToolbarNode,
-                icon: const Icon(Icons.add),
-                label: const Text('Add Path'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                key: const ValueKey('autoAddExternalCommandNode'),
-                onPressed: _addExternalCommandNode,
-                style: FilledButton.styleFrom(
-                  backgroundColor: colorScheme.surfaceContainerHighest,
-                  foregroundColor: colorScheme.onSurface,
-                ),
-                icon: const Icon(Icons.add),
-                label: const Text('Add Command'),
-              ),
-              const SizedBox(width: 8),
-              if (warningMessages.isNotEmpty)
-                Tooltip(
-                  message: warningMessages.join('\n'),
-                  child: Semantics(
-                    label: warningMessages.join('. '),
-                    child: Row(
-                      key: const ValueKey('autoGraphWarnings'),
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.warning_amber_rounded,
-                          color: colorScheme.error,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${warningMessages.length} '
-                          '${warningMessages.length == 1 ? 'warning' : 'warnings'}',
-                        ),
-                      ],
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    FilledButton.icon(
+                      key: const ValueKey('autoAddPathNode'),
+                      onPressed: widget.allPathNames.isEmpty
+                          ? null
+                          : _addToolbarNode,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Path'),
                     ),
-                  ),
+                    FilledButton.icon(
+                      key: const ValueKey('autoAddExternalCommandNode'),
+                      onPressed: _addExternalCommandNode,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colorScheme.surfaceContainerHighest,
+                        foregroundColor: colorScheme.onSurface,
+                      ),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Command'),
+                    ),
+                    if (warningMessages.isNotEmpty)
+                      Tooltip(
+                        message: warningMessages.join('\n'),
+                        child: Semantics(
+                          label: warningMessages.join('. '),
+                          child: Row(
+                            key: const ValueKey('autoGraphWarnings'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                color: colorScheme.error,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  '${warningMessages.length} '
+                                  '${warningMessages.length == 1 ? 'warning' : 'warnings'}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              const Spacer(),
+              ),
+              ?widget.exportButton,
               IconButton(
                 tooltip: 'Move to Other Side',
                 onPressed: widget.onSideSwapped,

@@ -8,6 +8,7 @@ import 'package:pathplanner/pages/auto_editor_page.dart';
 import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
+import 'package:pathplanner/widgets/dialogs/simulation_export_dialog.dart';
 import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
 import 'package:pathplanner/widgets/editor/split_auto_editor.dart';
@@ -107,6 +108,57 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('auto export uses all selected preview routes together', (
+    tester,
+  ) async {
+    final routes = [_RecordingRoute(4), _RecordingRoute(6)];
+    final pending = Completer<List<PathSimulationResult>>();
+    await showEditor(
+      tester,
+      (ids) => ids.length == 3 ? pending.future : Future.value(const []),
+    );
+    final export = find.byKey(const ValueKey('exportSimulationButton'));
+    IconButton exportButton() => tester.widget(export);
+    expect(exportButton().onPressed, isNull);
+    expect(exportButton().tooltip, contains('eye'));
+    for (final id in ['start', 'left', 'right']) {
+      await tester.tap(preview(id));
+      await tester.pump();
+      await tester.pump();
+      expect(exportButton().onPressed, isNull);
+    }
+    pending.complete(routes);
+    await tester.pump();
+    expect(exportButton().tooltip, 'Export Image');
+    await tester.tap(export);
+    await tester.pump();
+    final dialog = tester.widget<SimulationExportDialog>(
+      find.byType(SimulationExportDialog),
+    );
+    expect(dialog.name, 'Preview');
+    expect(dialog.routes, routes);
+  });
+
+  testWidgets('auto export fits alongside warnings in a narrow graph', (
+    tester,
+  ) async {
+    await showEditor(tester, (_) async => const []);
+    await tester.tap(find.byKey(const ValueKey('autoAddExternalCommandNode')));
+    await tester.pump();
+    await tester.binding.setSurfaceSize(const Size(640, 360));
+    await tester.pump();
+    final export = find.byKey(const ValueKey('exportSimulationButton'));
+    final swap = find.widgetWithIcon(IconButton, Icons.swap_horiz);
+    for (final rightSide in [true, false]) {
+      expect(find.byKey(const ValueKey('autoGraphWarnings')), findsOneWidget);
+      expect(tester.getRect(export).right, tester.getRect(swap).left);
+      expect(tester.getCenter(export).dx > 320, rightSide);
+      expect(tester.takeException(), isNull);
+      await tester.tap(swap);
+      await tester.pump();
+    }
+  });
 
   testWidgets(
     'card controls follow selection and ignore results after clearing',

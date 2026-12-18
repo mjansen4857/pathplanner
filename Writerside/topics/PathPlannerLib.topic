@@ -8,48 +8,31 @@
     <section-starting-page>
         <title>PathPlannerLib</title>
         <description>
-            PathPlanner's powerful robot-side vendor library
+            Run paths and autos on a four-module swerve drivetrain. Core provides graph execution, pathfinding,
+            and swerve setpoints in Java and C++. The command builders connect Core to WPILib Commands V2
+            in either language or Commands V3 in Java.
         </description>
 
         <spotlight>
-            <a href="pplib-Getting-Started.md" type="start" summary="Install and start running auto routines">Getting
-                started</a>
-            <a href="https://github.com/mjansen4857/pathplanner/tree/main/examples" type="development"
-               summary="Basic projects with a simulated swerve drive using AutoBuilder and pathfinding">Example
-                Projects</a>
+            <a href="pplib-Getting-Started.md" type="start" summary="Choose the vendordeps for your robot project">Install PathPlannerLib</a>
+            <a href="pplib-Configure-a-Swerve-Drive.md" type="development" summary="Connect odometry, module measurements, and setpoint output">Configure a swerve drive</a>
         </spotlight>
 
         <primary>
-            <title>Basic Examples</title>
-            <a href="pplib-Named-Commands.md" summary="Register named commands for use with autos and event markers">Named
-                Commands</a>
-            <a href="pplib-Build-an-Auto.md" summary="Configure and use AutoBuilder to build full autonomous routines">Build
-                an Auto</a>
-            <a href="pplib-Follow-a-Single-Path.md" summary="Follow a single path without building a full auto">Follow a
-                Single Path</a>
-            <a href="pplib-Create-a-Path-On-the-fly.md"
-               summary="Create new paths at runtime given a list of field positions">On-the-fly Paths</a>
-            <a href="pplib-Path-Groups.md"
-               summary="Get a list of paths from an auto file for building auto command groups manually">Path
-                Groups</a>
-            <a href="pplib-Custom-Logging.md"
-               summary="Set custom logging callbacks that will be used by built-in path following commands. This can be used for things like putting the active path on a Field2d widget">Logging</a>
+            <title>Run a routine</title>
+            <a href="pplib-Follow-a-Single-Path.md" summary="Drive a saved path from the robot's current pose">Follow a single path</a>
+            <a href="pplib-Build-an-Auto.md" summary="Load an auto, set its starting pose policy, and schedule it">Build an auto</a>
+            <a href="pplib-Simulate-the-Example.md" summary="Watch a pickup routine and try a conditional branch">Run the example in simulation</a>
+            <a href="pplib-Named-Commands.md" summary="Supply a robot command for an external node">Register external commands</a>
+            <a href="pplib-Branch-Conditions.md" summary="Select a branch from live robot state">Bind branch conditions</a>
+            <a href="pplib-Triggers.md" summary="React to events on nodes and branches">Bind event triggers</a>
         </primary>
-
         <secondary>
-            <title>Advanced features</title>
-            <a href="pplib-Triggers.md"
-               summary="Bind commands to triggers tied to a variety of events">Triggers</a>
-            <a href="pplib-Swerve-Setpoint-Generator.md"
-               summary="Generate swerve setpoints that respect individual module kinematic, torque, and friction limits">Swerve
-                Setpoint Generator</a>
-            <a href="pplib-Pathfinding.md"
-               summary="Generate and follow paths from anywhere to anywhere on the field, and avoid obstacles along the way">Pathfinding</a>
-            <a href="pplib-Choreo-Interop.md" summary="Use PathPlannerLib to follow Choreo trajectories">Choreo
-                Interop</a>
-            <a href="pplib-Override-Feedback.md"
-               summary="Override the feedback while path following to aim at game pieces or scoring locations">Feedback
-                Override</a>
+            <title>Work with Core</title>
+            <a href="pplib-Create-a-Path-On-the-fly.md" summary="Build waypoints, forks, and merges in robot code">Create a path in code</a>
+            <a href="pplib-Pathfinding.md" summary="Plan around obstacles to a pose or the start of a path">Pathfinding</a>
+            <a href="pplib-Swerve-Setpoint-Generator.md" summary="Calculate achievable module states for a requested velocity">Generate swerve setpoints</a>
+            <a href="pplib-Telemetry.md" summary="Read measured and commanded motion over NetworkTables">Robot telemetry</a>
         </secondary>
     </section-starting-page>
 

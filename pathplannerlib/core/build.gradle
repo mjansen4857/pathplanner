@@ -1,0 +1,50 @@
+import org.wpilib.toolchain.NativePlatforms
+
+apply from: rootProject.file('config.gradle')
+
+dependencies {
+    api 'com.google.code.gson:gson:2.13.1'
+    api "org.wpilib.wpimath:wpimath-java:$wpilibVersion"
+    api "org.wpilib.wpiunits:wpiunits-java:$wpilibVersion"
+    api "org.wpilib.wpilibj:wpilibj-java:$wpilibVersion"
+    api "org.wpilib.ntcore:ntcore-java:$wpilibVersion"
+    api "org.wpilib.wpiutil:wpiutil-java:$wpilibVersion"
+    api "org.wpilib.hal:hal-java:$wpilibVersion"
+    api "org.wpilib.tunables:tunables-java:$wpilibVersion"
+    api "org.wpilib.telemetry:telemetry-java:$wpilibVersion"
+    implementation 'org.ejml:ejml-java9module:0.46.0'
+    implementation 'us.hebi.quickbuf:quickbuf-runtime:1.4'
+    runtimeOnly "org.wpilib.datalog:datalog-java:$wpilibVersion"
+    runtimeOnly "org.wpilib.wpinet:wpinet-java:$wpilibVersion"
+}
+
+// Java tests load WPILib through JNI. They can run independently of the native toolchain.
+configurations.create('testJni') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    [
+        'wpiutil',
+        'wpinet',
+        'ntcore',
+        'datalog',
+        'hal',
+        'wpimath',
+        'telemetry',
+        'tunables'
+    ].each { lib ->
+        testJni "org.wpilib.${lib}:${lib}-cpp:${wpilibVersion}:${NativePlatforms.desktop}@zip"
+    }
+}
+tasks.register('extractTestJni', Sync) {
+    from {
+        configurations.testJni.collect {
+            zipTree(it)
+        }
+    }
+    include '**/shared/*'
+    eachFile { path = name }
+    includeEmptyDirs = false
+    into layout.buildDirectory.dir('testJni')
+}

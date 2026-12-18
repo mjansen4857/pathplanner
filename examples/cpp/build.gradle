@@ -1,40 +1,44 @@
 plugins {
     id "cpp"
     id "google-test-test-suite"
-    id "edu.wpi.first.GradleRIO" version "2025.1.1"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-8"
 }
 
-// Define my targets (RoboRIO) and artifacts (deployable files)
+// Define my targets (SystemCore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
 deploy {
     targets {
-        roborio(getTargetTypeClass('RoboRIO')) {
+        systemcore(getTargetTypeClass('SystemCore')) {
             // Team number is loaded either from the .wpilib/wpilib_preferences.json
             // or from command line. If not found an exception will be thrown.
             // You can use getTeamOrDefault(team) instead of getTeamNumber if you
             // want to store a team number in this file.
-            team = project.frc.getTeamNumber()
-            debug = project.frc.getDebugOrDefault(false)
+            team = project.wpilib.getTeamNumber()
+            // Use the default systemcore host name. This must be called after setting team
+            // as happens on the line above
+            useDefaultSystemcoreHostName()
+            debug = project.wpilib.getDebugOrDefault(false)
 
             artifacts {
                 // First part is artifact name, 2nd is artifact type
                 // getTargetTypeClass is a shortcut to get the class type using a string
 
-                frcCpp(getArtifactTypeClass('FRCNativeArtifact')) {
+                wpilibCpp(getArtifactTypeClass('WPILibNativeArtifact')) {
                 }
 
                 // Static files artifact
-                frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                wpilibStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
                     files = project.fileTree('src/main/deploy')
-                    directory = '/home/lvuser/deploy'
-                    deleteOldFiles = true
+                    directory = '/home/systemcore/deploy'
+                    deleteOldFiles = false // Change to true to delete files on SystemCore that no
+                                           // longer exist in deploy directory of this project
                 }
             }
         }
     }
 }
 
-def deployArtifact = deploy.targets.roborio.artifacts.frcCpp
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibCpp
 
 // Set this to true to enable desktop support.
 def includeDesktopSupport = true
@@ -47,10 +51,18 @@ wpi.sim.addGui().defaultEnabled = true
 // Enable DS but not by default
 wpi.sim.addDriverstation()
 
+// In the checkout, compile PathPlanner alongside the robot. Release CI uses the vendordeps.
+def localLibrary = file('../../pathplannerlib')
+def useLocalLibrary = new File(localLibrary, 'settings.gradle').isFile() &&
+    !providers.gradleProperty('pathplannerRepo').isPresent()
+def nativeSourceRoots = useLocalLibrary ?
+    ['core', 'commandsV2'].collect { new File(localLibrary, "${it}/src/main/native") } : []
+def ignoredVendors = (useLocalLibrary ? ['PathPlannerLibCore', 'PathPlannerLibCommandsV2'] : []) as String[]
+
 model {
     components {
-        frcUserProgram(NativeExecutableSpec) {
-            targetPlatform wpi.platforms.roborio
+        wpilibUserProgram(NativeExecutableSpec) {
+            targetPlatform wpi.platforms.systemcore
             if (includeDesktopSupport) {
                 targetPlatform wpi.platforms.desktop
             }
@@ -58,10 +70,12 @@ model {
             sources.cpp {
                 source {
                     srcDir 'src/main/cpp'
+                    nativeSourceRoots.each { srcDir new File(it, 'cpp') }
                     include '**/*.cpp', '**/*.cc'
                 }
                 exportedHeaders {
                     srcDir 'src/main/include'
+                    nativeSourceRoots.each { srcDir new File(it, 'include') }
                 }
             }
 
@@ -74,13 +88,13 @@ model {
             // Enable simulation for this component
             wpi.sim.enable(it)
             // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
-            wpi.cpp.vendor.cpp(it)
+            wpi.cpp.vendor.cpp(it, ignoredVendors)
             wpi.cpp.deps.wpilib(it)
         }
     }
     testSuites {
-        frcUserProgramTest(GoogleTestTestSuiteSpec) {
-            testing $.components.frcUserProgram
+        wpilibUserProgramCatch2Test(GoogleTestTestSuiteSpec) {
+            testing $.components.wpilibUserProgram
 
             sources.cpp {
                 source {
@@ -92,9 +106,18 @@ model {
             // Enable run tasks for this component
             wpi.cpp.enableExternalTasks(it)
 
-            wpi.cpp.vendor.cpp(it)
+            wpi.cpp.vendor.cpp(it, ignoredVendors)
             wpi.cpp.deps.wpilib(it)
-            wpi.cpp.deps.googleTest(it)
+            wpi.cpp.deps.catch2(it)
         }
+    }
+}
+
+// CI resolves the staged release built from this checkout.
+if (providers.gradleProperty('pathplannerRepo').isPresent()) {
+    def staged = repositories.maven { url = uri(providers.gradleProperty('pathplannerRepo').get()) }
+    repositories.exclusiveContent {
+        forRepositories(staged)
+        filter { includeGroup 'com.pathplanner.lib' }
     }
 }

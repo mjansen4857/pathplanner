@@ -1,319 +1,61 @@
-# Follow a Single Path
+# Follow a single path
 
-## Using AutoBuilder
+Use `followPath` to run one path in autonomous or teleop. The command starts at the robot's measured pose and drives toward the root waypoint.
 
-The easiest way to create a command to follow a single path is by using AutoBuilder.
+## Load and follow a saved path
 
-> **Note**
->
-> You must have previously configured AutoBuilder in order to use this option.
-> See [Build an Auto](pplib-Build-an-Auto.md)
->
-{style="note"}
+The path named `Pickup` deploys as `pathplanner/paths/Pickup.path`. Pass only `Pickup` to the loader. Register any branch conditions before calling `followPath`. Create `builder` once during robot setup, after initializing the drivetrain. [Drivetrain setup](pplib-Configure-a-Swerve-Drive.md).
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+<tabs>
+<tab title="Java Commands V2">
 
-```Java
-public class RobotContainer {
-  public Command getAutonomousCommand() {
-    try{
-        // Load the path you want to follow using its name in the GUI
-        PathPlannerPath path = PathPlannerPath.fromPathFile("Example Path");
-        
-        // Create a path following command using AutoBuilder. This will also trigger event markers.
-        return AutoBuilder.followPath(path);
-    } catch (Exception e) {
-        DriverStation.reportError("Big oops: " + e.getMessage(), e.getStackTrace());
-        return Commands.none();
-    }
-  }
-}
+```java
+var builder = new PathPlannerCommands(
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    drivetrain);       // Subsystem the scheduler reserves for driving
+var pickup = PathPlannerPath.fromPathFile("Pickup");
+var command = builder.followPath(pickup);
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/path/PathPlannerPath.h>
-#include <pathplanner/lib/auto/AutoBuilder.h>
-
-using namespace pathplanner;
-
-frc2::CommandPtr RobotContainer::getAutonomousCommand(){
-    // Load the path you want to follow using its name in the GUI
-    auto path = PathPlannerPath::fromPathFile("Example Path");
-
-    // Create a path following command using AutoBuilder. This will also trigger event markers.
-    return AutoBuilder::followPath(path);
-}
+```c++
+pathplanner::PathPlannerCommands builder{
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    {&drivetrain}};    // Subsystem the scheduler reserves for driving
+auto pickup = pathplanner::PathPlannerPath::fromPathFile("Pickup");
+auto command = builder.followPath(pickup);
 ```
 
 </tab>
-<tab title="Python" group-key="python">
+<tab title="Java Commands V3">
 
-```Python
-from pathplannerlib.path import PathPlannerPath
-from pathplannerlib.auto import AutoBuilder
-
-def getAutonomousCommand():
-    # Load the path you want to follow using its name in the GUI
-    path = PathPlannerPath.fromPathFile('Example Path')
-
-    # Create a path following command using AutoBuilder. This will also trigger event markers.
-    return AutoBuilder.followPath(path);
+```java
+var builder = new PathPlannerCommands(
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    drivetrain);       // WPILib Mechanism shared by your driving commands
+var pickup = PathPlannerPath.fromPathFile("Pickup");
+var command = builder.followPath(pickup);
 ```
 
 </tab>
 </tabs>
 
-## Manually Create Path Following Commands
+Schedule `command` with your command scheduler or bind it to a controller button. At initialization the follower samples the alliance flip setting, measured pose, chassis velocities and module states. To compute a route around obstacles on the approach to the root, see [Pathfinding](pplib-Pathfinding.md).
 
-### Holonomic (Swerve)
+## How the robot chooses its target
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+A **Pose** waypoint requests its saved heading. A **Translation** waypoint holds the heading measured when it becomes the target. A **Point Towards** waypoint tracks the bearing from the robot's current position to the specified field point, plus its rotation offset. Its unprofiled option applies rotation feedback directly.
 
-```Java
-public class DriveSubsystem extends SubsystemBase {
-  // Assuming this is a method in your drive subsystem
-  public Command followPathCommand(String pathName) {
-    try{
-        PathPlannerPath path = PathPlannerPath.fromPathFile(pathName);
-    
-        return new FollowPathCommand(
-                path,
-                this::getPose, // Robot pose supplier
-                this::getRobotRelativeSpeeds, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-                this::drive, // Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-                new PPHolonomicDriveController( // PPHolonomicController is the built in path following controller for holonomic drive trains
-                        new PIDConstants(5.0, 0.0, 0.0), // Translation PID constants
-                        new PIDConstants(5.0, 0.0, 0.0) // Rotation PID constants
-                ),
-                Constants.robotConfig, // The robot configuration
-                () -> {
-                  // Boolean supplier that controls when the path will be mirrored for the red alliance
-                  // This will flip the path being followed to the red side of the field.
-                  // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-    
-                  var alliance = DriverStation.getAlliance();
-                  if (alliance.isPresent()) {
-                    return alliance.get() == DriverStation.Alliance.Red;
-                  }
-                  return false;
-                },
-                this // Reference to this subsystem to set requirements
-        );
-    } catch (Exception e) {
-        DriverStation.reportError("Big oops: " + e.getMessage(), e.getStackTrace());
-        return Commands.none();
-    }
-  }
-}
-```
+Set translation, cross-track, and rotation PID gains once on your drivetrain to use them for every path command. [Tune path following](pplib-Configure-a-Swerve-Drive.md#tune-path-following).
 
-</tab>
-<tab title="C++" group-key="cpp">
+On each update, the follower checks the active waypoint's outgoing branches in their saved order and takes the first eligible one.
 
-```C++
-#include <pathplanner/lib/commands/FollowPathCommand.h>
-#include <pathplanner/lib/controllers/PPHolonomicDriveController.h>
+- A **Distance** branch becomes eligible inside its handoff radius or when the robot's projected progress along the incoming segment passes the corresponding threshold. The handoff distance is measured relative to the waypoint the robot is leaving.
+- A **Condition** branch becomes eligible as soon as its registered Boolean supplier returns true. This can change the target before the robot reaches the waypoint. See [Branch conditions](pplib-Branch-Conditions.md).
 
-using namespace pathplanner;
-
-// Assuming this is a method in your drive subsystem
-frc2::CommandPtr  DriveSubsystem::followPathCommand(std::string pathName){
-    auto path = PathPlannerPath::fromPathFile(pathName);
-
-    return FollowPathCommand(
-        path,
-        [this](){ return getPose(); }, // Robot pose supplier
-        [this](){ return getRobotRelativeSpeeds(); }, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-        [this](frc::ChassisSpeeds speeds, DriveFeedforwards feedforwards){ driveRobotRelative(speeds); }, // Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-        PPHolonomicDriveController( // PPHolonomicController is the built in path following controller for holonomic drive trains
-            PIDConstants(5.0, 0.0, 0.0), // Translation PID constants
-            PIDConstants(5.0, 0.0, 0.0) // Rotation PID constants
-        ),
-        Constants::robotConfig, // The robot configuration
-        []() {
-            // Boolean supplier that controls when the path will be mirrored for the red alliance
-            // This will flip the path being followed to the red side of the field.
-            // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-
-            auto alliance = DriverStation::GetAlliance();
-            if (alliance) {
-                return alliance.value() == DriverStation::Alliance::kRed;
-            }
-            return false;
-        },
-        { this } // Reference to this subsystem to set requirements
-    ).ToPtr();
-}
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.path import PathPlannerPath
-from pathplannerlib.commands import FollowPathCommand
-from pathplannerlib.controller import PPHolonomicDriveController
-
-# Assuming this is a method in your drive subsystem
-def followPathCommand(pathName: str):
-    path = PathPlannerPath.fromPathFile(pathName)
-
-    return FollowPathCommand(
-        path,
-        self.getPose, # Robot pose supplier
-        self.getRobotRelativeSpeeds, # ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-        self.driveRobotRelative, # Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-        PPHolonomicDriveController( # PPHolonomicController is the built in path following controller for holonomic drive trains
-            PIDConstants(5.0, 0.0, 0.0), # Translation PID constants
-            PIDConstants(5.0, 0.0, 0.0) # Rotation PID constants
-        ),
-        Constants.robotConfig, # The robot configuration
-        self.shouldFlipPath, # Supplier to control path flipping based on alliance color
-        self # Reference to this subsystem to set requirements
-    )
-
-def shouldFlipPath():
-    # Boolean supplier that controls when the path will be mirrored for the red alliance
-    # This will flip the path being followed to the red side of the field.
-    # THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-    return DriverStation.getAlliance() == DriverStation.Alliance.kRed
-```
-
-</tab>
-</tabs>
-
-### LTV (Differential)
-
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
-
-```Java
-public class DriveSubsystem extends SubsystemBase {
-  // Assuming this is a method in your drive subsystem
-  public Command followPathCommand(String pathName) {
-    try{
-        PathPlannerPath path = PathPlannerPath.fromPathFile(pathName);
-    
-        return new FollowPathCommand(
-                path,
-                this::getPose, // Robot pose supplier
-                this::getRobotRelativeSpeeds, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-                this::drive, // Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-                new PPLTVController(0.02), // PPLTVController is the built in path following controller for differential drive trains
-                Constants.robotConfig, // The robot configuration
-                () -> {
-                  // Boolean supplier that controls when the path will be mirrored for the red alliance
-                  // This will flip the path being followed to the red side of the field.
-                  // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-    
-                  var alliance = DriverStation.getAlliance();
-                  if (alliance.isPresent()) {
-                    return alliance.get() == DriverStation.Alliance.Red;
-                  }
-                  return false;
-                },
-                this // Reference to this subsystem to set requirements
-        );
-    } catch (Exception e) {
-        DriverStation.reportError("Big oops: " + e.getMessage(), e.getStackTrace());
-        return Commands.none();
-    }
-  }
-}
-```
-
-</tab>
-<tab title="C++" group-key="cpp">
-
-```C++
-#include <pathplanner/lib/commands/FollowPathCommand.h>
-#include <pathplanner/lib/controllers/PPLTVController.h>
-
-using namespace pathplanner;
-
-// Assuming this is a method in your drive subsystem
-frc2::CommandPtr  DriveSubsystem::followPathCommand(std::string pathName){
-    auto path = PathPlannerPath::fromPathFile(pathName);
-
-    return FollowPathCommand(
-        path,
-        [this](){ return getPose(); }, // Robot pose supplier
-        [this](){ return getRobotRelativeSpeeds(); }, // ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-        [this](frc::ChassisSpeeds speeds, DriveFeedforwards feedforwards){ driveRobotRelative(speeds); }, // Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-        PPLTVController(0.02_s), // PPLTVController is the built in path following controller for differential drive trains
-        Constants::robotConfig, // The robot configuration
-        []() {
-            // Boolean supplier that controls when the path will be mirrored for the red alliance
-            // This will flip the path being followed to the red side of the field.
-            // THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-
-            auto alliance = DriverStation::GetAlliance();
-            if (alliance) {
-                return alliance.value() == DriverStation::Alliance::kRed;
-            }
-            return false;
-        },
-        { this } // Reference to this subsystem to set requirements
-    ).ToPtr();
-}
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.path import PathPlannerPath
-from pathplannerlib.commands import FollowPathCommand
-from pathplannerlib.controller import PPLTVController
-
-# Assuming this is a method in your drive subsystem
-def followPathCommand(pathName: str):
-    path = PathPlannerPath.fromPathFile(pathName)
-
-    return FollowPathCommand(
-        path,
-        self.getPose, # Robot pose supplier
-        self.getRobotRelativeSpeeds, # ChassisSpeeds supplier. MUST BE ROBOT RELATIVE
-        self.driveRobotRelative, # Method that will drive the robot given ROBOT RELATIVE ChassisSpeeds, AND feedforwards
-        PPLTVController(0.02), # PPLTVController is the built in path following controller for differential drive trains
-        Constants.robotConfig, # The robot configuration
-        self.shouldFlipPath, # Supplier to control path flipping based on alliance color
-        self # Reference to this subsystem to set requirements
-    )
-
-def shouldFlipPath():
-    # Boolean supplier that controls when the path will be mirrored for the red alliance
-    # This will flip the path being followed to the red side of the field.
-    # THE ORIGIN WILL REMAIN ON THE BLUE SIDE
-    return DriverStation.getAlliance() == DriverStation.Alliance.kRed
-```
-
-</tab>
-</tabs>
-
-## Java Warmup
-
-> **Warning**
->
-> Due to the nature of how Java works, the first run of a path following command could have a significantly higher delay
-> compared with subsequent runs, as all the classes involved will need to be loaded.
->
-> To help alleviate this issue, you can run a warmup command in the background when code starts.
->
-> This command will not control your robot, it will simply run through a full path following command to warm up the
-> library.
->
-{style="warning"}
-
-```Java
-public void robotInit() {
-  // ... all other robot initialization
-
-  FollowPathCommand.warmupCommand().schedule();
-}
-```
+At a waypoint with no outgoing branches, the path finishes when the robot is within both its position and heading tolerances. When the command finishes or is interrupted, it requests zero wheel speeds and drive feedforwards while preserving the measured steering angles.

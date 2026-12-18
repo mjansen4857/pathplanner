@@ -1,116 +1,85 @@
-# Create a Path On-the-fly
+# Create a path in robot code
 
-You can create a PathPlannerPath on-the-fly using the available constructors, however, there is a simplified constructor
-and a helper method available that makes doing so a lot easier.
+Use `PathPlannerPath.startAt` in Java or `PathPlannerPath::startAt` in C++ to choose a root waypoint in field-center coordinates. The Java examples use the nested `PathPlannerPath.PathNode` and `PathPlannerPath.PathBranch` types. C++ types are in the `pathplanner` namespace. Append waypoints in travel order and call `build()` to get a path. Pass the returned object to the builder’s `followPath` method as shown in [Follow a single path](pplib-Follow-a-Single-Path.md).
 
-> **Warning**
->
-> The `waypointsFromPoses` method required that the rotation component of each pose is the **direction of travel**, not
-> the
-> rotation of a swerve chassis.
->
-> To set the rotation the path should end with, use the `GoalEndState`.
->
-{style="warning"}
+## Build a waypoint chain
 
-> **Note**
->
-> If the coordinates you are using are already correct for the current alliance, make sure to set the `preventFlipping`
-> boolean to true for the path so that it will not be flipped.
->
-{style="note"}
+This route starts at a translation waypoint, drives through a second translation waypoint, then finishes at a pose facing zero degrees. The 0.6 m handoff on the middle waypoint lets the robot turn toward the finish as it approaches that waypoint.
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+<tabs>
+<tab title="Java">
 
-```Java
-// Create a list of waypoints from poses. Each pose represents one waypoint. 
-// The rotation component of the pose should be the direction of travel. Do not use holonomic rotation.
-List<Waypoint> waypoints = PathPlannerPath.waypointsFromPoses(
-        new Pose2d(1.0, 1.0, Rotation2d.fromDegrees(0)),
-        new Pose2d(3.0, 1.0, Rotation2d.fromDegrees(0)),
-        new Pose2d(5.0, 3.0, Rotation2d.fromDegrees(90))
-);
-
-PathConstraints constraints = new PathConstraints(3.0, 3.0, 2 * Math.PI, 4 * Math.PI); // The constraints for this path.
-// PathConstraints constraints = PathConstraints.unlimitedConstraints(12.0); // You can also use unlimited constraints, only limited by motor torque and nominal battery voltage
-
-// Create the path using the waypoints created above
-PathPlannerPath path = new PathPlannerPath(
-        waypoints,
-        constraints,
-        null, // The ideal starting state, this is only relevant for pre-planned paths, so can be null for on-the-fly paths.
-        new GoalEndState(0.0, Rotation2d.fromDegrees(-90)) // Goal end state. You can set a holonomic rotation here. If using a differential drivetrain, the rotation will have no effect.
-);
-
-// Prevent the path from being flipped if the coordinates are already correct
-path.preventFlipping = true;
+```java
+var path = PathPlannerPath.startAt(PathNode.translation(-6, 0))
+    .withWaypoint(PathNode.translation(-4, 0), 0.6)
+    .withWaypoint(PathNode.pose(-2, 1, Rotation2d.ZERO))
+    .build();
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++">
 
-```C++
-#include <pathplanner/lib/path/PathPlannerPath.h>
-
-using namespace pathplanner;
-
-
-// Create a vector of waypoints from poses. Each pose represents one waypoint. 
-// The rotation component of the pose should be the direction of travel. Do not use holonomic rotation.
-std::vector<frc::Pose2d> poses{
-    frc::Pose2d(1.0_m, 1.0_m, frc::Rotation2d(0_deg)),
-    frc::Pose2d(3.0_m, 1.0_m, frc::Rotation2d(0_deg)),
-    frc::Pose2d(5.0_m, 3.0_m, frc::Rotation2d(90_deg))
-};
-std::vector<Waypoint> waypoints = PathPlannerPath::waypointsFromPoses(poses);
-
-PathConstraints constraints(3.0_mps, 3.0_mps_sq, 360_deg_per_s, 720_deg_per_s_sq); // The constraints for this path.
-// PathConstraints constraints = PathConstraints::unlimitedConstraints(12_V); // You can also use unlimited constraints, only limited by motor torque and nominal battery voltage
-
-// Create the path using the waypoints created above
-// We make a shared pointer here since the path following commands require a shared pointer
-auto path = std::make_shared<PathPlannerPath>(
-    waypoints,
-    constraints,
-    std::nullopt, // The ideal starting state, this is only relevant for pre-planned paths, so can be nullopt for on-the-fly paths.
-    GoalEndState(0.0_mps, frc::Rotation2d(-90_deg)) // Goal end state. You can set a holonomic rotation here. If using a differential drivetrain, the rotation will have no effect.
-);
-
-// Prevent the path from being flipped if the coordinates are already correct
-path->preventFlipping = true;
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.path import PathPlannerPath, PathConstraints, GoalEndState
-from wpimath.geometry import Pose2d, Rotation2d
-import math
-
-# Create a list of waypoints from poses. Each pose represents one waypoint. 
-# The rotation component of the pose should be the direction of travel. Do not use holonomic rotation.
-waypoints = PathPlannerPath.waypointsFromPoses(
-    Pose2d(1.0, 1.0, Rotation2d.fromDegrees(0)),
-    Pose2d(3.0, 1.0, Rotation2d.fromDegrees(0)),
-    Pose2d(5.0, 3.0, Rotation2d.fromDegrees(90))
-)
-
-constraints = PathConstraints(3.0, 3.0, 2 * math.pi, 4 * math.pi) # The constraints for this path.
-# constraints = PathConstraints.unlimitedConstraints(12.0) # You can also use unlimited constraints, only limited by motor torque and nominal battery voltage
-
-# Create the path using the waypoints created above
-path = new PathPlannerPath(
-    waypoints,
-    constraints,
-    None, # The ideal starting state, this is only relevant for pre-planned paths, so can be None for on-the-fly paths.
-    GoalEndState(0.0, Rotation2d.fromDegrees(-90)) # Goal end state. You can set a holonomic rotation here. If using a differential drivetrain, the rotation will have no effect.
-)
-
-# Prevent the path from being flipped if the coordinates are already correct
-path.preventFlipping = True;
+```c++
+auto path = PathPlannerPath::startAt(PathNode::translation(-6_m, 0_m))
+    .withWaypoint(PathNode::translation(-4_m, 0_m), 0.6_m)
+    .withWaypoint(PathNode::pose(-2_m, 1_m, {}))
+    .build();
 ```
 
 </tab>
 </tabs>
+
+The optional distance on `withWaypoint` applies when **leaving the appended waypoint**. The default handoff is 0.25 m. A leaf finishes using its own position and heading tolerances, which default to 0.1 m and 2 degrees. Use `withEndTolerance` on the leaf to change them.
+
+To aim at a location while driving, use `PathNode.pointTowards(x, y, target)` in Java or `PathNode::pointTowards(x, y, target)` in C++. The target is a field position. An optional rotation offset lets a mechanism on the side or rear of the robot face it. Chain `withMaxVelocity` on a node to limit its approach speed.
+
+If your code already supplies a collection of `Waypoint` objects, `PathPlannerPath.fromWaypoints` (C++ `PathPlannerPath::fromWaypoints`) builds a linear path with a common handoff distance.
+
+## Add a fork and merge
+
+Keep the fork and finish nodes in variables. Attach a route for each alternative with `withBranch`, in priority order. In this example, a live `TakeLeft` condition selects the upper route. If it stays false until the robot reaches the fork's handoff distance, the lower route becomes eligible. Both routes end at the same node.
+
+<tabs>
+<tab title="Java">
+
+```java
+var fork = PathNode.translation(-4, 0);
+var finish = PathNode.pose(-1, 0, Rotation2d.ZERO);
+var path = PathPlannerPath.startAt(PathNode.translation(-6, 0))
+    .withWaypoint(fork)
+    .withBranch(PathBranch.from(fork).to(PathNode.translation(-2, 1))
+        .withCondition("TakeLeft")
+
+        .withWaypoint(finish))
+    .withBranch(PathBranch.from(fork).to(PathNode.translation(-2, -1))
+        .withHandoffDistance(0.3)
+        .withWaypoint(finish))
+    .build();
+```
+
+</tab>
+<tab title="C++">
+
+```c++
+auto fork = PathNode::translation(-4_m, 0_m);
+auto finish = PathNode::pose(-1_m, 0_m, {});
+auto path = PathPlannerPath::startAt(PathNode::translation(-6_m, 0_m))
+    .withWaypoint(fork)
+    .withBranch(PathBranch::from(fork).to(PathNode::translation(-2_m, 1_m))
+        .withCondition("TakeLeft")
+
+        .withWaypoint(finish))
+    .withBranch(PathBranch::from(fork).to(PathNode::translation(-2_m, -1_m))
+        .withHandoffDistance(0.3_m)
+        .withWaypoint(finish))
+    .build();
+```
+
+</tab>
+</tabs>
+
+On a branch chain, `withCondition` and `withHandoffDistance` set the transition for the most recently added segment. Register `TakeLeft` before scheduling the path. See [Branch conditions](pplib-Branch-Conditions.md).
+
+To attach an event to a segment, use `withEventAt`. To hold an event true while a waypoint is the target, use `withEventOnTarget` on the node. See [Event triggers](pplib-Triggers.md).
+
+Each executable path has one root and directed branches without cycles. Reuse a node to merge alternative routes. To revisit the same field position later on one route, create a new node at those coordinates.

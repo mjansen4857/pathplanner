@@ -1,0 +1,41 @@
+{
+  "version": "2027.1",
+  "nodes": [
+    {
+      "id": "longEnd",
+      "waypoint": {"type": "translation", "position": {"x": 0.3, "y": 0.4}, "maxVelocity": 3},
+      "editorPosition": {"x": 300, "y": 400},
+      "endTolerance": {"distanceMeters": 0.01, "angleDegrees": 2}
+    },
+    {
+      "id": "shortTurn",
+      "waypoint": {"type": "translation", "position": {"x": 0, "y": 0.1}, "maxVelocity": 3},
+      "editorPosition": {"x": 0, "y": 100},
+      "endTolerance": {"distanceMeters": 0.01, "angleDegrees": 2}
+    },
+    {
+      "id": "fork",
+      "waypoint": {"type": "translation", "position": {"x": 0, "y": 0}, "maxVelocity": 3},
+      "editorPosition": {"x": 0, "y": 0},
+      "endTolerance": {"distanceMeters": 0.01, "angleDegrees": 2}
+    },
+    {
+      "id": "shortEnd",
+      "waypoint": {"type": "translation", "position": {"x": 0.1, "y": 0.1}, "maxVelocity": 3},
+      "editorPosition": {"x": 100, "y": 100},
+      "endTolerance": {"distanceMeters": 0.01, "angleDegrees": 2}
+    },
+    {
+      "id": "longTurn",
+      "waypoint": {"type": "translation", "position": {"x": 0.3, "y": 0}, "maxVelocity": 3},
+      "editorPosition": {"x": 300, "y": 0},
+      "endTolerance": {"distanceMeters": 0.01, "angleDegrees": 2}
+    }
+  ],
+  "branches": [
+    {"id": "takeLong", "sourceId": "fork", "targetId": "longTurn", "transition": {"type": "distance", "distanceMeters": 0}},
+    {"id": "takeShort", "sourceId": "fork", "targetId": "shortTurn", "transition": {"type": "condition", "conditionName": "shortcut", "previewDistanceMeters": 0}},
+    {"id": "finishLong", "sourceId": "longTurn", "targetId": "longEnd", "transition": {"type": "distance", "distanceMeters": 0}},
+    {"id": "finishShort", "sourceId": "shortTurn", "targetId": "shortEnd", "transition": {"type": "distance", "distanceMeters": 0}}
+  ]
+}

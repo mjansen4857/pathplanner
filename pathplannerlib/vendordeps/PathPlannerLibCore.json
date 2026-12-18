@@ -1,0 +1,38 @@
+{
+  "fileName": "PathPlannerLibCore.json",
+  "name": "PathPlannerLibCore",
+  "version": "0.0.0",
+  "uuid": "7a71b198-cc55-4241-808c-5d64bc4c5744",
+  "wpilibYear": "2027_alpha7",
+  "mavenUrls": [
+    "https://3015rangerrobotics.github.io/pathplannerlib/repo"
+  ],
+  "jsonUrl": "https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json",
+  "javaDependencies": [
+    {
+      "groupId": "com.pathplanner.lib",
+      "artifactId": "PathPlannerLibCore-java",
+      "version": "0.0.0"
+    }
+  ],
+  "jniDependencies": [],
+  "cppDependencies": [
+    {
+      "groupId": "com.pathplanner.lib",
+      "artifactId": "PathPlannerLibCore-cpp",
+      "version": "0.0.0",
+      "libName": "PathPlannerLibCore",
+      "headerClassifier": "headers",
+      "sourcesClassifier": "sources",
+      "sharedLibrary": false,
+      "skipInvalidPlatforms": true,
+      "binaryPlatforms": [
+        "linuxsystemcore",
+        "linuxx86-64",
+        "linuxarm64",
+        "osxuniversal",
+        "windowsx86-64"
+      ]
+    }
+  ]
+}

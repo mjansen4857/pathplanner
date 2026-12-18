@@ -1,0 +1,52 @@
+{
+  "fileName": "PathPlannerLibCommandsV2.json",
+  "name": "PathPlannerLibCommandsV2",
+  "version": "0.0.0",
+  "uuid": "2e7ced64-6c0f-4a94-be80-abfa31f6697d",
+  "wpilibYear": "2027_alpha7",
+  "mavenUrls": [
+    "https://3015rangerrobotics.github.io/pathplannerlib/repo"
+  ],
+  "jsonUrl": "https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json",
+  "requires": [
+    {
+      "uuid": "7a71b198-cc55-4241-808c-5d64bc4c5744",
+      "errorMessage": "PathPlannerLibCore is required.",
+      "offlineFileName": "PathPlannerLibCore.json",
+      "onlineUrl": "https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json"
+    },
+    {
+      "uuid": "111e20f7-815e-48f8-9dd6-e675ce75b266",
+      "errorMessage": "CommandsV2 is required.",
+      "offlineFileName": "CommandsV2.json",
+      "onlineUrl": "https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv2/CommandsV2.json"
+    }
+  ],
+  "javaDependencies": [
+    {
+      "groupId": "com.pathplanner.lib",
+      "artifactId": "PathPlannerLibCommandsV2-java",
+      "version": "0.0.0"
+    }
+  ],
+  "jniDependencies": [],
+  "cppDependencies": [
+    {
+      "groupId": "com.pathplanner.lib",
+      "artifactId": "PathPlannerLibCommandsV2-cpp",
+      "version": "0.0.0",
+      "libName": "PathPlannerLibCommandsV2",
+      "headerClassifier": "headers",
+      "sourcesClassifier": "sources",
+      "sharedLibrary": false,
+      "skipInvalidPlatforms": true,
+      "binaryPlatforms": [
+        "linuxsystemcore",
+        "linuxx86-64",
+        "linuxarm64",
+        "osxuniversal",
+        "windowsx86-64"
+      ]
+    }
+  ]
+}

@@ -1,28 +1,13 @@
-# Home
+# PathPlanner
 
-Download from
-the [Microsoft Store](https://www.microsoft.com/en-us/p/frc-pathplanner/9nqbkb5dw909?cid=storebadge&ocid=badge&rtc=1&activetab=pivot:overviewtab)
-to receive auto-updates. Manual
-installs can be found [here](https://github.com/mjansen4857/pathplanner/releases).
+PathPlanner helps FRC teams build autonomous routines for four-module swerve robots. A **path** tells the robot which waypoint to drive toward and when to switch targets. An **auto** connects paths and robot commands. Either graph can branch on a live condition, such as whether the intake has collected a game piece.
 
-![](cover.png)
+<img src="../images/path_editor.png" alt="A pickup path on the field alongside its waypoint graph" border-effect="rounded" thumbnail="true"/>
 
-PathPlanner is a motion profile generator for FRC robots created by team 3015. The main features of PathPlanner include:
+## Draw and preview a routine
 
-* Each path is made with Bézier curves, allowing fine tuning of the exact path shape.
-* Holonomic mode supports decoupling the robot's rotation from its direction of travel.
-* Real-time path preview
-* Allows placing "event markers" along the path which can be used to trigger other code while path following.
-* Build modular autonomous routines using other paths.
-* Automatic saving and file management
-* Robot-side vendor library for path generation and custom path following commands/controllers
-* Full autonomous command generation with PathPlannerLib auto builder
-* Real time path following telemetry
-* Hot reload (paths and autos can be updated and regenerated on the robot without redeploying code)
-* Automatic pathfinding in PathPlannerLib with AD*
+Open your robot project in the GUI and enter your drivetrain measurements. Draw a path, preview its branches on the field, then connect it to other steps in the auto editor. [GUI getting started](gui-Getting-Started.md) · [Robot configuration](Robot-Config.md) · [GUI guides](PathPlanner-GUI.topic)
 
-## Usage
+## Run it on the robot
 
-**[PathPlanner GUI](PathPlanner-GUI.topic)**
-
-**[PathPlannerLib](PathPlannerLib.topic)**
+Install PathPlannerLib in your Java or C++ project, connect your odometry and modules, and load the saved path or auto by name. [Library installation](pplib-Getting-Started.md) · [Follow a single path](pplib-Follow-a-Single-Path.md) · [Library guides](PathPlannerLib.topic)

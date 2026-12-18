@@ -1,97 +1,31 @@
-# Getting Started
+# Install PathPlannerLib
 
-## Install PathPlannerLib
+PathPlannerLib runs paths and autos on four-module swerve robots. Install Core in your WPILib robot project, then add the Commands V2 or V3 library that matches your scheduler. A project with its own control loop can use Core alone.
 
-<tabs>
-<tab title="Java/C++">
+## Install the vendor dependencies
 
-The easiest way to install PathPlannerLib is to find and install it via the WPILib Vendor Dependency Manager in VSCode.
+Open the WPILib Vendor Dependency Manager in VS Code and choose **Install New Libraries (online)**. Enter the Core URL, then the URL for your Commands V2 or V3 library. The example projects use WPILib `2027.0.0-alpha-8`.
 
-![](vendor_dep_manager.png)
-
-Alternatively, PathPlannerLib can be added to your robot code project using the "Install New Libraries (online)" feature
-in VSCode using the following JSON file URL:
-
-<br/>
+**Core** (Java and C++)
 
 ```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib.json
+https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json
 ```
 
-**Legacy Versions**
-
-The following legacy PathPlannerLib json files can be used to install the last release from previous years for
-compatibility with old robot code projects.
-
-<br/>
-
-<u>2025:</u>
-```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib2025.json
-```
-
-<br/>
-
-<u>2024:</u>
-```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib2024.json
-```
-
-<br/>
-
-<u>2023:</u>
-```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib2023.json
-```
-
-<br/>
-
-<u>2022:</u>
-```text
-https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLib2022.json
-```
-
-</tab>
-<tab title="Python">
-
-The Python version is compatible with RobotPy and available to install from PyPI via the `pip` command
-
-> **Warning**
->
-> If using a RoboRIO 1, you must disable the NI webserver via `robotpy installer niweb disable` in order to ensure there
-> is enough available memory.
->
-> If you need to re-image your rio, you will need to re-enable the webserver.
->
-{style="warning"}
-
-<br/>
+**PathPlannerLibCommandsV2** (Java and C++). Also install [WPILib Commands V2](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv2/CommandsV2.json).
 
 ```text
-pip install robotpy-pathplannerlib
+https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json
 ```
 
-**Beta Version**
-
-<br/>
+**PathPlannerLibCommandsV3** (Java). Also install [WPILib Commands V3](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv3/CommandsV3.json).
 
 ```text
-pip install robotpy-pathplannerlib --pre
+https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json
 ```
 
-</tab>
-<tab title="LabVIEW">
+## Deploy a path with the robot project
 
-[https://github.com/jsimpso81/PathPlannerLabVIEW](https://github.com/jsimpso81/PathPlannerLabVIEW)
-
-> **Unofficial Support**
->
-> The LabVIEW version of PathPlannerLib is provided by a community member and is not officially supported. It may not
-> have feature parity with the official library.
->
-{style="note"}
-
-</tab>
-</tabs>
-
-<include from="pplib-Build-an-Auto.md" element-id="build-an-auto"></include>
+1. Include the [robot configuration](Robot-Config.md) (`settings.json`), paths (`paths/<name>.path`) and any autos (`autos/<name>.auto`) under `src/main/deploy/pathplanner/`.
+2. Build and deploy the project with WPILib. The graph loaders read format `2027.1` and later compatible files.
+3. Connect your odometry and modules to the library, then load your saved path by name. See [Configure a swerve drive](pplib-Configure-a-Swerve-Drive.md) and [Follow a single path](pplib-Follow-a-Single-Path.md).

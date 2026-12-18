@@ -32,3 +32,11 @@ Click the eye icon in the upper-left corner of a **Start** card. This starts the
 Select both arms of a branch to play both routes together. Match each robot and its trace to the legend in the lower-right corner of the graph to see that route’s total time, including command delays. Branches inside a selected path also appear as separate routes. Each robot continues from the pose and speed it reached in the previous step. Use the playback bar to pause, restart, or scrub through all routes together. Shorter routes hold their final pose until the longest route ends.
 
 A **Finished** branch follows its path to completion. For a **Condition** branch leaving a path, **Preview Distance (m)** controls how close the robot gets to the final waypoint on its approach before switching to the next step. On an **External Command** card, set **Preview Delay (s)** to the time the robot should wait in place before taking either type of branch. The default is zero. This setting affects GUI playback only.
+
+### Preview a Choreo trajectory
+
+Place the `.traj` file in the `choreo` folder inside your project's deploy directory. On the **External Command** card, click **Choreo** and choose the file. The editor draws its line on the field. Turn on the card's eye icon to include the trajectory in playback.
+
+**This is a preview only.** PPLib will not automatically follow the trajectory. Your [registered command](pplib-Named-Commands.md) must handle following it on the robot.
+
+The preview uses the file's positions, headings, and timestamps directly, starting at its first pose. The recorded duration replaces the preview delay. Click the filename to choose another trajectory or **Clear Choreo preview** to restore the saved delay. If the file is missing or invalid, the card shows a warning and playback uses the saved delay.

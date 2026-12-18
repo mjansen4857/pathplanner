@@ -4,6 +4,7 @@ import 'package:file/file.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multi_split_view/multi_split_view.dart';
 import 'package:path/path.dart' as p;
+import 'package:pathplanner/auto/choreo_trajectory.dart';
 import 'package:pathplanner/pages/auto_editor_page.dart';
 import 'package:pathplanner/pages/path_editor_page.dart';
 import 'package:pathplanner/pages/project/project_item_card.dart';
@@ -53,6 +54,7 @@ class _ProjectPageState extends State<ProjectPage> {
 
   List<path_model.Path> _paths = [];
   List<PathPlannerAuto> _autos = [];
+  final Map<String, List<Translation2d>> _choreoLines = {};
   List<String> _pathFolders = [];
   List<String> _autoFolders = [];
   Set<String> _reservedPathNames = {};
@@ -138,6 +140,9 @@ class _ProjectPageState extends State<ProjectPage> {
       fs,
       paths: paths,
     );
+    await _loadChoreoLines({
+      for (final auto in autos) ...auto.choreoTrajectoryNames,
+    });
 
     for (final path in paths) {
       _syncDefaultConstraints(path);
@@ -659,16 +664,21 @@ class _ProjectPageState extends State<ProjectPage> {
         for (final node in auto.nodes.whereType<PathAutoNode>())
           if (_pathForAutoNode(node) case final path_model.Path path)
             ..._pathSegments(path),
+        for (final name in auto.choreoTrajectoryNames) ?_choreoLines[name],
       ],
       startPoints: [
         for (final node in auto.rootNodes.whereType<PathAutoNode>())
           if (_pathForAutoNode(node) case final path_model.Path path)
             for (final root in path.rootNodes) root.waypoint.position,
+        for (final node in auto.rootNodes.whereType<ExternalCommandAutoNode>())
+          ?_choreoLines[node.choreoTrajectory]?.first,
       ],
       endPoints: [
         for (final node in auto.leafNodes.whereType<PathAutoNode>())
           if (_pathForAutoNode(node) case final path_model.Path path)
             for (final leaf in path.leafNodes) leaf.waypoint.position,
+        for (final node in auto.leafNodes.whereType<ExternalCommandAutoNode>())
+          ?_choreoLines[node.choreoTrajectory]?.last,
       ],
       warningMessage: _diagnosticMessage(diagnostics),
       onOpened: () => _openAuto(auto),
@@ -814,10 +824,29 @@ class _ProjectPageState extends State<ProjectPage> {
       ),
     );
     if (!mounted) return;
+    await _loadChoreoLines(auto.choreoTrajectoryNames);
+    if (!mounted) return;
     setState(_sortAutos);
     _rebuildConditionRegistry();
     final path = _paths.firstWhereOrNull((path) => path.name == pathName);
     if (path != null) await _openPath(path);
+  }
+
+  Future<void> _loadChoreoLines(Set<String> filenames) async {
+    final recordings = await loadChoreoTrajectories(
+      _autosDirectory,
+      filenames: filenames,
+    );
+    for (final name in filenames) {
+      final recording = recordings[name];
+      if (recording == null) {
+        _choreoLines.remove(name);
+      } else {
+        _choreoLines[name] = [
+          for (final sample in recording.samples) sample.pose.translation,
+        ];
+      }
+    }
   }
 
   path_model.Path? _pathForAutoNode(PathAutoNode node) {

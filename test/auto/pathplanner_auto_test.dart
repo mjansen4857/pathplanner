@@ -64,6 +64,7 @@ void main() {
     final external = path_auto.ExternalCommandAutoNode(
       id: _nodeB,
       commandName: 'Intake.Start',
+      choreoTrajectory: 'Intake run.traj',
       previewDelaySeconds: 1.375,
       editorPosition: const Offset(80, 300),
       events: ['started'],
@@ -78,6 +79,7 @@ void main() {
     );
     expect(restored, graph);
     expect(restored.nodes.last, external);
+    expect(restored.choreoTrajectoryNames, {'Intake run.traj'});
     expect(
       (restored.nodes.last as path_auto.ExternalCommandAutoNode)
           .previewDelaySeconds,
@@ -86,6 +88,9 @@ void main() {
     expect(graph.getAllPathNames(), ['First']);
     final snapshot = graph.snapshotGraph();
     final duplicate = graph.duplicate('Copy');
+    external.choreoTrajectory = null;
+    expect(external, isNot(restored.nodes.last));
+    expect(duplicate.choreoTrajectoryNames, {'Intake run.traj'});
     external.commandName = 'Changed';
     external.previewDelaySeconds = 3;
     external.events.add('later');
@@ -99,6 +104,7 @@ void main() {
       1.375,
     );
     graph.restoreGraph(snapshot);
+    expect(graph.choreoTrajectoryNames, {'Intake run.traj'});
     expect(
       (graph.nodes.last as path_auto.ExternalCommandAutoNode).commandName,
       'Intake.Start',
@@ -111,6 +117,25 @@ void main() {
     );
     expect(graph.branches.single.targetId, external.id);
   });
+
+  test(
+    'external nodes without Choreo previews keep the original file shape',
+    () {
+      final node = path_auto.ExternalCommandAutoNode(
+        editorPosition: Offset.zero,
+      );
+      final json = node.toJson();
+      expect(json, isNot(contains('choreoTrajectory')));
+      expect(
+        path_auto.ExternalCommandAutoNode.fromJson(json).choreoTrajectory,
+        isNull,
+      );
+      expect(
+        () => path_auto.AutoNode.fromJson({...json, 'choreoTrajectory': 123}),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('command preview delay defaults to zero and rejects invalid values', () {
     final node = path_auto.ExternalCommandAutoNode(editorPosition: Offset.zero);

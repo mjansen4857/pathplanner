@@ -38,6 +38,9 @@ class PaintPath {
 class PathPainter extends CustomPainter {
   final ColorScheme colorScheme;
   final List<PaintPath> paintPaths;
+
+  /// Visible recordings keyed by external command node ID.
+  final Map<String, PathSimulationResult> choreoTrajectories;
   final FieldImage fieldImage;
   final SharedPreferences prefs;
   final bool simple;
@@ -62,6 +65,7 @@ class PathPainter extends CustomPainter {
   PathPainter({
     required this.colorScheme,
     required this.paintPaths,
+    this.choreoTrajectories = const {},
     required this.fieldImage,
     required this.prefs,
     this.simple = false,
@@ -110,10 +114,30 @@ class PathPainter extends CustomPainter {
     scale = size.width / fieldImage.defaultSize.width;
     _paintGrid(canvas, size);
 
+    PaintPath? hoveredPath;
     for (final occurrence in paintPaths) {
-      _paintBranches(occurrence, canvas);
+      if (simple && occurrence.occurrenceId == hoveredOccurrenceId) {
+        hoveredPath = occurrence;
+      } else {
+        _paintBranches(occurrence, canvas);
+      }
     }
-    _paintSimulationTraces(canvas);
+    final hovered = choreoTrajectories[hoveredOccurrenceId];
+    for (final recording in choreoTrajectories.values.toSet()) {
+      if (recording != hovered) {
+        _paintTrace(canvas, recording, Colors.grey.shade600);
+      }
+    }
+    for (final (index, simulation) in simulations.indexed) {
+      _paintTrace(
+        canvas,
+        simulation,
+        previewRouteColor(colorScheme, index).withAlpha(150),
+        skipChoreo: true,
+      );
+    }
+    if (hoveredPath != null) _paintBranches(hoveredPath, canvas);
+    if (hovered != null) _paintTrace(canvas, hovered, Colors.orange);
     for (final occurrence in paintPaths) {
       for (final node in occurrence.path.nodes) {
         if (_isVisible(occurrence, node.id)) {
@@ -180,43 +204,45 @@ class PathPainter extends CustomPainter {
     }
   }
 
-  void _paintSimulationTraces(Canvas canvas) {
-    for (
-      var traversalIndex = 0;
-      traversalIndex < simulations.length;
-      traversalIndex++
-    ) {
-      final simulation = simulations[traversalIndex];
-      final trace = Path();
-      for (
-        var sampleIndex = 0;
-        sampleIndex < simulation.samples.length;
-        sampleIndex++
-      ) {
-        final point = PathPainterUtil.pointToPixelOffset(
-          simulation.samples[sampleIndex].pose.translation,
-          scale,
-          fieldImage,
-        );
-        if (sampleIndex == 0) {
-          trace.moveTo(point.dx, point.dy);
-        } else {
-          trace.lineTo(point.dx, point.dy);
-        }
+  void _paintTrace(
+    Canvas canvas,
+    PathSimulationResult route,
+    Color color, {
+    bool skipChoreo = false,
+  }) {
+    Offset point(Pose2d pose) =>
+        PathPainterUtil.pointToPixelOffset(pose.translation, scale, fieldImage);
+
+    Path? trace;
+    var drawing = false;
+    for (final sample in route.samples) {
+      final before = sample.stateBeforeJump;
+      if (drawing) {
+        final end = point(before?.pose ?? sample.pose);
+        trace!.lineTo(end.dx, end.dy);
       }
-      canvas.drawPath(
-        trace,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..color = previewRouteColor(
-            colorScheme,
-            traversalIndex,
-          ).withAlpha(150),
-      );
+      // The static line already covers this interval for every branch.
+      if (skipChoreo && sample.isChoreo) {
+        drawing = false;
+        continue;
+      }
+      if (!drawing || before != null) {
+        final position = point(sample.pose);
+        trace ??= Path();
+        trace.moveTo(position.dx, position.dy);
+      }
+      drawing = true;
     }
+    if (trace == null) return;
+    canvas.drawPath(
+      trace,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
   }
 
   void _paintSimulationPreviews(Canvas canvas) {

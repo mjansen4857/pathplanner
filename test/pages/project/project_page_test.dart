@@ -41,12 +41,12 @@ void main() {
     );
   });
 
-  Widget project() => MaterialApp(
+  Widget project({String? pathplannerDir}) => MaterialApp(
     home: Scaffold(
       body: ProjectPage(
         prefs: prefs,
         fieldImage: FieldImage.defaultField,
-        pathplannerDirectory: fs.directory(deployPath),
+        pathplannerDirectory: fs.directory(pathplannerDir ?? deployPath),
         fs: fs,
         undoStack: ChangeStack(),
         shortcuts: false,
@@ -54,10 +54,13 @@ void main() {
     ),
   );
 
-  Future<void> pumpProject(WidgetTester tester) async {
+  Future<void> pumpProject(
+    WidgetTester tester, {
+    String? pathplannerDir,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(1280, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(project());
+    await tester.pumpWidget(project(pathplannerDir: pathplannerDir));
     await tester.pumpAndSettle();
   }
 
@@ -418,6 +421,42 @@ void main() {
     expect(card.warningMessage, contains('Unavailable Path'));
     expect(card.warningMessage, contains('missing path'));
     expect(autoFile.readAsStringSync(), source);
+  });
+
+  testWidgets('auto thumbnails show the recorded Choreo line and endpoints', (
+    tester,
+  ) async {
+    final directory = fs.directory(join(deployPath, 'pathplanner'));
+    PathPlannerAuto(
+      name: 'Pickup Auto',
+      nodes: [
+        ExternalCommandAutoNode(
+          editorPosition: Offset.zero,
+          commandName: 'Pickup',
+          choreoTrajectory: 'Pickup.traj',
+        ),
+      ],
+      autoDir: directory.childDirectory('autos').path,
+      fs: fs,
+    ).saveFile();
+    fs.file(join(deployPath, 'choreo', 'Pickup.traj'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('''{"trajectory":{"samples":[
+        {"t":0,"x":-3,"y":1,"heading":0},
+        {"t":1,"x":0,"y":2,"heading":1},
+        {"t":3,"x":4,"y":0,"heading":2}
+      ]}}''');
+    await pumpProject(tester, pathplannerDir: directory.path);
+    final card = tester.widget<ProjectItemCard>(
+      find.widgetWithText(ProjectItemCard, 'Pickup Auto'),
+    );
+    expect(card.paths.single, const [
+      Translation2d(-3, 1),
+      Translation2d(0, 2),
+      Translation2d(4, 0),
+    ]);
+    expect(card.startPoints, const [Translation2d(-3, 1)]);
+    expect(card.endPoints, const [Translation2d(4, 0)]);
   });
 
   testWidgets('graph thumbnails use branch segments and every path leaf', (

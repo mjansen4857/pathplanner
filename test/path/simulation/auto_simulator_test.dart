@@ -86,6 +86,7 @@ void main() {
     List<AutoNode> nodes,
     List<AutoBranch> branches, {
     List<path_model.Path> paths = const [],
+    Map<String, PathSimulationResult> choreoTrajectories = const {},
     Set<String>? selected,
   }) => AutoSimulator.simulateAutoInBackground(
     PathPlannerAuto(
@@ -99,7 +100,126 @@ void main() {
     paths,
     selected ?? nodes.map((node) => node.id).toSet(),
     config,
+    choreoTrajectories: choreoTrajectories,
   );
+
+  final recording = PathSimulationResult([
+    for (final (time, pose) in const [
+      (0.0, Pose2d(Translation2d(0, 1), Rotation2d(0.5))),
+      (0.125, Pose2d(Translation2d(1, 2), Rotation2d(1))),
+      (1.5, Pose2d(Translation2d(2, 0), Rotation2d())),
+    ])
+      PathSimulationSample(
+        timeSeconds: time,
+        state: PathSimulationState.atRest(pose),
+        isChoreo: true,
+      ),
+  ]);
+
+  test(
+    'Choreo plays the recorded samples in place of the preview delay',
+    () async {
+      final node = wait('cmd', 8)..choreoTrajectory = 'Drive.traj';
+      final recorded = (await preview(
+        [node],
+        [],
+        choreoTrajectories: {'Drive.traj': recording},
+      )).single;
+      expect(recorded.toMap(), recording.toMap());
+      final halfway = recorded.sampleAt(0.0625).pose;
+      expect(halfway.translation, const Translation2d(0.5, 1.5));
+      expect(halfway.rotation, const Rotation2d(0.75));
+
+      final missing = (await preview([node], [])).single;
+      expect(missing.totalTimeSeconds, 8);
+      expect(missing.terminalState.pose, start);
+    },
+  );
+
+  test('recordings and delays play without a valid drivetrain model', () async {
+    final auto = PathPlannerAuto(
+      name: 'Drive and wait',
+      nodes: [
+        wait('drive', 8)..choreoTrajectory = 'Drive.traj',
+        wait('hold', 1),
+      ],
+      branches: [edge('drive', 'hold')],
+      fs: MemoryFileSystem(),
+      autoDir: '/autos',
+    );
+    final unconfigured = RobotConfig(
+      massKG: 0,
+      moi: 0,
+      bumperSize: config.bumperSize,
+      bumperOffset: config.bumperOffset,
+      moduleConfig: config.moduleConfig,
+      moduleLocations: const [],
+      holonomic: true,
+    );
+    final route = (await AutoSimulator.simulateAutoInBackground(
+      auto,
+      const [],
+      {'drive', 'hold'},
+      unconfigured,
+      choreoTrajectories: {'Drive.traj': recording},
+    )).single;
+    expect(route.totalTimeSeconds, 2.5);
+    expect(
+      route.sampleAt(2).pose.translation,
+      recording.terminalState.pose.translation,
+    );
+  });
+
+  test('Choreo keeps preceding waits still and hands its last pose to both branches', () async {
+    final next = path('Next', [2, 4], [(0, 1)]);
+    final routes = await preview(
+      [
+        wait('wait', 2),
+        wait('cmd', 0)..choreoTrajectory = 'Drive.traj',
+        drive('path', 'Next'),
+        wait('hold', 1),
+      ],
+      [
+        edge('wait', 'cmd'),
+        edge('cmd', 'path'),
+        edge('cmd', 'hold', distance: 1),
+      ],
+      paths: [next],
+      choreoTrajectories: {'Drive.traj': recording},
+    );
+    expect(routes, hasLength(2));
+    for (final route in routes) {
+      final restored = PathSimulationResult.fromMap(route.toMap());
+      expect(restored.sampleAt(1.99).isChoreo, isFalse);
+      expect(restored.sampleAt(2.5).isChoreo, isTrue);
+      expect(restored.sampleAt(3.6).isChoreo, isFalse);
+      expect(restored.sampleAt(1.99).pose.translation, start.translation);
+      expect(
+        restored.sampleAt(2).stateBeforeJump!.pose.translation,
+        start.translation,
+      );
+      for (final sample in recording.samples) {
+        final actual = restored.sampleAt(2 + sample.timeSeconds);
+        expect(actual.pose.translation, sample.pose.translation);
+        expect(actual.pose.rotation, sample.pose.rotation);
+      }
+    }
+    final resumed = PathSimulator.simulateTraversal(
+      PathSimulator.previewTraversals(next).single,
+      robot,
+      startingState: recording.terminalState,
+    ).single.simulation;
+    expect(routes.first.totalTimeSeconds, 3.5 + resumed.totalTimeSeconds);
+    expect(
+      routes.first.branchEventMarkers.single.timeSeconds,
+      3.5 + resumed.branchEventMarkers.single.timeSeconds,
+    );
+    expect(routes.last.totalTimeSeconds, 4.5);
+    expect(
+      routes.last.terminalState.pose.translation,
+      recording.terminalState.pose.translation,
+    );
+  });
 
   test('a repeated path starts at the previous terminal state and preserves event times', () async {
     final route = path('Drive', [0, 2], [(0, 1)]);

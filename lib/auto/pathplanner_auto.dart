@@ -124,11 +124,15 @@ final class PathAutoNode extends AutoNode {
 
 final class ExternalCommandAutoNode extends AutoNode {
   String commandName;
+
+  /// Filename under deploy/choreo used only for previewing this command.
+  String? choreoTrajectory;
   double _previewDelaySeconds;
 
   ExternalCommandAutoNode({
     super.id,
     this.commandName = '',
+    this.choreoTrajectory,
     double previewDelaySeconds = 0,
     required super.editorPosition,
     super.events,
@@ -155,6 +159,10 @@ final class ExternalCommandAutoNode extends AutoNode {
     if (commandName is! String) {
       throw const FormatException('commandName must be a string');
     }
+    final choreoTrajectory = json['choreoTrajectory'];
+    if (choreoTrajectory != null && choreoTrajectory is! String) {
+      throw const FormatException('choreoTrajectory must be a string or null');
+    }
     final delay = json.containsKey('previewDelaySeconds')
         ? json['previewDelaySeconds']
         : 0;
@@ -166,6 +174,7 @@ final class ExternalCommandAutoNode extends AutoNode {
     return ExternalCommandAutoNode(
       id: _requiredId(json, 'id', 'Auto node ID'),
       commandName: commandName,
+      choreoTrajectory: choreoTrajectory as String?,
       previewDelaySeconds: delay.toDouble(),
       previewEnabled: _previewEnabledFromJson(json),
       events: _eventsFromJson(json['events']),
@@ -180,6 +189,7 @@ final class ExternalCommandAutoNode extends AutoNode {
   ExternalCommandAutoNode clone() => ExternalCommandAutoNode(
     id: id,
     commandName: commandName,
+    choreoTrajectory: choreoTrajectory,
     previewDelaySeconds: previewDelaySeconds,
     previewEnabled: previewEnabled,
     editorPosition: editorPosition,
@@ -191,6 +201,7 @@ final class ExternalCommandAutoNode extends AutoNode {
     'id': id,
     'type': type,
     'commandName': commandName,
+    'choreoTrajectory': ?choreoTrajectory,
     'previewDelaySeconds': previewDelaySeconds,
     'previewEnabled': previewEnabled,
     'events': List<String>.of(events),
@@ -202,6 +213,7 @@ final class ExternalCommandAutoNode extends AutoNode {
       other is ExternalCommandAutoNode &&
       other.id == id &&
       other.commandName == commandName &&
+      other.choreoTrajectory == choreoTrajectory &&
       other.previewDelaySeconds == previewDelaySeconds &&
       other.previewEnabled == previewEnabled &&
       other.editorPosition == editorPosition &&
@@ -211,6 +223,7 @@ final class ExternalCommandAutoNode extends AutoNode {
   int get hashCode => Object.hash(
     id,
     commandName,
+    choreoTrajectory,
     previewDelaySeconds,
     previewEnabled,
     editorPosition,
@@ -782,6 +795,11 @@ class PathPlannerAuto {
           when pathName.trim().isNotEmpty)
         pathName,
   ];
+
+  Set<String> get choreoTrajectoryNames => {
+    for (final node in nodes.whereType<ExternalCommandAutoNode>())
+      ?node.choreoTrajectory,
+  };
 
   bool hasEmptyPathNodes() => nodes.whereType<PathAutoNode>().any(
     (node) => node.pathName == null || node.pathName!.trim().isEmpty,

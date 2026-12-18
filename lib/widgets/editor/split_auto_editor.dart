@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:multi_split_view/multi_split_view.dart';
 import 'package:pathplanner/auto/auto_preview_selection.dart';
+import 'package:pathplanner/auto/choreo_trajectory.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
 import 'package:pathplanner/config/robot_config.dart';
 import 'package:pathplanner/path/path.dart' as path_model;
@@ -36,8 +37,9 @@ class SplitAutoEditor extends StatefulWidget {
     PathPlannerAuto auto,
     List<path_model.Path> paths,
     Set<String> selectedNodeIds,
-    RobotConfig config,
-  )
+    RobotConfig config, {
+    required Map<String, PathSimulationResult> choreoTrajectories,
+  })
   simulateAuto;
 
   const SplitAutoEditor({
@@ -62,6 +64,8 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   final MultiSplitViewController _controller = MultiSplitViewController();
   late final AnimationController _previewController;
   List<PathSimulationResult> _simulations = const [];
+  Map<String, PathSimulationResult> _choreoTrajectories = const {};
+  Future<Map<String, PathSimulationResult>>? _loadingChoreo;
   double _previewDuration = 0;
   double? _pausedTimeSeconds;
   int _previewGeneration = 0;
@@ -120,7 +124,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final visibleOccurrences = _visiblePathOccurrences();
+    final (paths, choreo) = _visiblePathOccurrences();
 
     final seekbar = PreviewSeekbar(
       previewController: _previewController,
@@ -153,6 +157,8 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
             for (final route in _simulations) route.totalTimeSeconds,
           ],
           allPathNames: widget.allPathNames,
+          choreoTrajectories: _choreoTrajectories,
+          onRefreshChoreoTrajectories: _refreshChoreoTrajectories,
           undoStack: widget.undoStack,
           selectedPreviewNodeIds: widget.auto.previewNodeIds,
           enabledPreviewNodeIds: widget.auto.eligiblePreviewNodeIds,
@@ -203,7 +209,8 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
                             child: CustomPaint(
                               painter: PathPainter(
                                 colorScheme: colorScheme,
-                                paintPaths: visibleOccurrences,
+                                paintPaths: paths,
+                                choreoTrajectories: choreo,
                                 fieldImage: widget.fieldImage,
                                 prefs: widget.prefs,
                                 simple: true,
@@ -256,9 +263,37 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   }
 
   void _restorePreview() {
-    widget.auto.reconcileNodePreviews(widget.auto.previewStartId);
+    final auto = widget.auto;
+    auto.reconcileNodePreviews(auto.previewStartId);
     _pausedTimeSeconds = null;
+    _choreoTrajectories = const {};
+    final filenames = auto.choreoTrajectoryNames;
+    _loadingChoreo = filenames.isEmpty
+        ? null
+        : loadChoreoTrajectories(
+            auto.fs.directory(auto.autoDir),
+            filenames: filenames,
+          );
     _simulateAuto();
+  }
+
+  // Re-scan when picking so new Choreo exports appear without reopening the auto.
+  Future<Map<String, PathSimulationResult>> _refreshChoreoTrajectories() async {
+    final auto = widget.auto;
+    final trajectories = await loadChoreoTrajectories(
+      auto.fs.directory(auto.autoDir),
+    );
+    if (!mounted || !identical(auto, widget.auto)) return const {};
+    setState(() => _choreoTrajectories = trajectories);
+    // Opening the picker should leave unrelated playback running.
+    if (_loadingChoreo != null ||
+        auto.nodes.whereType<ExternalCommandAutoNode>().any(
+          (node) => node.previewEnabled && node.choreoTrajectory != null,
+        )) {
+      _loadingChoreo = null;
+      _simulateAuto();
+    }
+    return trajectories;
   }
 
   void _toggleNodePreview(String nodeId) {
@@ -299,6 +334,13 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
       _simulations = const [];
       _previewDuration = 0;
     });
+    final loading = _loadingChoreo;
+    if (loading != null) {
+      final trajectories = await loading;
+      if (!mounted || generation != _previewGeneration) return;
+      _loadingChoreo = null;
+      setState(() => _choreoTrajectories = trajectories);
+    }
     if (selectedIds.isEmpty) return;
 
     late final List<PathSimulationResult> routes;
@@ -308,6 +350,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
         widget.allPaths,
         selectedIds,
         RobotConfig.fromPrefs(widget.prefs),
+        choreoTrajectories: _choreoTrajectories,
       );
     } catch (error, stack) {
       Log.warning('Failed to preview auto', error, stack);
@@ -342,16 +385,22 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
   /// Resolves paths by auto-node occurrence, rather than collapsing them by
   /// path name. This makes predecessor filtering deterministic even when two
   /// auto nodes reference the same path.
-  List<PaintPath> _visiblePathOccurrences() {
+  (List<PaintPath>, Map<String, PathSimulationResult>)
+  _visiblePathOccurrences() {
     final hoveredId = _hoveredAutoNodeId;
     final visibleNodeIds = hoveredId == null
         ? {for (final node in widget.auto.nodes) node.id}
         : widget.auto.reverseReachableNodeIds(hoveredId);
     final occurrences = <PaintPath>[];
+    final choreo = <String, PathSimulationResult>{};
     for (final node in widget.auto.nodes) {
-      if (!visibleNodeIds.contains(node.id) || node is! PathAutoNode) {
+      if (!visibleNodeIds.contains(node.id)) continue;
+      if (node is ExternalCommandAutoNode) {
+        final trajectory = _choreoTrajectories[node.choreoTrajectory];
+        if (trajectory != null) choreo[node.id] = trajectory;
         continue;
       }
+      if (node is! PathAutoNode) continue;
       final pathName = node.pathName;
       if (pathName == null) {
         continue;
@@ -378,7 +427,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
         occurrences.add(occurrences.removeAt(hoveredIndex));
       }
     }
-    return occurrences;
+    return (occurrences, choreo);
   }
 
   void _swapTreeSide() {

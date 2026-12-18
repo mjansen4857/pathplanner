@@ -8,6 +8,7 @@ import 'package:pathplanner/pages/auto_editor_page.dart';
 import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
+import 'package:pathplanner/widgets/editor/path_painter.dart';
 import 'package:pathplanner/widgets/editor/preview_seekbar.dart';
 import 'package:pathplanner/widgets/editor/split_auto_editor.dart';
 import 'package:pathplanner/widgets/field_image.dart';
@@ -93,8 +94,13 @@ void main() {
             fieldImage: FieldImage.defaultField,
             undoStack: undoStack ?? ChangeStack(),
             onAutoChanged: onAutoChanged,
-            simulateAuto: (auto, paths, selectedIds, config) =>
-                simulate(selectedIds),
+            simulateAuto: (
+              auto,
+              paths,
+              selectedIds,
+              config, {
+              required choreoTrajectories,
+            }) => simulate(selectedIds),
           ),
         ),
       ),
@@ -136,7 +142,7 @@ void main() {
         );
         expect(
           find.descendant(of: card, matching: find.byIcon(Icons.route_rounded)),
-          findsNothing,
+          id == 'other' ? findsOneWidget : findsNothing,
         );
         expect(button(id).isSelected, isFalse);
         expect(
@@ -184,6 +190,87 @@ void main() {
       expect(seekbar().previewController.isAnimating, isFalse);
       expect(undoStack.canUndo, isTrue);
       expect(edits, 3);
+    },
+  );
+
+  testWidgets(
+    'Choreo selection draws a line and reopens with recorded timing',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1600, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final fs = MemoryFileSystem();
+      final auto = PathPlannerAuto(
+        name: 'Drive',
+        autoDir: '/deploy/pathplanner/autos',
+        fs: fs,
+        nodes: [
+          ExternalCommandAutoNode(
+            id: 'drive',
+            commandName: 'Collect',
+            editorPosition: Offset.zero,
+            previewDelaySeconds: 8,
+          ),
+        ],
+      );
+      PathPainter painter() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<PathPainter>()
+          .single;
+      Future<void> showAuto(PathPlannerAuto auto) => tester.pumpWidget(
+        MaterialApp(
+          home: AutoEditorPage(
+            prefs: prefs,
+            auto: auto,
+            allPaths: const [],
+            allPathNames: const [],
+            fieldImage: FieldImage.defaultField,
+            onRenamed: (_) {},
+            undoStack: ChangeStack(),
+            shortcuts: false,
+          ),
+        ),
+      );
+      await showAuto(auto);
+      await tester.pumpAndSettle();
+      expect(painter().choreoTrajectories, isEmpty);
+      fs.file('/deploy/choreo/Collect.traj')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''{"trajectory":{"samples":[
+        {"t":0,"x":-2,"y":1,"heading":0},
+        {"t":0.25,"x":0,"y":2,"heading":1},
+        {"t":3.5,"x":3,"y":3,"heading":2}
+      ]}}''');
+      await tester.tap(find.byKey(const ValueKey('autoChoreoPreview-drive')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('autoChooseChoreo-Collect.traj')),
+      );
+      await tester.pumpAndSettle();
+      expect(painter().choreoTrajectories['drive']!.samples, hasLength(3));
+      expect(painter().simulations, isEmpty);
+      await tester.tap(preview('drive'));
+      await tester.pump();
+      final restored = (await PathPlannerAuto.loadAllAutosInDir(
+        auto.autoDir,
+        fs,
+      )).single;
+      expect(restored.choreoTrajectoryNames, {'Collect.traj'});
+      expect(restored.nodes.single.previewEnabled, isTrue);
+      await showAuto(restored);
+      await tester.pump();
+      final seekbar = tester.widget<PreviewSeekbar>(
+        find.byType(PreviewSeekbar),
+      );
+      expect(seekbar.totalPathTime, 3.5);
+      expect(seekbar.previewController.isAnimating, isTrue);
+      expect(
+        painter().simulations.single.sampleAt(0.25).pose.translation,
+        const Translation2d(0, 2),
+      );
+      expect(painter().choreoTrajectories.keys, ['drive']);
     },
   );
 
@@ -266,15 +353,22 @@ void main() {
             allPathNames: const [],
             fieldImage: FieldImage.defaultField,
             undoStack: ChangeStack(),
-            simulateAuto: (auto, paths, selected, config) async {
-              restoredSelection = selected;
-              return [
-                _RecordingRoute(
-                  (auto.nodes.last as ExternalCommandAutoNode)
-                      .previewDelaySeconds,
-                ),
-              ];
-            },
+            simulateAuto:
+                (
+                  auto,
+                  paths,
+                  selected,
+                  config, {
+                  required choreoTrajectories,
+                }) async {
+                  restoredSelection = selected;
+                  return [
+                    _RecordingRoute(
+                      (auto.nodes.last as ExternalCommandAutoNode)
+                          .previewDelaySeconds,
+                    ),
+                  ];
+                },
           ),
         ),
       ),

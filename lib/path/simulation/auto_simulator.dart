@@ -12,6 +12,7 @@ import 'package:pathplanner/util/wpimath/kinematics.dart';
 typedef _Edge = ({String target, double? handoffDistance});
 typedef _Step = ({
   List<PathSimulationPathSnapshot>? traversals,
+  PathSimulationResult? trajectory,
   double delaySeconds,
   List<_Edge> outgoing,
 });
@@ -22,8 +23,9 @@ abstract final class AutoSimulator {
     PathPlannerAuto auto,
     List<path_model.Path> allPaths,
     Set<String> selectedNodeIds,
-    RobotConfig config,
-  ) async {
+    RobotConfig config, {
+    Map<String, PathSimulationResult> choreoTrajectories = const {},
+  }) async {
     final roots = auto.rootNodes.where(
       (node) => selectedNodeIds.contains(node.id),
     );
@@ -59,22 +61,32 @@ abstract final class AutoSimulator {
                     path.name,
                     () => PathSimulator.previewTraversals(path),
                   ),
+            trajectory: null,
             delaySeconds: 0,
             outgoing: children,
           );
         case ExternalCommandAutoNode():
           steps[node.id] = (
             traversals: null,
+            trajectory: choreoTrajectories[node.choreoTrajectory],
             delaySeconds: node.previewDelaySeconds,
             outgoing: children,
           );
       }
     }
+    // A single recording is already the entire route. Avoid copying all its
+    // samples to an isolate and back just to return them unchanged.
+    if (steps.length == 1) {
+      final trajectory = steps.values.single.trajectory;
+      if (trajectory != null) return [trajectory];
+    }
     return compute(_simulateRoutes, (
       root: roots.single.id,
       steps: steps,
       startingPose: auto.startingPose,
-      config: PathRobotConfigSnapshot.fromRobotConfig(config),
+      config: traversalsByName.isEmpty
+          ? null
+          : PathRobotConfigSnapshot.fromRobotConfig(config),
     ));
   }
 }
@@ -84,7 +96,7 @@ List<PathSimulationResult> _simulateRoutes(
     String root,
     Map<String, _Step> steps,
     Pose2d startingPose,
-    PathRobotConfigSnapshot config,
+    PathRobotConfigSnapshot? config,
   })
   request,
 ) {
@@ -109,7 +121,10 @@ List<PathSimulationResult> _simulateRoutes(
 
     final traversals = step.traversals;
     if (traversals == null) {
-      follow(_wait(initialState, step.delaySeconds), step.outgoing);
+      follow(
+        step.trajectory ?? _wait(initialState, step.delaySeconds),
+        step.outgoing,
+      );
       return;
     }
     final handoffs = step.outgoing.isEmpty
@@ -120,7 +135,7 @@ List<PathSimulationResult> _simulateRoutes(
       try {
         for (final exit in PathSimulator.simulateTraversal(
           traversal,
-          request.config,
+          request.config!,
           startingState: initialState,
           handoffDistances: handoffs,
         )) {
@@ -175,12 +190,28 @@ PathSimulationResult? _joinSegments(List<PathSimulationResult> segments) {
     if (!end.isFinite) return null;
     for (final sample in segment.samples) {
       final time = elapsed + sample.timeSeconds;
+      var stateBeforeJump = sample.stateBeforeJump;
       // The latest state owns a shared instant, including a command stop or
       // a delay smaller than the precision of the accumulated route time.
       if (samples.isNotEmpty && samples.last.timeSeconds == time) {
-        samples.removeLast();
+        final previous = samples.removeLast();
+        final incoming = previous.stateBeforeJump ?? previous.state;
+        // A recording can start anywhere. Finish the preceding segment at
+        // its own pose without interpolating across the jump.
+        if (samples.isNotEmpty &&
+            (incoming.pose.translation != sample.pose.translation ||
+                incoming.pose.rotation != sample.pose.rotation)) {
+          stateBeforeJump = incoming;
+        }
       }
-      samples.add(PathSimulationSample(timeSeconds: time, state: sample.state));
+      samples.add(
+        PathSimulationSample(
+          timeSeconds: time,
+          state: sample.state,
+          stateBeforeJump: stateBeforeJump,
+          isChoreo: sample.isChoreo,
+        ),
+      );
     }
     for (final marker in segment.branchEventMarkers) {
       markers.add(

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/auto/auto_preview_selection.dart';
 import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/path/graph.dart';
+import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
 import 'package:pathplanner/services/project_condition_registry.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
@@ -15,6 +16,9 @@ import 'package:pathplanner/widgets/editor/graph_editor/path_branch_event_chips.
 class AutoTree extends StatefulWidget {
   final PathPlannerAuto auto;
   final List<String> allPathNames;
+  final Map<String, PathSimulationResult> choreoTrajectories;
+  final Future<Map<String, PathSimulationResult>> Function()?
+  onRefreshChoreoTrajectories;
   final ValueChanged<String?>? onNodeHovered;
   final VoidCallback? onSideSwapped;
   final VoidCallback? onAutoChanged;
@@ -30,6 +34,8 @@ class AutoTree extends StatefulWidget {
     required this.auto,
     required this.allPathNames,
     required this.undoStack,
+    this.choreoTrajectories = const {},
+    this.onRefreshChoreoTrajectories,
     this.onNodeHovered,
     this.onSideSwapped,
     this.onAutoChanged,
@@ -327,17 +333,7 @@ class _AutoTreeState extends State<AutoTree> {
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                      child: _ExternalCommandField<double>(
-                        key: ValueKey('autoPreviewDelay-${node.id}'),
-                        label: 'Preview Delay (s)',
-                        value: node.previewDelaySeconds,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        parse: _parsePreviewDelay,
-                        onSubmitted: (seconds) =>
-                            _setPreviewDelay(node.id, seconds),
-                      ),
+                      child: _buildCommandPreview(node),
                     ),
                   ],
                   if (pathNode != null)
@@ -467,6 +463,93 @@ class _AutoTreeState extends State<AutoTree> {
     );
   }
 
+  Widget _buildCommandPreview(ExternalCommandAutoNode node) {
+    final name = node.choreoTrajectory;
+    final trajectory = widget.choreoTrajectories[name];
+    final pickerKey = ValueKey('autoChoreoPreview-${node.id}');
+    if (name == null) {
+      return Row(
+        children: [
+          Expanded(
+            child: _ExternalCommandField<double>(
+              key: ValueKey('autoPreviewDelay-${node.id}'),
+              label: 'Preview Delay (s)',
+              value: node.previewDelaySeconds,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              parse: _parsePreviewDelay,
+              onSubmitted: (seconds) => _setPreviewDelay(node.id, seconds),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: 'Preview a Choreo trajectory',
+            child: OutlinedButton.icon(
+              key: pickerKey,
+              onPressed: () => _chooseChoreoTrajectory(node),
+              icon: const Icon(Icons.route_rounded, size: 18),
+              label: const Text('Choreo'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final missing = trajectory == null;
+    return Row(
+      children: [
+        Expanded(
+          child: Tooltip(
+            message: missing
+                ? '$name is missing or invalid. Using the preview delay.'
+                : '$name · ${trajectory.totalTimeSeconds.toStringAsFixed(2)} s\n'
+                      'Preview only. PPLib will not automatically follow this trajectory.',
+            child: InkWell(
+              key: pickerKey,
+              onTap: () => _chooseChoreoTrajectory(node),
+              child: InputDecorator(
+                decoration: InputDecoration(
+                  labelText: missing
+                      ? 'Unavailable · ${node.previewDelaySeconds} s delay'
+                      : 'Choreo preview',
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+                child: Row(
+                  children: [
+                    if (missing)
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    Expanded(
+                      child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Clear Choreo preview',
+          icon: const Icon(Icons.close_rounded, size: 20),
+          onPressed: () => _setChoreoTrajectory(node.id, null),
+        ),
+      ],
+    );
+  }
+
   bool _isPathMissing(AutoNode node) =>
       node is PathAutoNode &&
       (node.pathName == null || !widget.allPathNames.contains(node.pathName));
@@ -566,6 +649,65 @@ class _AutoTreeState extends State<AutoTree> {
       if (current is ExternalCommandAutoNode) {
         current.previewDelaySeconds = seconds;
       }
+    });
+  }
+
+  Future<void> _chooseChoreoTrajectory(ExternalCommandAutoNode node) async {
+    final refresh = widget.onRefreshChoreoTrajectories;
+    final trajectories = refresh == null
+        ? widget.choreoTrajectories
+        : await refresh();
+    if (!mounted || widget.auto.nodeById(node.id) != node) return;
+    final names = trajectories.keys.toList()..sort();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Choreo Preview'),
+        scrollable: true,
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Preview only. PPLib will not automatically follow this trajectory.',
+              ),
+              const SizedBox(height: 12),
+              if (names.isEmpty)
+                const Text('No valid .traj files found in deploy/choreo.'),
+              for (final name in names)
+                ListTile(
+                  key: ValueKey('autoChooseChoreo-$name'),
+                  title: Text(name),
+                  trailing: Text(
+                    '${trajectories[name]!.totalTimeSeconds.toStringAsFixed(2)} s',
+                  ),
+                  selected: name == node.choreoTrajectory,
+                  onTap: () => Navigator.of(context).pop(name),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: Navigator.of(context).pop,
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || selected == null) return;
+    _setChoreoTrajectory(node.id, selected);
+  }
+
+  void _setChoreoTrajectory(String nodeId, String? name) {
+    final node = widget.auto.nodeById(nodeId);
+    if (node is! ExternalCommandAutoNode || node.choreoTrajectory == name) {
+      return;
+    }
+    _performGraphChange(() {
+      final current = widget.auto.nodeById(nodeId);
+      if (current is ExternalCommandAutoNode) current.choreoTrajectory = name;
     });
   }
 

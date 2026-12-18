@@ -335,6 +335,146 @@ void main() {
     }
   });
 
+  test(
+    'draws a Choreo line before playback and skips jumps during playback',
+    () async {
+      PathSimulationState pose(num x) => PathSimulationState.atRest(
+        Pose2d(Translation2d(x, 1), const Rotation2d()),
+      );
+      final recording = PathSimulationResult([
+        PathSimulationSample(timeSeconds: 0, state: pose(2)),
+        PathSimulationSample(timeSeconds: 1, state: pose(4)),
+      ]);
+      final preview = PathSimulationResult([
+        PathSimulationSample(timeSeconds: 0, state: pose(-4)),
+        PathSimulationSample(
+          timeSeconds: 1,
+          state: pose(2),
+          stateBeforeJump: pose(-2),
+        ),
+        PathSimulationSample(timeSeconds: 2, state: pose(4)),
+      ]);
+      Future<_RenderedImage> render({
+        bool active = false,
+        bool hovered = false,
+      }) => _render(
+        PathPainter(
+          colorScheme: const ColorScheme.light(),
+          paintPaths: const [],
+          choreoTrajectories: {'command': recording},
+          fieldImage: fieldImage,
+          prefs: prefs,
+          hoveredOccurrenceId: hovered ? 'command' : null,
+          simulations: active ? [preview] : const [],
+        ),
+      );
+      final idle = await render();
+      final highlighted = await render(active: true, hovered: true);
+      final playing = await render(active: true);
+      Offset point(num x) => PathPainterUtil.pointToPixelOffset(
+        Translation2d(x, 1),
+        PathPainter.scale,
+        fieldImage,
+      );
+      expect(
+        _containsColorNear(idle, point(3), _rgba(Colors.grey.shade600), 3),
+        isTrue,
+      );
+      expect(
+        _containsColorNear(highlighted, point(3), _rgba(Colors.orange), 3),
+        isTrue,
+      );
+      expect(_hasDifferenceNear(idle, playing, point(-3), radius: 3), isTrue);
+      expect(_hasDifferenceNear(idle, playing, point(0), radius: 3), isFalse);
+    },
+  );
+
+  test(
+    'hovered PathPlanner branches cover overlapping simulation lines',
+    () async {
+      final path = makePath();
+      final image = await _render(
+        PathPainter(
+          colorScheme: const ColorScheme.light(),
+          paintPaths: [PaintPath(path: path)],
+          simple: true,
+          hoveredOccurrenceId: path.name,
+          fieldImage: fieldImage,
+          prefs: prefs,
+          simulations: [
+            PathSimulationResult([
+              for (final (index, node) in path.nodes.indexed)
+                PathSimulationSample(
+                  timeSeconds: index.toDouble(),
+                  state: PathSimulationState.atRest(
+                    Pose2d(node.waypoint.position, const Rotation2d()),
+                  ),
+                ),
+            ]),
+          ],
+        ),
+      );
+      final midpoint = PathPainterUtil.pointToPixelOffset(
+        const Translation2d(2.5, 4),
+        PathPainter.scale,
+        fieldImage,
+      );
+      expect(
+        _containsColorNear(image, midpoint, _rgba(Colors.orange), 6),
+        isTrue,
+      );
+    },
+  );
+
+  test(
+    'shared Choreo intervals are drawn once between simulated paths',
+    () async {
+      PathSimulationSample sample(double x, {bool choreo = false}) =>
+          PathSimulationSample(
+            timeSeconds: x + 4,
+            state: PathSimulationState.atRest(
+              Pose2d(Translation2d(x, 1), const Rotation2d()),
+            ),
+            isChoreo: choreo,
+          );
+      final recording = PathSimulationResult([
+        sample(-2, choreo: true),
+        sample(0, choreo: true),
+        sample(2, choreo: true),
+      ]);
+      final route = PathSimulationResult([
+        sample(-4),
+        ...recording.samples.take(2),
+        sample(2),
+        sample(4),
+      ]);
+      Future<_RenderedImage> render(List<PathSimulationResult> routes) =>
+          _render(
+            PathPainter(
+              colorScheme: const ColorScheme.light(),
+              paintPaths: const [],
+              choreoTrajectories: {'command': recording},
+              fieldImage: fieldImage,
+              prefs: prefs,
+              simulations: routes,
+            ),
+          );
+      final idle = await render([]);
+      final active = await render([route, route]);
+      for (final x in [-3, -1, 1, 3]) {
+        final point = PathPainterUtil.pointToPixelOffset(
+          Translation2d(x, 1),
+          PathPainter.scale,
+          fieldImage,
+        );
+        expect(
+          _hasDifferenceNear(idle, active, point, radius: 3),
+          x.abs() == 3,
+        );
+      }
+    },
+  );
+
   test('each preview trace and robot uses its traversal color', () async {
     PathSimulationResult traversalAt(double y) => PathSimulationResult([
       PathSimulationSample(

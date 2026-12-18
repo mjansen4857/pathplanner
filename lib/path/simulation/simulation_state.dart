@@ -304,14 +304,32 @@ class PathSimulationSample {
   final double timeSeconds;
   final PathSimulationState state;
 
-  const PathSimulationSample({required this.timeSeconds, required this.state});
+  /// The preceding segment's endpoint if the pose jumps at [timeSeconds].
+  final PathSimulationState? stateBeforeJump;
+
+  /// The interval from this sample to the next follows a recorded trajectory.
+  final bool isChoreo;
+
+  const PathSimulationSample({
+    required this.timeSeconds,
+    required this.state,
+    this.stateBeforeJump,
+    this.isChoreo = false,
+  });
 
   factory PathSimulationSample.fromMap(Map<String, dynamic> map) {
+    final before = map['stateBeforeJump'];
     return PathSimulationSample(
       timeSeconds: (map['timeSeconds'] as num).toDouble(),
+      isChoreo: map['isChoreo'] as bool? ?? false,
       state: PathSimulationState.fromMap(
         Map<String, dynamic>.from(map['state'] as Map),
       ),
+      stateBeforeJump: before == null
+          ? null
+          : PathSimulationState.fromMap(
+              Map<String, dynamic>.from(before as Map),
+            ),
     );
   }
 
@@ -322,6 +340,8 @@ class PathSimulationSample {
   Map<String, dynamic> toMap() => {
     'timeSeconds': timeSeconds,
     'state': state.toMap(),
+    'stateBeforeJump': ?stateBeforeJump?.toMap(),
+    if (isChoreo) 'isChoreo': true,
   };
 }
 
@@ -513,13 +533,15 @@ class PathSimulationResult {
     }
 
     final start = samples[low];
+    if (timeSeconds == start.timeSeconds) return start;
     final end = samples[high];
     final t =
         (timeSeconds - start.timeSeconds) /
         (end.timeSeconds - start.timeSeconds);
     return PathSimulationSample(
       timeSeconds: timeSeconds,
-      state: start.state.interpolate(end.state, t),
+      state: start.state.interpolate(end.stateBeforeJump ?? end.state, t),
+      isChoreo: start.isChoreo,
     );
   }
 

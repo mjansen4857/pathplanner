@@ -176,12 +176,23 @@ frc::ChassisSpeeds RobotConfig::toChassisSpeeds(
 std::vector<frc::SwerveModuleState> RobotConfig::desaturateWheelSpeeds(
 		std::vector<frc::SwerveModuleState> moduleStates,
 		units::meters_per_second_t maxSpeed) const {
-	wpi::array < frc::SwerveModuleState, 4 > wpiStates { moduleStates.at(0),
-			moduleStates.at(1), moduleStates.at(2), moduleStates.at(3) };
-	swerveKinematics.DesaturateWheelSpeeds(&wpiStates, maxSpeed);
+	if (isHolonomic) {
+		wpi::array < frc::SwerveModuleState, 4 > wpiStates { moduleStates.at(0),
+				moduleStates.at(1), moduleStates.at(2), moduleStates.at(3) };
+		swerveKinematics.DesaturateWheelSpeeds(&wpiStates, maxSpeed);
 
-	return std::vector < frc::SwerveModuleState
-			> (wpiStates.begin(), wpiStates.end());
+		return std::vector < frc::SwerveModuleState
+				> (wpiStates.begin(), wpiStates.end());
+	} else {
+		frc::DifferentialDriveWheelSpeeds wheelSpeeds {
+				moduleStates.at(0).speed, moduleStates.at(1).speed };
+		wheelSpeeds.Desaturate(maxSpeed);
+
+		return std::vector<frc::SwerveModuleState> { frc::SwerveModuleState {
+				wheelSpeeds.left, moduleStates.at(0).angle },
+				frc::SwerveModuleState { wheelSpeeds.right,
+						moduleStates.at(1).angle } };
+	}
 }
 
 std::vector<frc::Translation2d> RobotConfig::chassisForcesToWheelForceVectors(

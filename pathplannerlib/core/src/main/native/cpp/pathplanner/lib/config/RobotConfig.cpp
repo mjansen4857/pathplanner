@@ -107,15 +107,15 @@ wpi::math::DCMotor RobotConfig::getMotorFromSettingsString(std::string motorStr,
 	if (motorStr == "krakenX60") {
 		return wpi::math::DCMotor::KrakenX60(numMotors);
 	} else if (motorStr == "krakenX60FOC") {
-		return wpi::math::DCMotor::KrakenX60FOC(numMotors);
+		return wpi::math::DCMotor::KrakenX60Foc(numMotors);
 	} else if (motorStr == "falcon500") {
 		return wpi::math::DCMotor::Falcon500(numMotors);
 	} else if (motorStr == "falcon500FOC") {
-		return wpi::math::DCMotor::Falcon500FOC(numMotors);
+		return wpi::math::DCMotor::Falcon500Foc(numMotors);
 	} else if (motorStr == "vortex") {
 		return wpi::math::DCMotor::NeoVortex(numMotors);
 	} else if (motorStr == "NEO") {
-		return wpi::math::DCMotor::NEO(numMotors);
+		return wpi::math::DCMotor::Neo(numMotors);
 	} else if (motorStr == "CIM") {
 		return wpi::math::DCMotor::CIM(numMotors);
 	} else if (motorStr == "miniCIM") {

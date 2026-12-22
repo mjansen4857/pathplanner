@@ -3,7 +3,7 @@
   "name": "PathPlannerLibCommandsV2",
   "version": "0.0.0",
   "uuid": "2e7ced64-6c0f-4a94-be80-abfa31f6697d",
-  "wpilibYear": "2027_alpha7",
+  "wpilibVersion": "2027.1-1",
   "mavenUrls": [
     "https://3015rangerrobotics.github.io/pathplannerlib/repo"
   ],
@@ -19,7 +19,7 @@
       "uuid": "111e20f7-815e-48f8-9dd6-e675ce75b266",
       "errorMessage": "CommandsV2 is required.",
       "offlineFileName": "CommandsV2.json",
-      "onlineUrl": "https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv2/CommandsV2.json"
+      "onlineUrl": "https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.1-1.0-beta/commandsv2/CommandsV2.json"
     }
   ],
   "javaDependencies": [

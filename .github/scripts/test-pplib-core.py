@@ -57,6 +57,6 @@ int main(int argc, char** argv) {
 """
             )
             task = f"installWpilibUserProgram{args.platform.capitalize()}ReleaseExecutable"
-            subprocess.run([*gradle, task, "-Ptoolchain-optional-systemCore"], cwd=project, check=True)
+            subprocess.run([*gradle, task, "-Ptoolchain-optional-systemcore"], cwd=project, check=True)
             executable = project / "build/install/wpilibUserProgram" / args.platform / "release/wpilibUserProgram"
             subprocess.run([str(executable), str(fixture)], cwd=project, check=True)

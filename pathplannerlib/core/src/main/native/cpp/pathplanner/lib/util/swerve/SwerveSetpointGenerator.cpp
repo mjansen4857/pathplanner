@@ -423,8 +423,7 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		wpi::math::ChassisVelocities desiredStateRobotRelative,
 		std::optional<PathConstraints> constraints, wpi::units::second_t dt) {
 	return generateSetpoint(prevSetpoint, desiredStateRobotRelative,
-			constraints, dt, wpi::units::volt_t {
-					wpi::RobotController::GetInputVoltage() });
+			constraints, dt, wpi::RobotController::GetBatteryVoltage());
 }
 
 double SwerveSetpointGenerator::findSteeringMaxS(

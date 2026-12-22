@@ -7,11 +7,11 @@ def libraryName = rootProject.ext.libraryNames[project.name]
 def commandsV2 = project.name == 'commandsV2'
 
 nativeUtils.addWpiNativeUtils()
-nativeUtils.withCrossSystemCore()
+nativeUtils.withCrossSystemcore()
 nativeUtils.withCrossLinuxArm64()
 nativeUtils.wpi.configureDependencies {
     wpiVersion = rootProject.ext.wpilibVersion
-    mrcLibVersion = '2027.1.0-alpha-1-116-g5288562'
+    mrcLibVersion = '2027.1.3'
 }
 nativeUtils.wpi.addWarnings()
 nativeUtils.wpi.addWarningsAsErrors()
@@ -38,7 +38,7 @@ if (commandsV2) {
     nativeUtils.wpi.addVendorDeps()
     def vendors = nativeUtils.wpi.getVendorDeps()
     vendors.fixedVersion.set(rootProject.ext.wpilibVersion)
-    vendors.wpilibYear.set('2027_alpha7')
+    vendors.wpilibVersion.set('2027.1-1')
     vendors.loadAll()
     vendors.nativeVendor.initializeNativeDependencies()
     vendors.addVendorReposToMaven(false)

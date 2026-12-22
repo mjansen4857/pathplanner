@@ -493,7 +493,7 @@ public class SwerveSetpointGenerator {
         desiredStateRobotRelative,
         constraints,
         dt,
-        RobotController.getInputVoltage());
+        RobotController.getBatteryVoltage());
   }
 
   /**
@@ -568,7 +568,7 @@ public class SwerveSetpointGenerator {
   public SwerveSetpoint generateSetpoint(
       SwerveSetpoint prevSetpoint, ChassisVelocities desiredStateRobotRelative, double dt) {
     return generateSetpoint(
-        prevSetpoint, desiredStateRobotRelative, null, dt, RobotController.getInputVoltage());
+        prevSetpoint, desiredStateRobotRelative, null, dt, RobotController.getBatteryVoltage());
   }
 
   /**

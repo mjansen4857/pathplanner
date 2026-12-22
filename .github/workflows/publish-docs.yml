@@ -83,7 +83,7 @@ jobs:
 
       - name: Build PathPlannerLib Java API docs
         working-directory: pathplannerlib
-        run: ./gradlew aggregateJavadoc -Ptoolchain-optional-systemCore -Ptoolchain-optional-arm64
+        run: ./gradlew aggregateJavadoc -Ptoolchain-optional-systemcore -Ptoolchain-optional-arm64
 
       - name: Get Doxygen theme
         working-directory: pathplannerlib

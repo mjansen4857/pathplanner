@@ -3,7 +3,7 @@
   "name": "PathPlannerLibCore",
   "version": "0.0.0",
   "uuid": "7a71b198-cc55-4241-808c-5d64bc4c5744",
-  "wpilibYear": "2027_alpha7",
+  "wpilibVersion": "2027.1-1",
   "mavenUrls": [
     "https://3015rangerrobotics.github.io/pathplannerlib/repo"
   ],

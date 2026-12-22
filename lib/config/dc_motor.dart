@@ -26,7 +26,7 @@ class DCMotor {
         freeSpeedRadPerSec / (nominalVoltageVolts - rOhms * freeCurrentAmps);
   }
 
-  // Robot settings use the same motor specifications as WPILib 2027.0.0-alpha-8.
+  // Robot settings use the same motor specifications as WPILib 2027.1-1.0-beta.
   DCMotor.getCIM(int numMotors)
     : this(12, 2.42, 133, 2.7, Units.rpmToRadsPerSec(5310), numMotors);
 

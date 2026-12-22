@@ -24,7 +24,7 @@ The examples build against PathPlannerLib in this checkout. Run these commands f
 
 ```sh
 cd examples/cpp
-./gradlew simulateNative -Ptoolchain-optional-systemCore
+./gradlew simulateNative -Ptoolchain-optional-systemcore
 ```
 
 For Java, run `./gradlew run` from `examples/java` (Commands V2) or `examples/java-v3` (Commands V3). In the simulator, enable Autonomous to watch the robot follow the pickup and scoring paths on Field2d.

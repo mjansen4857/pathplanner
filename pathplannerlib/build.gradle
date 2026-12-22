@@ -5,7 +5,7 @@ import org.wpilib.toolchain.NativePlatforms
 plugins {
     id 'base'
     id 'org.wpilib.WPILibRepositoriesPlugin' version '2027.0.0' apply false
-    id 'org.wpilib.NativeUtils' version '2027.14.3' apply false
+    id 'org.wpilib.NativeUtils' version '2027.16.4' apply false
     id 'com.diffplug.spotless' version '8.6.0'
 }
 
@@ -13,7 +13,7 @@ repositories {
     mavenCentral()
 }
 
-ext.wpilibVersion = '2027.0.0-alpha-8'
+ext.wpilibVersion = '2027.1-1.0-beta'
 ext.libraryNames = [core: 'PathPlannerLibCore', commandsV2: 'PathPlannerLibCommandsV2',
     commandsV3: 'PathPlannerLibCommandsV3']
 

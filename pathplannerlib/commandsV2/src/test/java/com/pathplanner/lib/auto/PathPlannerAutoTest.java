@@ -96,7 +96,7 @@ class PathPlannerAutoTest {
         new RobotConfig(
             50,
             4,
-            new ModuleConfig(.05, 1, DCMotor.getNEO(1), 40, 0),
+            new ModuleConfig(.05, 1, DCMotor.getNeo(1), 40, 0),
             new Translation2d(.3, .3),
             new Translation2d(.3, -.3),
             new Translation2d(-.3, .3),

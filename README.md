@@ -30,7 +30,7 @@ See how to [install the library](Writerside/topics/pplib-Getting-Started.md), [c
 
 ## Build the GUI
 
-Install Flutter 3.47.1 or later with desktop support and run `flutter pub get` from the repository root. Build on the target platform. [Flutter installation](https://docs.flutter.dev/install)
+Install Flutter 3.50.4 or later with desktop support and run `flutter pub get` from the repository root. Build on the target platform. [Flutter installation](https://docs.flutter.dev/install)
 
 | Platform | Build command | Release output |
 | --- | --- | --- |

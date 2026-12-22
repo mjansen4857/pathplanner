@@ -3,7 +3,7 @@
   "name": "PathPlannerLibCommandsV3",
   "version": "0.0.0",
   "uuid": "9720b53c-e876-4315-8171-2c4982897d26",
-  "wpilibYear": "2027_alpha7",
+  "wpilibVersion": "2027.1-1",
   "mavenUrls": [
     "https://3015rangerrobotics.github.io/pathplannerlib/repo"
   ],
@@ -19,7 +19,7 @@
       "uuid": "4decdc05-a056-46cf-9561-39449bbb0130",
       "errorMessage": "CommandsV3 is required.",
       "offlineFileName": "CommandsV3.json",
-      "onlineUrl": "https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv3/CommandsV3.json"
+      "onlineUrl": "https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.1-1.0-beta/commandsv3/CommandsV3.json"
     }
   ],
   "javaDependencies": [

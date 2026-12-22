@@ -216,7 +216,7 @@ public class RobotConfig {
           case "falcon500" -> DCMotor.getFalcon500(1);
           case "falcon500FOC" -> DCMotor.getFalcon500Foc(1);
           case "vortex" -> DCMotor.getNeoVortex(1);
-          case "NEO" -> DCMotor.getNEO(1);
+          case "NEO" -> DCMotor.getNeo(1);
           case "CIM" -> DCMotor.getCIM(1);
           case "miniCIM" -> DCMotor.getMiniCIM(1);
           default -> throw new IllegalArgumentException("Invalid motor type: " + driveMotor);

@@ -4,7 +4,7 @@ PathPlannerLib runs paths and autos on four-module swerve robots. Install Core i
 
 ## Install the vendor dependencies
 
-Open the WPILib Vendor Dependency Manager in VS Code and choose **Install New Libraries (online)**. Enter the Core URL, then the URL for your Commands V2 or V3 library. The example projects use WPILib `2027.0.0-alpha-8`.
+Open the WPILib Vendor Dependency Manager in VS Code and choose **Install New Libraries (online)**. Enter the Core URL, then the URL for your Commands V2 or V3 library. The example projects use WPILib `2027.1-1.0-beta`.
 
 **Core** (Java and C++)
 
@@ -12,13 +12,13 @@ Open the WPILib Vendor Dependency Manager in VS Code and choose **Install New Li
 https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json
 ```
 
-**PathPlannerLibCommandsV2** (Java and C++). Also install [WPILib Commands V2](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv2/CommandsV2.json).
+**PathPlannerLibCommandsV2** (Java and C++). Also install [WPILib Commands V2](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.1-1.0-beta/commandsv2/CommandsV2.json).
 
 ```text
 https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json
 ```
 
-**PathPlannerLibCommandsV3** (Java). Also install [WPILib Commands V3](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.0.0-alpha-8/commandsv3/CommandsV3.json).
+**PathPlannerLibCommandsV3** (Java). Also install [WPILib Commands V3](https://raw.githubusercontent.com/wpilibsuite/allwpilib/v2027.1-1.0-beta/commandsv3/CommandsV3.json).
 
 ```text
 https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json

@@ -41,22 +41,22 @@ public final class Robot extends TimedRobot {
   }
 
   @Override
-  public void autonomousInit() {
+  public void autonomousStart() {
     Scheduler.getDefault().schedule(autonomous);
   }
 
   @Override
-  public void autonomousExit() {
+  public void autonomousEnd() {
     Scheduler.getDefault().cancel(autonomous);
   }
 
   @Override
-  public void teleopInit() {
+  public void teleopStart() {
     Scheduler.getDefault().schedule(teleopPath);
   }
 
   @Override
-  public void teleopExit() {
+  public void teleopEnd() {
     Scheduler.getDefault().cancel(teleopPath);
   }
 

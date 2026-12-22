@@ -6,7 +6,7 @@ The example projects come with two paths, an auto, and a simulated four-module d
 | --- | --- |
 | `examples/java` (Commands V2) | `./gradlew run` |
 | `examples/java-v3` (Commands V3) | `./gradlew run` |
-| `examples/cpp` (Commands V2) | `./gradlew simulateNative -Ptoolchain-optional-systemCore` |
+| `examples/cpp` (Commands V2) | `./gradlew simulateNative -Ptoolchain-optional-systemcore` |
 
 Use JDK 25 for the Java projects or the matching WPILib native toolchain for C++. On Windows, use `gradlew.bat`.
 

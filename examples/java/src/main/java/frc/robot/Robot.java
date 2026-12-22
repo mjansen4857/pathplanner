@@ -14,7 +14,7 @@ public final class Robot extends TimedRobot {
   }
 
   @Override
-  public void autonomousInit() {
+  public void autonomousStart() {
     autonomous = container.getAutonomousCommand();
     if (autonomous != null) {
       CommandScheduler.getInstance().schedule(autonomous);
@@ -22,19 +22,19 @@ public final class Robot extends TimedRobot {
   }
 
   @Override
-  public void autonomousExit() {
+  public void autonomousEnd() {
     if (autonomous != null) {
       autonomous.cancel();
     }
   }
 
   @Override
-  public void teleopInit() {
+  public void teleopStart() {
     CommandScheduler.getInstance().schedule(container.getTeleopPathCommand());
   }
 
   @Override
-  public void teleopExit() {
+  public void teleopEnd() {
     container.getTeleopPathCommand().cancel();
   }
 }

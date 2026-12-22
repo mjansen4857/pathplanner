@@ -4,21 +4,21 @@
 
 void Robot::RobotPeriodic() { wpi::cmd::CommandScheduler::GetInstance().Run(); }
 
-void Robot::AutonomousInit() {
+void Robot::AutonomousStart() {
   m_autonomous.emplace(m_container.GetAutonomousCommand());
   wpi::cmd::CommandScheduler::GetInstance().Schedule(*m_autonomous);
 }
 
-void Robot::AutonomousExit() {
+void Robot::AutonomousEnd() {
   if (m_autonomous) m_autonomous->Cancel();
   m_autonomous.reset();
 }
 
-void Robot::TeleopInit() {
+void Robot::TeleopStart() {
   wpi::cmd::CommandScheduler::GetInstance().Schedule(m_teleopPath);
 }
 
-void Robot::TeleopExit() { m_teleopPath.Cancel(); }
+void Robot::TeleopEnd() { m_teleopPath.Cancel(); }
 
 #ifndef RUNNING_WPILIB_TESTS
 int main() { return wpi::StartRobot<Robot>(); }

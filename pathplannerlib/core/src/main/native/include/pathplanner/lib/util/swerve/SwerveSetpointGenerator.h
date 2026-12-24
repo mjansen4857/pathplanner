@@ -4,7 +4,7 @@
 #include "pathplanner/lib/config/RobotConfig.h"
 #include "pathplanner/lib/util/DriveFeedforwards.h"
 #include "pathplanner/lib/util/swerve/SwerveSetpoint.h"
-#include "pathplanner/lib/path/PathConstraints.h"
+#include <wpi/units/acceleration.hpp>
 
 #include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
 #include <wpi/math/kinematics/SwerveDriveKinematics.hpp>
@@ -44,20 +44,18 @@ public:
 	 *     iteration setpoint instead of the actual measured/estimated kinematic state.
 	 * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
 	 *     a path following algorithm.
-	 * @param constraints The arbitrary constraints to respect along with the robot's max
-	 *     capabilities. If this is nullopt, the generator will only limit setpoints by the robot's max
-	 *     capabilities.
+	 * @param maxAcceleration Optional linear acceleration limit in addition to
+	 *     the physical limits of the drivetrain.
 	 * @param dt The loop time.
-	 * @param inputVoltage The input voltage of the drive motor controllers, in volts. This can also
-	 *     be a static nominal voltage if you do not want the setpoint generator to react to changes
-	 *     in input voltage. If the given voltage is NaN, it will be assumed to be 12v. The input
-	 *     voltage will be clamped to a minimum of the robot controller's brownout voltage.
+	 * @param inputVoltage Drive motor controller input voltage. NaN selects 12 V.
+	 *     The robot controller's brownout voltage sets the lower bound.
 	 * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
 	 *     desiredState quickly.
 	 */
 	SwerveSetpoint generateSetpoint(SwerveSetpoint prevSetpoint,
 			wpi::math::ChassisVelocities desiredStateRobotRelative,
-			std::optional<PathConstraints> constraints, wpi::units::second_t dt,
+			std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
+			wpi::units::second_t dt,
 			wpi::units::volt_t inputVoltage);
 
 	/**
@@ -70,16 +68,15 @@ public:
 	 *     iteration setpoint instead of the actual measured/estimated kinematic state.
 	 * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
 	 *     a path following algorithm.
-	 * @param constraints The arbitrary constraints to respect along with the robot's max
-	 *     capabilities. If this is nullopt, the generator will only limit setpoints by the robot's max
-	 *     capabilities.
+	 * @param maxAcceleration Optional linear acceleration limit in addition to
+	 *     the physical limits of the drivetrain.
 	 * @param dt The loop time.
 	 * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
 	 *     desiredState quickly.
 	 */
 	SwerveSetpoint generateSetpoint(SwerveSetpoint prevSetpoint,
 			wpi::math::ChassisVelocities desiredStateRobotRelative,
-			std::optional<PathConstraints> constraints,
+			std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
 			wpi::units::second_t dt);
 
 	/**
@@ -91,10 +88,8 @@ public:
 	 * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
 	 *     a path following algorithm.
 	 * @param dt The loop time.
-	 * @param inputVoltage The input voltage of the drive motor controllers, in volts. This can also
-	 *     be a static nominal voltage if you do not want the setpoint generator to react to changes
-	 *     in input voltage. If the given voltage is NaN, it will be assumed to be 12v. The input
-	 *     voltage will be clamped to a minimum of the robot controller's brownout voltage.
+	 * @param inputVoltage Drive motor controller input voltage. NaN selects 12 V.
+	 *     The robot controller's brownout voltage sets the lower bound.
 	 * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
 	 *     desiredState quickly.
 	 */

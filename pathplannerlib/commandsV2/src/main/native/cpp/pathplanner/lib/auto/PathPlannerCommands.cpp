@@ -1,5 +1,6 @@
 #include "pathplanner/lib/auto/PathPlannerCommands.h"
 #include "pathplanner/lib/commands/PathPlannerAuto.h"
+#include "pathplanner/lib/pathfinding/Pathfinding.h"
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/system/Filesystem.hpp>
 
@@ -37,21 +38,26 @@ wpi::cmd::CommandPtr PathPlannerCommands::followPath(
 			}, m_bindings, m_requirements).ToPtr();
 }
 wpi::cmd::CommandPtr PathPlannerCommands::pathfindToPose(wpi::math::Pose2d goal,
-		PathConstraints constraints) const {
+		PathConstraints constraints,
+		std::optional<EndTolerance> tolerance) const {
+	Pathfinding::ensureInitialized();
 	return FollowPathCommand(
-			[drive=m_drive, bindings=m_bindings, goal, constraints] {
+			[drive=m_drive, bindings=m_bindings, goal, constraints, tolerance] {
 				auto run = motion(drive, bindings);
-				run.pathfind(goal, constraints);
+				run.pathfind(goal, constraints, nullptr, tolerance);
 				return run;
 			}, m_bindings, m_requirements).ToPtr();
 }
+
 wpi::cmd::CommandPtr PathPlannerCommands::pathfindThenFollowPath(
 		std::shared_ptr<const PathPlannerPath> path,
-		PathConstraints constraints) const {
+		PathConstraints constraints,
+		std::optional<EndTolerance> tolerance) const {
+	Pathfinding::ensureInitialized();
 	validate(*path, m_bindings);
 	return FollowPathCommand(
 			[drive=m_drive, bindings=m_bindings, path=std::move(path),
-					constraints] {
+					constraints, tolerance] {
 				auto run = motion(drive, bindings);
 				auto target = orient(path, drive.shouldFlip());
 				const auto &root = target->root().waypoint;
@@ -63,7 +69,8 @@ wpi::cmd::CommandPtr PathPlannerCommands::pathfindThenFollowPath(
 							(root.targetPosition - root.position).Angle())
 						heading = *direction + root.rotation;
 				}
-				run.pathfind( { root.position, heading }, constraints, target);
+				run.pathfind( { root.position, heading }, constraints, target,
+						tolerance);
 				return run;
 			}, m_bindings, m_requirements).ToPtr();
 }

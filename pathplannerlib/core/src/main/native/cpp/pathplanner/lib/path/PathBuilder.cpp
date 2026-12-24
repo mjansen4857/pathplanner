@@ -37,11 +37,16 @@ PathNode PathNode::pointTowards(wpi::units::meter_t x, wpi::units::meter_t y,
 	return node;
 }
 
+PathNode PathNode::withConstraints(PathConstraints constraints) const {
+	auto node = *this;
+	node.waypoint.constraints = constraints;
+	return node;
+}
+
 PathNode PathNode::withMaxVelocity(
 		wpi::units::meters_per_second_t velocity) const {
-	auto node = *this;
-	node.waypoint.maxVelocity = velocity;
-	return node;
+	return withConstraints( { velocity, waypoint.constraints.getMaxAngularVelocity(),
+			waypoint.constraints.getMaxAngularAcceleration() });
 }
 
 PathNode PathNode::withEventOnTarget(std::string name) const {

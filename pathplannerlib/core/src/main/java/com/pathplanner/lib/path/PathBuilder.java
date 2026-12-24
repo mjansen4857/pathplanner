@@ -8,11 +8,11 @@ public final class PathBuilder {
   private record Segment(
       PathNode from,
       PathNode to,
-      Distance exitDistance,
+      DistanceTransition exitDistance,
       Transition transition,
       List<BranchEvent> events) {}
 
-  private static final Distance DEFAULT_HANDOFF = new Distance(0.25);
+  private static final DistanceTransition DEFAULT_HANDOFF = new DistanceTransition(0.25);
   private final PathNode root;
   private final List<Segment> segments = new ArrayList<>();
   private int last = -1;
@@ -27,10 +27,10 @@ public final class PathBuilder {
 
   /** Appends a waypoint and sets its default outgoing handoff distance. */
   public PathBuilder withWaypoint(PathNode waypoint, double handoffMeters) {
-    return append(waypoint, new Distance(handoffMeters));
+    return append(waypoint, new DistanceTransition(handoffMeters));
   }
 
-  private PathBuilder append(PathNode waypoint, Distance exitDistance) {
+  private PathBuilder append(PathNode waypoint, DistanceTransition exitDistance) {
     var from = last < 0 ? root : segments.get(last).to();
     segments.add(
         new Segment(from, Objects.requireNonNull(waypoint), exitDistance, null, List.of()));
@@ -54,12 +54,12 @@ public final class PathBuilder {
 
   /** Selects the most recently appended segment when this live condition is true. */
   public PathBuilder withCondition(String name) {
-    return setTransition(new Condition(name));
+    return setTransition(new ConditionTransition(name));
   }
 
   /** Selects the most recently appended segment at this distance from its source. */
   public PathBuilder withHandoffDistance(double meters) {
-    return setTransition(new Distance(meters));
+    return setTransition(new DistanceTransition(meters));
   }
 
   private PathBuilder setTransition(Transition transition) {
@@ -81,7 +81,7 @@ public final class PathBuilder {
   public PathPlannerPath build() {
     var nodes = new LinkedHashMap<String, PathNode>();
     nodes.put(root.id(), root);
-    var handoffs = new HashMap<String, Distance>();
+    var handoffs = new HashMap<String, DistanceTransition>();
     for (var s : segments) {
       addNode(nodes, s.from());
       addNode(nodes, s.to());

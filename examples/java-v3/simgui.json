@@ -13,15 +13,21 @@
         "length": 0.9,
         "width": 0.9
       },
-      "bottom": 1477,
-      "builtin": "2024 FRC Crescendo",
-      "height": 8.211,
-      "left": 151,
-      "right": 2962,
-      "top": 80,
+      "Target": {
+        "length": 0.5,
+        "style": "Box\/Image",
+        "width": 0.5
+      },
+      "bottom": 1917,
+      "builtin": "2026 FRC Rebuilt Welded",
+      "height": 8.069,
+      "left": 254,
+      "right": 3951,
+      "top": 121,
       "width": 16.541,
       "window": {"visible": true}
     }}
   },
+  "NetworkTables": {"transitory": {"Tunables": {"open": true}}},
   "NetworkTables Info": {"visible": true}
 }

@@ -4,6 +4,7 @@ import com.pathplanner.lib.controllers.PathEvents;
 import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.pathfinding.Pathfinding;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.FlippingUtil;
@@ -144,7 +145,7 @@ public final class SwerveDriveConfig {
     resetPose.accept(flipped ? FlippingUtil.flipFieldPose(authored) : authored);
   }
 
-  /** Starts following an authored graph using the current measured pose. */
+  /** Follows a path using the limits on each waypoint. */
   public Motion follow(
       PathPlannerPath path,
       boolean flipped,
@@ -153,18 +154,23 @@ public final class SwerveDriveConfig {
     return follow(path, flipped, conditions, new PathEvents(events));
   }
 
-  /** Tracks waypoint event levels and branch pulses for this motion. */
+  /** Tracks waypoint event levels and branch pulses separately. */
   public Motion follow(
       PathPlannerPath path, boolean flipped, Predicate<String> conditions, PathEvents events) {
     var motion = new Motion(conditions, events);
-    motion.startFollower(flipped ? path.flipPath() : path);
+    motion.startFollower(flipped ? path.flipPath() : path, pose.get(), speeds.get());
     return motion;
   }
 
-  /** Starts AD* toward an absolute field pose. */
+  /** Pathfind to an absolute field pose. */
   public Motion pathfind(Pose2d target, PathConstraints constraints) {
+    return pathfind(target, constraints, null);
+  }
+
+  /** Apply an optional tolerance to the generated route, including all replans. */
+  public Motion pathfind(Pose2d target, PathConstraints constraints, EndTolerance tolerance) {
     var motion = new Motion(name -> false, new PathEvents(name -> {}));
-    motion.startPathfinding(target, constraints);
+    motion.startPathfinding(target, constraints, tolerance);
     return motion;
   }
 
@@ -185,11 +191,22 @@ public final class SwerveDriveConfig {
       boolean flipped,
       Predicate<String> conditions,
       PathEvents events) {
+    return pathfindThenFollow(path, constraints, flipped, conditions, events, null);
+  }
+
+  /** The supplied constraints and tolerance apply only to the approach. */
+  public Motion pathfindThenFollow(
+      PathPlannerPath path,
+      PathConstraints constraints,
+      boolean flipped,
+      Predicate<String> conditions,
+      PathEvents events,
+      EndTolerance tolerance) {
     var motion = new Motion(conditions, events);
     motion.continuation = flipped ? path.flipPath() : path;
     var root = motion.continuation.root().waypoint();
     var heading = root.headingAt(root.position(), pose.get().getRotation());
-    motion.startPathfinding(new Pose2d(root.position(), heading), constraints);
+    motion.startPathfinding(new Pose2d(root.position(), heading), constraints, tolerance);
     return motion;
   }
 
@@ -202,8 +219,11 @@ public final class SwerveDriveConfig {
     private final PathEvents events;
     private SwerveSetpoint previous;
     private PathFollower follower;
-    private Pose2d goal;
-    private PathConstraints constraints;
+
+    private record PathfindingRequest(
+        Pose2d goal, PathConstraints constraints, EndTolerance tolerance) {}
+
+    private PathfindingRequest pathfinding;
     private PathPlannerPath continuation;
     private boolean finished;
 
@@ -217,13 +237,14 @@ public final class SwerveDriveConfig {
       previous = new SwerveSetpoint(speeds.get(), measuredModules, DriveFeedforwards.zeros(4));
     }
 
-    private void startFollower(PathPlannerPath path) {
+    private void startFollower(
+        PathPlannerPath path, Pose2d measuredPose, ChassisVelocities measuredSpeeds) {
       if (follower != null) follower.stop();
       follower =
           new PathFollower(
               path,
-              pose.get(),
-              speeds.get(),
+              measuredPose,
+              measuredSpeeds,
               conditions,
               events,
               followerGains,
@@ -231,10 +252,11 @@ public final class SwerveDriveConfig {
               maxBrakingAcceleration);
     }
 
-    private void startPathfinding(Pose2d goal, PathConstraints constraints) {
-      this.goal = Objects.requireNonNull(goal);
-      this.constraints = Objects.requireNonNull(constraints);
-      Pathfinding.ensureInitialized();
+    private void startPathfinding(
+        Pose2d goal, PathConstraints constraints, EndTolerance tolerance) {
+      pathfinding =
+          new PathfindingRequest(
+              Objects.requireNonNull(goal), Objects.requireNonNull(constraints), tolerance);
       Pathfinding.setStartPosition(pose.get().getTranslation());
       Pathfinding.setGoalPosition(goal.getTranslation());
     }
@@ -244,25 +266,37 @@ public final class SwerveDriveConfig {
       if (finished) {
         return;
       }
-      if (goal != null && Pathfinding.isNewPathAvailable()) {
-        var route = Pathfinding.getCurrentPath(constraints, goal.getRotation());
-        if (route == null) {
-          if (follower != null) follower.stop();
-          follower = null;
-        } else {
-          startFollower(route);
-        }
-      }
-      if (follower == null) {
-        stop();
-        return;
-      }
       var measuredPose = pose.get();
       var measuredSpeeds = speeds.get();
-      var desired = follower.calculate(measuredPose, measuredSpeeds);
-      var pathfindingLimits = goal != null && !constraints.unlimited() ? constraints : null;
-      previous =
-          generator.generateSetpoint(previous, desired, pathfindingLimits, loopPeriodSeconds);
+      var planner = pathfinding == null ? null : Pathfinding.getPathfinder();
+      if (planner != null && planner.isNewPathAvailable()) {
+        var position = measuredPose.getTranslation();
+        var active = follower == null ? null : follower.path();
+        var target = follower == null ? null : follower.targetForReplan(position, planner);
+        var route =
+            planner.getPathUpdate(
+                position,
+                active,
+                target,
+                pathfinding.constraints(),
+                pathfinding.goal().getRotation(),
+                pathfinding.tolerance());
+        if (route == null) {
+          stop();
+          return;
+        }
+        if (route != active) startFollower(route, measuredPose, measuredSpeeds);
+      }
+      if (follower == null) {
+        holdStill();
+        return;
+      }
+      var desired =
+          pathfinding == null
+              ? follower.calculate(measuredPose, measuredSpeeds)
+              : follower.calculate(
+                  measuredPose, measuredSpeeds, planner, pathfinding.constraints());
+      previous = generator.generateSetpoint(previous, desired, loopPeriodSeconds);
       output.accept(previous);
       PPLibTelemetry.update(
           measuredPose,
@@ -271,23 +305,29 @@ public final class SwerveDriveConfig {
           measuredSpeeds,
           previous.robotRelativeSpeeds());
       if (follower.isFinished()) {
-        goal = null;
+        pathfinding = null;
         if (continuation == null) {
           finished = true;
         } else {
-          startFollower(continuation);
+          startFollower(continuation, measuredPose, measuredSpeeds);
           continuation = null;
         }
       }
     }
 
-    /** Returns whether the final graph node completed. */
+    /** True on completion, cancellation or a failed search. */
     public boolean isFinished() {
       return finished;
     }
 
     /** Stops drive output while preserving measured steering angles. */
     public void stop() {
+      finished = true;
+      if (follower != null) follower.stop();
+      holdStill();
+    }
+
+    private void holdStill() {
       var measured = modules.get();
       var stopped = new SwerveModuleVelocity[measured.length];
       for (int i = 0; i < measured.length; i++) {
@@ -296,7 +336,6 @@ public final class SwerveDriveConfig {
       previous = new SwerveSetpoint(new ChassisVelocities(), stopped, DriveFeedforwards.zeros(4));
       output.accept(previous);
       PPLibTelemetry.clearPath();
-      if (follower != null) follower.stop();
     }
   }
 }

@@ -7,8 +7,11 @@ import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
+import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.path.PathPlannerPath.PathNode;
+import com.pathplanner.lib.pathfinding.Pathfinding;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,6 +28,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Pair;
 
 class PathPlannerAutoTest {
   @BeforeAll
@@ -113,6 +117,76 @@ class PathPlannerAutoTest {
   }
 
   @Test
+  void pathfindingCommandsRequireConstraintsAtConstruction() {
+    var commands =
+        new PathPlannerCommands(makeDrive(new AtomicReference<>(Pose2d.ZERO)), new AutoBindings());
+    var path = PathPlannerPath.startAt(PathNode.translation(1, 0)).build();
+    assertThrows(NullPointerException.class, () -> commands.pathfindToPose(Pose2d.ZERO, null));
+    assertThrows(NullPointerException.class, () -> commands.pathfindThenFollowPath(path, null));
+  }
+
+  @Test
+  void pathfindingToleranceAppliesOnlyToTheApproach() {
+    var pose = new AtomicReference<>(Pose2d.ZERO);
+    var bindings = new AutoBindings();
+    var commands = new PathPlannerCommands(makeDrive(pose), bindings);
+    var target = new Pose2d(0.05, 0, Rotation2d.ZERO);
+    var limits = new PathConstraints(1, 2, 2);
+    var tolerance = new EndTolerance(0.01, Math.toRadians(2));
+    var entered = bindings.event("entered");
+    var path =
+        PathPlannerPath.startAt(PathNode.translation(0.05, 0).withEventOnTarget("entered"))
+            .withWaypoint(PathNode.translation(0.5, 0))
+            .build();
+    try {
+      var direct = commands.pathfindToPose(target, limits);
+      direct.initialize();
+      direct.execute();
+      assertTrue(direct.isFinished());
+      direct.end(false);
+
+      var command = commands.pathfindThenFollowPath(path, limits, tolerance);
+      command.initialize();
+      command.execute();
+      assertFalse(entered.getAsBoolean());
+      pose.set(target);
+      command.execute();
+      assertTrue(entered.getAsBoolean());
+      command.execute();
+      assertFalse(entered.getAsBoolean());
+      pose.set(new Pose2d(0.46, 0, Rotation2d.ZERO));
+      command.execute();
+      assertTrue(command.isFinished(), "The authored leaf keeps its 10 cm tolerance");
+      command.end(false);
+    } finally {
+      Pathfinding.setPathfinder(null);
+    }
+  }
+
+  @Test
+  void noRouteEndsTheCommandWithoutStartingTheAuthoredPath() {
+    var bindings = new AutoBindings();
+    var commands = new PathPlannerCommands(makeDrive(new AtomicReference<>(Pose2d.ZERO)), bindings);
+    var entered = bindings.event("entered");
+    var path =
+        PathPlannerPath.startAt(PathNode.translation(1, 0).withEventOnTarget("entered")).build();
+    try {
+      Pathfinding.ensureInitialized();
+      Pathfinding.setDynamicObstacles(
+          List.of(Pair.of(new Translation2d(-20, -20), new Translation2d(20, 20))),
+          Translation2d.ZERO);
+      var command = commands.pathfindThenFollowPath(path, new PathConstraints(1, 2, 2));
+      command.initialize();
+      command.execute();
+      assertTrue(command.isFinished());
+      assertFalse(entered.getAsBoolean());
+      command.end(false);
+    } finally {
+      Pathfinding.setPathfinder(null);
+    }
+  }
+
+  @Test
   void rootEventMayImmediatelyInterruptTheAutoDuringScheduling() throws Exception {
     var bindings = new AutoBindings();
     var arm = new Subsystem() {};
@@ -160,7 +234,8 @@ class PathPlannerAutoTest {
     bindings
         .event("marker")
         .onTrue(Commands.runOnce(() -> edges.add("marker")).ignoringDisable(true));
-    var command = new PathPlannerCommands(makeDrive(pose), bindings).followPath(path);
+    var commands = new PathPlannerCommands(makeDrive(pose), bindings);
+    var command = commands.followPath(path);
     command.initialize();
     command.execute();
     assertTrue(root.getAsBoolean());

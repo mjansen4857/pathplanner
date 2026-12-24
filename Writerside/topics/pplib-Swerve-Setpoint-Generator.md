@@ -52,4 +52,10 @@ swerveDriveConfig.output(previous);
 
 Each setpoint contains achievable robot-relative chassis velocities, a speed and angle per module, and matching drive feedforwards. All arrays use front-left, front-right, back-left, back-right order. Use the feedforward that matches your drive controller's input, such as torque current in amps or wheel force in newtons.
 
-Pass the actual control period and continuous robot-relative speeds. The generator discretizes the speeds internally. An overload accepts additional `PathConstraints` when you want lower speed or acceleration limits for a maneuver.
+Pass the actual control period and continuous robot-relative speeds. The generator discretizes the speeds internally and uses the drivetrain model and available battery voltage to determine achievable linear acceleration.
+
+## Limit linear acceleration
+
+The path follower applies `PathConstraints` before it requests a setpoint. When calling `generateSetpoint` directly, you can supply a separate maximum linear acceleration. Java accepts a value in m/s² or a WPILib `LinearAcceleration`. C++ accepts an optional `wpi::units::meters_per_second_squared_t`. Omit this argument, as in the examples above, to use the drivetrain's physical limits alone.
+
+For a 1.5 m/s² limit and a 20 ms loop, call `generator.generateSetpoint(previous, requestedSpeeds, 1.5, 0.020)` in Java or `generator.generateSetpoint(previous, requestedSpeeds, 1.5_mps_sq, 20_ms)` in C++. This limits the change in the linear velocity vector to 0.03 m/s per update, including while braking.

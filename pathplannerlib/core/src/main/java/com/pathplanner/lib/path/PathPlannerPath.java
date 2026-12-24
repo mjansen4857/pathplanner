@@ -33,16 +33,31 @@ public final class PathPlannerPath
       Objects.requireNonNull(endTolerance);
     }
 
-    private static PathNode create(Waypoint waypoint) {
+    private static PathNode create(
+        Waypoint.Type type,
+        double x,
+        double y,
+        Rotation2d rotation,
+        Translation2d target,
+        boolean unprofiled) {
+      var waypoint =
+          new Waypoint(
+              type,
+              new Translation2d(x, y),
+              rotation,
+              target,
+              unprofiled,
+              new PathConstraints(3, Math.toRadians(540), Math.toRadians(720)),
+              List.of());
       return new PathNode(UUID.randomUUID().toString(), waypoint, EndTolerance.DEFAULT);
     }
 
     public static PathNode translation(double x, double y) {
-      return create(Waypoint.translation(new Translation2d(x, y), Waypoint.Limits.DEFAULT));
+      return create(Waypoint.Type.TRANSLATION, x, y, Rotation2d.ZERO, null, false);
     }
 
     public static PathNode pose(double x, double y, Rotation2d heading) {
-      return create(Waypoint.pose(new Translation2d(x, y), heading, Waypoint.Limits.DEFAULT));
+      return create(Waypoint.Type.POSE, x, y, heading, null, false);
     }
 
     public static PathNode pointTowards(double x, double y, Translation2d target) {
@@ -51,13 +66,20 @@ public final class PathPlannerPath
 
     public static PathNode pointTowards(
         double x, double y, Translation2d target, Rotation2d offset, boolean unprofiled) {
-      return create(
-          Waypoint.pointTowards(
-              new Translation2d(x, y), target, offset, unprofiled, Waypoint.Limits.DEFAULT));
+      return create(Waypoint.Type.POINT_TOWARDS, x, y, offset, target, unprofiled);
     }
 
     public PathNode withMaxVelocity(double metersPerSecond) {
-      var limits = waypoint.limits();
+      var constraints = waypoint.constraints();
+      return withConstraints(
+          new PathConstraints(
+              metersPerSecond,
+              constraints.maxAngularVelocityRadPerSec(),
+              constraints.maxAngularAccelerationRadPerSecSq()));
+    }
+
+    /** Sets the limits that apply while this waypoint is targeted. */
+    public PathNode withConstraints(PathConstraints constraints) {
       return new PathNode(
           id,
           new Waypoint(
@@ -66,8 +88,7 @@ public final class PathPlannerPath
               waypoint.rotation(),
               waypoint.targetPosition(),
               waypoint.unprofiled(),
-              new Waypoint.Limits(
-                  metersPerSecond, limits.maxAngularVelocity(), limits.maxAngularAcceleration()),
+              constraints,
               waypoint.events()),
           endTolerance);
     }
@@ -84,7 +105,7 @@ public final class PathPlannerPath
               waypoint.rotation(),
               waypoint.targetPosition(),
               waypoint.unprofiled(),
-              waypoint.limits(),
+              waypoint.constraints(),
               events),
           endTolerance);
     }
@@ -94,17 +115,17 @@ public final class PathPlannerPath
     }
   }
 
-  public sealed interface Transition permits Distance, Condition {}
+  public sealed interface Transition permits DistanceTransition, ConditionTransition {}
 
   /** Hand off when within this radius or past its threshold along the incoming segment. */
-  public record Distance(double meters) implements Transition {
-    public Distance {
+  public record DistanceTransition(double meters) implements Transition {
+    public DistanceTransition {
       nonnegative(meters, "handoff distance");
     }
   }
 
-  public record Condition(String name) implements Transition {
-    public Condition {
+  public record ConditionTransition(String name) implements Transition {
+    public ConditionTransition {
       GraphJson.name(name, "condition");
     }
   }
@@ -165,21 +186,47 @@ public final class PathPlannerPath
 
   /** Build a simple path with the default 0.25 m handoff and GUI endpoint tolerances. */
   public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints) {
-    return fromWaypoints(waypoints, new Distance(0.25));
+    return fromWaypoints(waypoints, EndTolerance.DEFAULT);
+  }
+
+  /** Build a simple path with the default 0.25 m handoff and a custom final tolerance. */
+  public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints, EndTolerance tolerance) {
+    return fromWaypoints(waypoints, new DistanceTransition(0.25), tolerance);
   }
 
   /** Build a linear graph with a specified distance handoff at each intermediate waypoint. */
-  public static PathPlannerPath fromWaypoints(List<Waypoint> waypoints, Distance handoff) {
-    var nodes = new ArrayList<PathNode>();
-    var edges = new ArrayList<PathBranch>();
+  public static PathPlannerPath fromWaypoints(
+      List<Waypoint> waypoints, DistanceTransition handoff) {
+    return fromWaypoints(waypoints, handoff, EndTolerance.DEFAULT);
+  }
+
+  /** Build a linear graph with independent intermediate handoffs and final pose tolerance. */
+  public static PathPlannerPath fromWaypoints(
+      List<Waypoint> waypoints, DistanceTransition handoff, EndTolerance tolerance) {
+    var nodes = new ArrayList<PathNode>(waypoints.size());
+    var edges = new ArrayList<PathBranch>(Math.max(0, waypoints.size() - 1));
     for (int i = 0; i < waypoints.size(); i++) {
       String id = "node-" + i;
       if (i > 0) {
         edges.add(new PathBranch("branch-" + i, nodes.get(i - 1).id(), id, handoff, List.of()));
       }
-      nodes.add(new PathNode(id, waypoints.get(i), EndTolerance.DEFAULT));
+      var endTolerance = i == waypoints.size() - 1 ? tolerance : EndTolerance.DEFAULT;
+      nodes.add(new PathNode(id, waypoints.get(i), endTolerance));
     }
     return new PathPlannerPath(nodes, edges);
+  }
+
+  /** Copy this path with the given pose tolerance at every terminal waypoint. */
+  public PathPlannerPath withEndTolerance(EndTolerance tolerance) {
+    Objects.requireNonNull(tolerance);
+    var updated = new ArrayList<PathNode>(nodes().size());
+    for (var node : nodes()) {
+      updated.add(
+          outgoing(node.id()).isEmpty()
+              ? new PathNode(node.id(), node.waypoint(), tolerance)
+              : node);
+    }
+    return new PathPlannerPath(updated, branches());
   }
 
   public static PathPlannerPath fromPathFile(String name) throws IOException {
@@ -214,8 +261,8 @@ public final class PathPlannerPath
       var transition = object(branch.get("transition"), "transition");
       Transition handoff =
           switch (string(transition, "type")) {
-            case "distance" -> new Distance(number(transition, "distanceMeters"));
-            case "condition" -> new Condition(string(transition, "conditionName"));
+            case "distance" -> new DistanceTransition(number(transition, "distanceMeters"));
+            case "condition" -> new ConditionTransition(string(transition, "conditionName"));
             default ->
                 throw new IllegalArgumentException(
                     "Unknown path transition " + transition.get("type"));
@@ -241,9 +288,9 @@ public final class PathPlannerPath
   public Set<String> conditionNames() {
     return branches().stream()
         .map(PathBranch::transition)
-        .filter(Condition.class::isInstance)
-        .map(Condition.class::cast)
-        .map(Condition::name)
+        .filter(ConditionTransition.class::isInstance)
+        .map(ConditionTransition.class::cast)
+        .map(ConditionTransition::name)
         .collect(Collectors.toUnmodifiableSet());
   }
 

@@ -11,22 +11,18 @@ Path-following commands publish to the default NetworkTables instance during dri
 
 ## Draw the segment on Field2d
 
-Keep one Field2d and one subscriber for the lifetime of the dashboard. The example draws the active segment on a Crescendo field image.
+WPILib 2027 Field2d and PathPlannerLib both use the field center as the origin. Pass the measured robot pose and active segment directly to Field2d. Keep one Field2d and one subscriber for the lifetime of the dashboard.
 
 ```java
 var field = new Field2d();
 var activePath = NetworkTableInstance.getDefault()
     .getStructArrayTopic("/PathPlanner/activePath", Pose2d.struct).subscribe(new Pose2d[0]);
-var center = new Translation2d(
-    Fields.FRC_2024_CRESCENDO.length / 2, Fields.FRC_2024_CRESCENDO.width / 2);
 
-// Each robot update:
-field.getObject("Path").setPoses(Arrays.stream(activePath.get())
-    .map(pose -> new Pose2d(pose.getTranslation().plus(center), pose.getRotation())).toList());
+// On each update, use the same field-centered pose you give PathPlannerLib.
+field.setRobotPose(currentPose);
+field.getObject("Path").setPoses(activePath.get());
 Telemetry.log("Field", field);
 ```
-
-For a Field2d image with its origin at the lower-left corner, add half the field length to each pose's X coordinate and half the width to its Y coordinate. Keep the rotation. Apply the same conversion to the robot pose and the segment before drawing them. Continue to supply field-centered odometry to PathPlannerLib.
 
 ## Disable telemetry
 

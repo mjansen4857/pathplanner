@@ -3,9 +3,11 @@ package com.pathplanner.lib.controllers;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.PathFollowerGains;
 import com.pathplanner.lib.config.SwerveDriveConfig;
+import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.*;
 import com.pathplanner.lib.path.Waypoint;
+import com.pathplanner.lib.pathfinding.Pathfinder;
 import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
@@ -22,6 +24,8 @@ import org.wpilib.math.trajectory.TrapezoidProfile;
 /** Per-run graph traversal and holonomic feedback, independent of the WPILib scheduler. */
 public final class PathFollower {
   private final PathPlannerPath path;
+  private PathConstraints activeConstraints;
+  private PathConstraints pathfindingConstraints;
   private final double maxBrakingAcceleration;
   private final Predicate<String> condition;
   private final PathEvents events;
@@ -32,6 +36,7 @@ public final class PathFollower {
   private final ProfiledPIDController rotationController;
   private Translation2d segmentStart;
   private Rotation2d heldHeading;
+  private double previousOmega;
   private PathNode target;
   private PathBranch incoming;
   private final BitSet emitted = new BitSet();
@@ -157,16 +162,18 @@ public final class PathFollower {
     directRotationController = pid(rotation, periodSeconds);
     directRotationController.enableContinuousInput(-Math.PI, Math.PI);
     target = path.root();
+    activeConstraints = target.waypoint().constraints();
     segmentStart = initialPose.getTranslation();
     rotationController =
         new ProfiledPIDController(
             rotation.kP(),
             rotation.kI(),
             rotation.kD(),
-            constraints(target.waypoint()),
+            rotationLimits(activeConstraints),
             periodSeconds);
     rotationController.enableContinuousInput(-Math.PI, Math.PI);
-    rotationController.reset(initialPose.getRotation().getRadians(), initialSpeeds.omega);
+    previousOmega = initialSpeeds.omega;
+    rotationController.reset(initialPose.getRotation().getRadians(), previousOmega);
     enterNode(initialPose);
   }
 
@@ -174,15 +181,24 @@ public final class PathFollower {
     return new PIDController(gains.kP(), gains.kI(), gains.kD(), periodSeconds);
   }
 
-  private static TrapezoidProfile.Constraints constraints(Waypoint wp) {
-    var limits = wp.limits();
+  private static TrapezoidProfile.Constraints rotationLimits(PathConstraints limits) {
     // WPILib requires positive profile constraints. A zero limit bypasses this profile in
     // calculate.
-    if (limits.maxAngularVelocity() == 0 || limits.maxAngularAcceleration() == 0) {
-      limits = Waypoint.Limits.DEFAULT;
+    if (limits.maxAngularVelocityRadPerSec() == 0
+        || limits.maxAngularAccelerationRadPerSecSq() == 0) {
+      return new TrapezoidProfile.Constraints(1, 1);
     }
     return new TrapezoidProfile.Constraints(
-        limits.maxAngularVelocity(), limits.maxAngularAcceleration());
+        limits.maxAngularVelocityRadPerSec(), limits.maxAngularAccelerationRadPerSecSq());
+  }
+
+  private void updateConstraints() {
+    activeConstraints = target.waypoint().constraints();
+    // A custom planner can return waypoints with limits higher than the requested ones.
+    if (pathfindingConstraints != null) {
+      activeConstraints = activeConstraints.min(pathfindingConstraints);
+    }
+    rotationController.setConstraints(rotationLimits(activeConstraints));
   }
 
   private void enterNode(Pose2d pose) {
@@ -230,15 +246,15 @@ public final class PathFollower {
   private double progress(Translation2d pos) {
     Translation2d delta = target.waypoint().position().minus(segmentStart);
     double lengthSquared = delta.getX() * delta.getX() + delta.getY() * delta.getY();
-    if (lengthSquared < 1e-6) return 0;
+    if (lengthSquared == 0) return 0;
     Translation2d fromStart = pos.minus(segmentStart);
     return Math.clamp(
         (delta.getX() * fromStart.getX() + delta.getY() * fromStart.getY()) / lengthSquared, 0, 1);
   }
 
   private boolean eligible(Transition transition, Translation2d pos) {
-    if (transition instanceof Condition named) return condition.test(named.name());
-    double distance = ((Distance) transition).meters();
+    if (transition instanceof ConditionTransition named) return condition.test(named.name());
+    double distance = ((DistanceTransition) transition).meters();
     Translation2d end = target.waypoint().position();
     double length = segmentStart.getDistance(end);
     return pos.getDistance(end) <= distance
@@ -249,11 +265,28 @@ public final class PathFollower {
    * Evaluate the active node and return the desired robot-relative chassis velocity for one tick.
    */
   public ChassisVelocities calculate(Pose2d pose, ChassisVelocities speeds) {
+    return calculate(pose, speeds, null, null);
+  }
+
+  /** Follow a generated route with its requested limits and the planner's handoff checks. */
+  public ChassisVelocities calculate(
+      Pose2d pose,
+      ChassisVelocities speeds,
+      Pathfinder planner,
+      PathConstraints pathfindingConstraints) {
     if (finished) return new ChassisVelocities();
+    if (planner != null) Objects.requireNonNull(pathfindingConstraints);
+    else if (pathfindingConstraints != null) {
+      throw new IllegalArgumentException("Pathfinding constraints require a planner");
+    }
+    if (this.pathfindingConstraints != pathfindingConstraints) {
+      this.pathfindingConstraints = pathfindingConstraints;
+      updateConstraints();
+    }
     var pos = pose.getTranslation();
     emitBranchEvents(pos);
     for (PathBranch edge : path.outgoing(target.id())) {
-      if (eligible(edge.transition(), pos)) {
+      if (eligible(edge.transition(), pos) && canAdvance(edge, pos, planner)) {
         boolean wasUnprofiled = target.waypoint().unprofiled();
         segmentStart = target.waypoint().position();
         incoming = edge;
@@ -264,7 +297,7 @@ public final class PathFollower {
         if (wasUnprofiled && !target.waypoint().unprofiled()) {
           rotationController.reset(pose.getRotation().getRadians(), speeds.omega);
         }
-        rotationController.setConstraints(constraints(target.waypoint()));
+        updateConstraints();
         enterNode(pose);
         emitBranchEvents(pos);
         break;
@@ -293,40 +326,79 @@ public final class PathFollower {
         distance == 0
             ? 0
             : Math.clamp(
-                translationController.calculate(0, remaining), 0, waypoint.limits().maxVelocity());
+                translationController.calculate(0, remaining),
+                0,
+                activeConstraints.maxVelocityMPS());
     double vx = linear * direction.getCos() + correction * direction.getSin();
     double vy = linear * direction.getSin() - correction * direction.getCos();
+    double speedLimit = activeConstraints.maxVelocityMPS();
     if (Double.isFinite(maxBrakingAcceleration)) {
       // Reserve one tick of travel and leave room for PID corrections below 1 m/s.
       double travel = Math.hypot(speeds.vx, speeds.vy) * translationController.getPeriod();
       double brakingDistance = Math.max(0, remaining - travel);
-      double speedLimit = Math.max(1.0, Math.sqrt(2 * maxBrakingAcceleration * brakingDistance));
-      double requestedSpeed = Math.hypot(vx, vy);
-      if (requestedSpeed > speedLimit) {
-        double scale = speedLimit / requestedSpeed;
-        vx *= scale;
-        vy *= scale;
-      }
+      double brakingLimit = Math.max(1.0, Math.sqrt(2 * maxBrakingAcceleration * brakingDistance));
+      speedLimit = Math.min(speedLimit, brakingLimit);
     }
-    double omega;
-    if (waypoint.unprofiled()) {
-      omega =
-          directRotationController.calculate(
-              pose.getRotation().getRadians(), targetPose.getRotation().getRadians());
-    } else if (waypoint.limits().maxAngularAcceleration() == 0
-        || waypoint.limits().maxAngularVelocity() == 0) {
-      omega = 0;
+    // The cross-track correction also contributes to the robot's linear speed.
+    double requestedSpeed = Math.hypot(vx, vy);
+    if (requestedSpeed > speedLimit) {
+      double scale = speedLimit / requestedSpeed;
+      vx *= scale;
+      vy *= scale;
+    }
+    double omega = 0;
+    double maxOmega = activeConstraints.maxAngularVelocityRadPerSec();
+    double maxStep =
+        activeConstraints.maxAngularAccelerationRadPerSecSq() * rotationController.getPeriod();
+    if (maxStep == 0 || maxOmega == 0) {
       rotationController.reset(pose.getRotation().getRadians(), speeds.omega);
     } else {
+      double heading = pose.getRotation().getRadians();
+      double goal = targetPose.getRotation().getRadians();
       omega =
-          rotationController.calculate(
-              pose.getRotation().getRadians(), targetPose.getRotation().getRadians());
+          waypoint.unprofiled()
+              ? directRotationController.calculate(heading, goal)
+              : rotationController.calculate(heading, goal);
+      // Both direct feedback and the PID correction on a profile can exceed the requested limits.
+      omega = Math.clamp(omega, previousOmega - maxStep, previousOmega + maxStep);
+      omega = Math.clamp(omega, -maxOmega, maxOmega);
     }
+    previousOmega = omega;
     return new ChassisVelocities(vx, vy, omega).toRobotRelative(pose.getRotation());
   }
 
   public boolean isFinished() {
     return finished;
+  }
+
+  private boolean canAdvance(PathBranch edge, Translation2d position, Pathfinder planner) {
+    return planner == null
+        || planner.canAdvance(
+            position,
+            target.waypoint().position(),
+            path.node(edge.targetId()).waypoint().position());
+  }
+
+  /** Account for a distance handoff due this tick without firing events or changing state. */
+  public PathNode targetForReplan(Translation2d position, Pathfinder planner) {
+    var outgoing = path.outgoing(target.id());
+    if (outgoing.size() == 1) {
+      var edge = outgoing.getFirst();
+      if (edge.transition() instanceof DistanceTransition
+          && eligible(edge.transition(), position)
+          && canAdvance(edge, position, planner)) return path.node(edge.targetId());
+    }
+    return target;
+  }
+
+  /** Limits for the active waypoint, including the requested limits during pathfinding. */
+  public PathConstraints activeConstraints() {
+    return activeConstraints;
+  }
+
+  /** The path currently being followed. */
+  public PathPlannerPath path() {
+    return path;
   }
 
   public PathNode targetNode() {

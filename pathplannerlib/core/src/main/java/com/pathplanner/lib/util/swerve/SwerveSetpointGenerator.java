@@ -3,7 +3,6 @@ package com.pathplanner.lib.util.swerve;
 import static org.wpilib.units.Units.*;
 
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,6 +14,7 @@ import org.wpilib.math.kinematics.SwerveDriveKinematics;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
 import org.wpilib.units.measure.AngularVelocity;
+import org.wpilib.units.measure.LinearAcceleration;
 import org.wpilib.units.measure.Time;
 import org.wpilib.units.measure.Voltage;
 
@@ -61,28 +61,26 @@ public class SwerveSetpointGenerator {
   }
 
   /**
-   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize ChassisSpeeds
-   * passed into or returned from this method. This method will discretize the speeds for you.
+   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize
+   * ChassisVelocities passed into or returned from this method. This method will discretize the
+   * speeds for you.
    *
    * @param prevSetpoint The previous setpoint motion. Normally, you'd pass in the previous
    *     iteration setpoint instead of the actual measured/estimated kinematic state.
    * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
    *     a path following algorithm.
-   * @param constraints The arbitrary constraints to respect along with the robot's max
-   *     capabilities. If this is null, the generator will only limit setpoints by the robot's max
-   *     capabilities.
+   * @param maxAccelerationMPSSq Optional linear acceleration cap in m/s². Pass null to use only the
+   *     drivetrain's physical limits.
    * @param dt The loop time.
-   * @param inputVoltage The input voltage of the drive motor controllers, in volts. This can also
-   *     be a static nominal voltage if you do not want the setpoint generator to react to changes
-   *     in input voltage. If the given voltage is NaN, it will be assumed to be 12v. The input
-   *     voltage will be clamped to a minimum of the robot controller's brownout voltage.
+   * @param inputVoltage Drive motor controller supply voltage, clamped to the brownout threshold.
+   *     NaN uses 12 V.
    * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
    *     desiredState quickly.
    */
   public SwerveSetpoint generateSetpoint(
       final SwerveSetpoint prevSetpoint,
       ChassisVelocities desiredStateRobotRelative,
-      PathConstraints constraints,
+      Double maxAccelerationMPSSq,
       double dt,
       double inputVoltage) {
     if (Double.isNaN(inputVoltage)) {
@@ -92,22 +90,20 @@ public class SwerveSetpointGenerator {
     }
     double maxSpeed = config.moduleConfig.maxDriveVelocityMPS * Math.min(1, inputVoltage / 12);
 
-    // Limit the max velocities in desired state based on constraints
-    if (constraints != null) {
-      Translation2d vel =
-          new Translation2d(desiredStateRobotRelative.vx, desiredStateRobotRelative.vy);
-      double linearVel = vel.getNorm();
-      if (linearVel > constraints.maxVelocityMPS()) {
-        vel = vel.times(constraints.maxVelocityMPS() / linearVel);
+    boolean stopping = false;
+    if (maxAccelerationMPSSq != null) {
+      if (!Double.isFinite(maxAccelerationMPSSq) || maxAccelerationMPSSq < 0) {
+        throw new IllegalArgumentException("Maximum acceleration must be finite and nonnegative");
       }
+      // A limited stop may still be moving. Do not request another stop recursively below.
+      stopping = epsilonEquals(desiredStateRobotRelative, new ChassisVelocities());
+      // The previous setpoint is already discrete. Limit the change toward a fixed discrete
+      // target so that turning does not rotate the intermediate velocity again on every tick.
       desiredStateRobotRelative =
-          new ChassisVelocities(
-              vel.getX(),
-              vel.getY(),
-              Math.clamp(
-                  desiredStateRobotRelative.omega,
-                  -constraints.maxAngularVelocityRadPerSec(),
-                  constraints.maxAngularVelocityRadPerSec()));
+          limitAcceleration(
+              prevSetpoint.robotRelativeSpeeds(),
+              desiredStateRobotRelative.discretize(dt),
+              maxAccelerationMPSSq * dt);
     }
 
     SwerveModuleVelocity[] desiredModuleStates =
@@ -159,12 +155,14 @@ public class SwerveSetpointGenerator {
         }
       }
     }
-    if (all_modules_should_flip
+    if (!stopping
+        && all_modules_should_flip
         && !epsilonEquals(prevSetpoint.robotRelativeSpeeds(), new ChassisVelocities())
         && !epsilonEquals(desiredStateRobotRelative, new ChassisVelocities())) {
       // It will (likely) be faster to stop the robot, rotate the modules in place to the complement
       // of the desired angle, and accelerate again.
-      return generateSetpoint(prevSetpoint, new ChassisVelocities(), constraints, dt, inputVoltage);
+      return generateSetpoint(
+          prevSetpoint, new ChassisVelocities(), maxAccelerationMPSSq, dt, inputVoltage);
     }
 
     // Compute the deltas between start and goal. We can then interpolate from the start state to
@@ -325,18 +323,6 @@ public class SwerveSetpointGenerator {
     Translation2d chassisAccelVec = chassisForceVec.div(config.massKG);
     double chassisAngularAccel = chassisTorque / config.MOI;
 
-    if (constraints != null) {
-      double linearAccel = chassisAccelVec.getNorm();
-      if (linearAccel > constraints.maxAccelerationMPSSq()) {
-        chassisAccelVec = chassisAccelVec.times(constraints.maxAccelerationMPSSq() / linearAccel);
-      }
-      chassisAngularAccel =
-          Math.clamp(
-              chassisAngularAccel,
-              -constraints.maxAngularAccelerationRadPerSecSq(),
-              constraints.maxAngularAccelerationRadPerSecSq());
-    }
-
     // Use kinematics to convert chassis accelerations to module accelerations
     ChassisVelocities chassisAccel =
         new ChassisVelocities(chassisAccelVec.getX(), chassisAccelVec.getY(), chassisAngularAccel);
@@ -360,12 +346,19 @@ public class SwerveSetpointGenerator {
       min_s = Math.min(min_s, s);
     }
 
+    if (maxAccelerationMPSSq != null) {
+      // Wheel desaturation can demand more braking than the requested linear limit allows.
+      double step = Math.hypot(dx, dy);
+      if (step > maxAccelerationMPSSq * dt + 1e-9) {
+        min_s = Math.min(min_s, maxAccelerationMPSSq * dt / step);
+      }
+    }
     ChassisVelocities retSpeeds =
         new ChassisVelocities(
             prevSetpoint.robotRelativeSpeeds().vx + min_s * dx,
             prevSetpoint.robotRelativeSpeeds().vy + min_s * dy,
             prevSetpoint.robotRelativeSpeeds().omega + min_s * dtheta);
-    retSpeeds = retSpeeds.discretize(dt);
+    if (maxAccelerationMPSSq == null) retSpeeds = retSpeeds.discretize(dt);
 
     double prevVelX = prevSetpoint.robotRelativeSpeeds().vx;
     double prevVelY = prevSetpoint.robotRelativeSpeeds().vy;
@@ -434,40 +427,38 @@ public class SwerveSetpointGenerator {
   }
 
   /**
-   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize ChassisSpeeds
-   * passed into or returned from this method. This method will discretize the speeds for you.
+   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize
+   * ChassisVelocities passed into or returned from this method. This method will discretize the
+   * speeds for you.
    *
    * @param prevSetpoint The previous setpoint motion. Normally, you'd pass in the previous
    *     iteration setpoint instead of the actual measured/estimated kinematic state.
    * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
    *     a path following algorithm.
-   * @param constraints The arbitrary constraints to respect along with the robot's max
-   *     capabilities. If this is null, the generator will only limit setpoints by the robot's max
-   *     capabilities.
+   * @param maxAcceleration Optional linear acceleration cap. Pass null to use only the drivetrain's
+   *     physical limits.
    * @param dt The loop time.
-   * @param inputVoltage The input voltage of the drive motor controllers, in volts. This can also
-   *     be a static nominal voltage if you do not want the setpoint generator to react to changes
-   *     in input voltage. If the given voltage is NaN, it will be assumed to be 12v. The input
-   *     voltage will be clamped to a minimum of the robot controller's brownout voltage.
+   * @param inputVoltage Drive motor controller supply voltage, clamped to the brownout threshold.
+   *     NaN uses 12 V.
    * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
    *     desiredState quickly.
    */
   public SwerveSetpoint generateSetpoint(
       final SwerveSetpoint prevSetpoint,
       ChassisVelocities desiredStateRobotRelative,
-      PathConstraints constraints,
+      LinearAcceleration maxAcceleration,
       Time dt,
       Voltage inputVoltage) {
     return generateSetpoint(
         prevSetpoint,
         desiredStateRobotRelative,
-        constraints,
+        maxAcceleration == null ? null : maxAcceleration.in(MetersPerSecondPerSecond),
         dt.in(Seconds),
         inputVoltage.in(Volts));
   }
 
   /**
-   * Generate a new setpoint. Note: Do not discretize ChassisSpeeds passed into or returned from
+   * Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from
    * this method. This method will discretize the speeds for you.
    *
    * <p>Note: This method will automatically use the current robot controller input voltage.
@@ -476,9 +467,8 @@ public class SwerveSetpointGenerator {
    *     iteration setpoint instead of the actual measured/estimated kinematic state.
    * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
    *     a path following algorithm.
-   * @param constraints The arbitrary constraints to respect along with the robot's max
-   *     capabilities. If this is null, the generator will only limit setpoints by the robot's max
-   *     capabilities.
+   * @param maxAccelerationMPSSq Optional linear acceleration cap in m/s². Pass null to use only the
+   *     drivetrain's physical limits.
    * @param dt The loop time.
    * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
    *     desiredState quickly.
@@ -486,18 +476,18 @@ public class SwerveSetpointGenerator {
   public SwerveSetpoint generateSetpoint(
       SwerveSetpoint prevSetpoint,
       ChassisVelocities desiredStateRobotRelative,
-      PathConstraints constraints,
+      Double maxAccelerationMPSSq,
       double dt) {
     return generateSetpoint(
         prevSetpoint,
         desiredStateRobotRelative,
-        constraints,
+        maxAccelerationMPSSq,
         dt,
         RobotController.getBatteryVoltage());
   }
 
   /**
-   * Generate a new setpoint. Note: Do not discretize ChassisSpeeds passed into or returned from
+   * Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from
    * this method. This method will discretize the speeds for you.
    *
    * <p>Note: This method will automatically use the current robot controller input voltage.
@@ -506,9 +496,8 @@ public class SwerveSetpointGenerator {
    *     iteration setpoint instead of the actual measured/estimated kinematic state.
    * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
    *     a path following algorithm.
-   * @param constraints The arbitrary constraints to respect along with the robot's max
-   *     capabilities. If this is null, the generator will only limit setpoints by the robot's max
-   *     capabilities.
+   * @param maxAcceleration Optional linear acceleration cap. Pass null to use only the drivetrain's
+   *     physical limits.
    * @param dt The loop time.
    * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
    *     desiredState quickly.
@@ -516,29 +505,28 @@ public class SwerveSetpointGenerator {
   public SwerveSetpoint generateSetpoint(
       SwerveSetpoint prevSetpoint,
       ChassisVelocities desiredStateRobotRelative,
-      PathConstraints constraints,
+      LinearAcceleration maxAcceleration,
       Time dt) {
     return generateSetpoint(
         prevSetpoint,
         desiredStateRobotRelative,
-        constraints,
+        maxAcceleration == null ? null : maxAcceleration.in(MetersPerSecondPerSecond),
         dt.in(Seconds),
         RobotController.getBatteryVoltage());
   }
 
   /**
-   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize ChassisSpeeds
-   * passed into or returned from this method. This method will discretize the speeds for you.
+   * Generate a new setpoint with explicit battery voltage. Note: Do not discretize
+   * ChassisVelocities passed into or returned from this method. This method will discretize the
+   * speeds for you.
    *
    * @param prevSetpoint The previous setpoint motion. Normally, you'd pass in the previous
    *     iteration setpoint instead of the actual measured/estimated kinematic state.
    * @param desiredStateRobotRelative The desired state of motion, such as from the driver sticks or
    *     a path following algorithm.
    * @param dt The loop time.
-   * @param inputVoltage The input voltage of the drive motor controllers, in volts. This can also
-   *     be a static nominal voltage if you do not want the setpoint generator to react to changes
-   *     in input voltage. If the given voltage is NaN, it will be assumed to be 12v. The input
-   *     voltage will be clamped to a minimum of the robot controller's brownout voltage.
+   * @param inputVoltage Drive motor controller supply voltage, clamped to the brownout threshold.
+   *     NaN uses 12 V.
    * @return A Setpoint object that satisfies all the kinematic/friction limits while converging to
    *     desiredState quickly.
    */
@@ -552,7 +540,7 @@ public class SwerveSetpointGenerator {
   }
 
   /**
-   * Generate a new setpoint. Note: Do not discretize ChassisSpeeds passed into or returned from
+   * Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from
    * this method. This method will discretize the speeds for you.
    *
    * <p>Note: This method will automatically use the current robot controller input voltage.
@@ -572,7 +560,7 @@ public class SwerveSetpointGenerator {
   }
 
   /**
-   * Generate a new setpoint. Note: Do not discretize ChassisSpeeds passed into or returned from
+   * Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from
    * this method. This method will discretize the speeds for you.
    *
    * <p>Note: This method will automatically use the current robot controller input voltage.
@@ -606,6 +594,16 @@ public class SwerveSetpointGenerator {
    */
   private static boolean flipHeading(Rotation2d prevToGoal) {
     return Math.abs(prevToGoal.getRadians()) > Math.PI / 2.0;
+  }
+
+  private static ChassisVelocities limitAcceleration(
+      ChassisVelocities previous, ChassisVelocities desired, double maxStep) {
+    double dx = desired.vx - previous.vx;
+    double dy = desired.vy - previous.vy;
+    double step = Math.hypot(dx, dy);
+    if (step <= maxStep) return desired;
+    double scale = maxStep / step;
+    return new ChassisVelocities(previous.vx + dx * scale, previous.vy + dy * scale, desired.omega);
   }
 
   private static double unwrapAngle(double ref, double angle) {

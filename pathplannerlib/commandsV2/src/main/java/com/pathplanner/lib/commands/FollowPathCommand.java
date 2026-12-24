@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.Subsystem;
 
-/** Runs one graph-following or AD* motion using the Commands V2 lifecycle. */
+/** Runs a path-following or pathfinding motion using the Commands V2 lifecycle. */
 public final class FollowPathCommand extends Command {
   private final Supplier<SwerveDriveConfig.Motion> start;
   private final AutoBindings bindings;

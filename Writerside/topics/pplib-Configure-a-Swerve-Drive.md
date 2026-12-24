@@ -66,8 +66,8 @@ The examples above show the defaults. Each triple is ordered `kP`, `kI`, `kD`. S
 
 | Controller | What it controls |
 | --- | --- |
-| Translation | Converts remaining path distance in meters into forward speed in m/s, limited by the waypoint’s maximum velocity. At a fork, the follower uses the shortest reachable route to an ending. |
-| Cross-track | Converts signed distance from the current segment in meters into a lateral correction in m/s. |
+| Translation | Converts remaining path distance in meters into forward speed in m/s. At a fork, the follower uses the shortest reachable route to an ending. |
+| Cross-track | Converts signed distance from the current segment in meters into a lateral correction in m/s. The active waypoint's speed limit applies to the combined forward and lateral speed. |
 | Rotation | Converts heading error in radians into angular velocity in rad/s. Profiled rotation tracks the waypoint’s angular motion profile. Unprofiled **Point Towards** tracks the requested heading directly using the same gains. |
 
 These settings apply to paths, autos, and pathfinding on the robot. The GUI preview uses the default gains. For a scheduler period other than 20 ms, pass its duration in seconds after the gains in Java, or set `.loopPeriod` before `.followerGains` in the C++ initializer. The controllers use this period for their integral and derivative calculations.

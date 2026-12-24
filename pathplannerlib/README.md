@@ -30,3 +30,5 @@ cd examples/cpp
 For Java, run `./gradlew run` from `examples/java` (Commands V2) or `examples/java-v3` (Commands V3). In the simulator, enable Autonomous to watch the robot follow the pickup and scoring paths on Field2d.
 
 Enable Teleop to run the path built in robot code. It takes the right branch by default. Set the **Take left teleop route** tunable before enabling Teleop to try the other branch. Both routes emit a midpoint event and merge at the same finish.
+
+Turn on **Run pathfinding example** before enabling Teleop to try pathfinding. The examples use the GUI's default Rebuilt navgrid. Each time you enable Teleop, the robot picks a random position and heading. The planner uses that heading at every waypoint and moves a blocked goal to the nearest free cell center.

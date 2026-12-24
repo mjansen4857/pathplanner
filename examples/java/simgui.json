@@ -1,57 +1,52 @@
 {
   "NTProvider": {
     "types": {
-      "/FMSInfo": "FMSInfo",
-      "/SmartDashboard/Auto Mode": "String Chooser",
-      "/SmartDashboard/Example Auto": "Command",
-      "/Telemetry/Field": "Field2d",
-      "/SmartDashboard/On-the-fly path": "Command",
-      "/SmartDashboard/Pathfind to Pickup Pos": "Command",
-      "/SmartDashboard/Pathfind to Scoring Pos": "Command"
+      "\/DriverStation": "DriverStation",
+      "\/FMSInfo": "FMSInfo",
+      "\/SmartDashboard\/Auto Mode": "String Chooser",
+      "\/SmartDashboard\/Example Auto": "Command",
+      "\/SmartDashboard\/On-the-fly path": "Command",
+      "\/SmartDashboard\/Pathfind to Pickup Pos": "Command",
+      "\/SmartDashboard\/Pathfind to Scoring Pos": "Command",
+      "\/Telemetry\/Field": "Field2d",
+      "\/Tunables\/Autonomous": "Selectable"
     },
     "windows": {
-      "/SmartDashboard/Auto Mode": {
-        "window": {
-          "visible": true
-        }
-      },
-      "/SmartDashboard/Example Auto": {
-        "window": {
-          "visible": true
-        }
-      },
-      "/Telemetry/Field": {
-        "builtin": "2024 FRC Crescendo",
-        "Robot": {
-          "length": 0.9,
-          "width": 0.9
-        },
+      "\/SmartDashboard\/Auto Mode": {"window": {"visible": true}},
+      "\/Telemetry\/Field": {
         "Path": {
           "arrows": false,
           "style": "Line"
         },
-        "window": {
-          "visible": true
-        }
-      },
-      "/SmartDashboard/On-the-fly path": {
-        "window": {
-          "visible": true
-        }
-      },
-      "/SmartDashboard/Pathfind to Pickup Pos": {
-        "window": {
-          "visible": true
-        }
-      },
-      "/SmartDashboard/Pathfind to Scoring Pos": {
-        "window": {
-          "visible": true
-        }
+        "Robot": {
+          "length": 0.9,
+          "width": 0.9
+        },
+        "Target": {
+          "length": 0.5,
+          "style": "Box\/Image",
+          "width": 0.5
+        },
+        "bottom": 1917,
+        "builtin": "2026 FRC Rebuilt Welded",
+        "height": 8.069,
+        "left": 254,
+        "right": 3951,
+        "top": 121,
+        "width": 16.541,
+        "window": {"visible": true}
       }
     }
   },
-  "NetworkTables Info": {
-    "visible": true
-  }
+  "NetworkTables": {
+    "retained": {"Tunables": {
+      "Autonomous": {"open": true},
+      "open": true
+    }},
+    "transitory": {
+      "PathPlanner": {"open": true},
+      "Tunables": {"open": true}
+    }
+  },
+  "NetworkTables Info": {"visible": true}
 }

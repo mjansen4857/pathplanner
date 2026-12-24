@@ -20,7 +20,7 @@ Open a robot project with the [GUI getting started guide](Writerside/topics/gui-
 
 | Vendordep | Languages | Use |
 | --- | --- | --- |
-| [PathPlannerLibCore](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json) | Java, C++ | Load and construct graphs, run a holonomic follower, calculate swerve setpoints, and plan routes using AD*. |
+| [PathPlannerLibCore](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCore.json) | Java, C++ | Load and construct graphs, run a holonomic follower, calculate swerve setpoints, and plan routes using synchronous A*. |
 | [PathPlannerLibCommandsV2](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV2.json) | Java, C++ | Follow paths, run autos, and bind events with WPILib Commands V2. |
 | [PathPlannerLibCommandsV3](https://3015rangerrobotics.github.io/pathplannerlib/PathPlannerLibCommandsV3.json) | Java | Run graph autos and bind events on a WPILib Commands V3 scheduler. |
 

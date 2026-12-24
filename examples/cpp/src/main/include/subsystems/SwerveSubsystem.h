@@ -8,6 +8,7 @@
 class SwerveSubsystem : public wpi::cmd::SubsystemBase {
  public:
   pathplanner::SwerveDriveConfig configureDrive();
+  void ShowPathfindingTarget(const wpi::math::Pose2d& goal);
   void Periodic() override;
   void SimulationPeriodic() override;
  private:

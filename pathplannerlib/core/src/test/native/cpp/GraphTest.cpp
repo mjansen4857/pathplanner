@@ -2,9 +2,7 @@
 #include <catch2/catch_approx.hpp>
 #include "pathplanner/lib/controllers/PathFollower.h"
 #include "pathplanner/lib/graph/AutoGraph.h"
-#include "pathplanner/lib/pathfinding/LocalADStar.h"
-#include <chrono>
-#include <thread>
+#include "pathplanner/lib/pathfinding/GridPathfinder.h"
 
 using namespace pathplanner;
 
@@ -12,14 +10,62 @@ namespace {
 const auto fixtures =
 		std::filesystem::path(__FILE__).parent_path().parent_path().parent_path()
 				/ "resources/pathplanner";
-void waitForRoute(LocalADStar &planner) {
-	auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-	while (!planner.isNewPathAvailable()
-			&& std::chrono::steady_clock::now() < deadline) {
-		std::this_thread::sleep_for(std::chrono::milliseconds(2));
-	}
-	REQUIRE(planner.isNewPathAvailable());
+
 }
+
+TEST_CASE("Constraints accept zero and reject negative and nonfinite limits") {
+	CHECK_NOTHROW(PathConstraints(0_mps, 0_rad_per_s, 0_rad_per_s_sq));
+	CHECK_THROWS_AS(PathConstraints(-1_mps, 1_rad_per_s, 1_rad_per_s_sq),
+			std::invalid_argument);
+	CHECK_THROWS_AS(PathConstraints(1_mps, wpi::units::radians_per_second_t {
+			std::numeric_limits<double>::infinity()}, 1_rad_per_s_sq), std::invalid_argument);
+	CHECK_THROWS_AS(PathConstraints(1_mps, 1_rad_per_s,
+			wpi::units::radians_per_second_squared_t {std::numeric_limits<double>::quiet_NaN()}),
+			std::invalid_argument);
+}
+
+TEST_CASE("Manual paths use each waypoint's limits across handoffs") {
+	auto start = PathNode::translation(1_m, 0_m)
+			.withConstraints({4_mps, 1_rad_per_s, 15_rad_per_s_sq});
+	auto next = PathNode::pointTowards(3_m, 0_m, {1_m, 2_m}, {}, true)
+			.withConstraints({3_mps, 2_rad_per_s, 1_rad_per_s_sq})
+			.withMaxVelocity(0.5_mps);
+	auto path = PathPlannerPath::startAt(start).withWaypoint(next).build();
+	CHECK(path->flipPath().root().waypoint.constraints == start.waypoint.constraints);
+	PathFollower follow(path, {}, {}, [](auto&) {return false;}, [](auto&) {});
+	CHECK(follow.path() == path);
+	CHECK(follow.activeConstraints() == start.waypoint.constraints);
+	auto demand = follow.calculate({0_m, 1_m, {}}, {});
+	CHECK(std::hypot(demand.vx.value(), demand.vy.value()) == Catch::Approx(4));
+	demand = follow.calculate({1_m, 0_m, {}}, {});
+	CHECK(follow.activeConstraints() == PathConstraints(0.5_mps, 2_rad_per_s, 1_rad_per_s_sq));
+	CHECK(demand.vx.value() == Catch::Approx(0.5));
+	CHECK(demand.omega.value() == Catch::Approx(0.02));
+	for (int i = 0; i < 110; ++i)
+		demand = follow.calculate({1_m, 0_m, {}}, {});
+	CHECK(demand.omega.value() == Catch::Approx(2));
+}
+
+TEST_CASE("Linear paths check both end tolerances independently of the handoff") {
+	const EndTolerance tolerance {0.01_m, 1_deg};
+	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromWaypoints(
+					{	PathNode::translation(-1_m, 0_m).waypoint, PathNode::pose(0_m, 0_m, {}).waypoint},
+					0.4_m, tolerance));
+	CHECK(path->root().endTolerance == EndTolerance {});
+	CHECK(path->branches().front().transition.distance == 0.4_m);
+	CHECK(path->flipPath().nodes().back().endTolerance == tolerance);
+	auto copy = path->withEndTolerance( {});
+	CHECK(copy.nodes().back().endTolerance == EndTolerance {});
+	CHECK(path->nodes().back().endTolerance == tolerance);
+	const wpi::math::Pose2d start {-1_m, 0_m, {}};
+	PathFollower follower(path, start, {}, [](auto&) {return false;}, [](auto&) {});
+	follower.calculate(start, {});
+	follower.calculate( {0.011_m, 0_m, {}}, {});
+	CHECK_FALSE(follower.isFinished());
+	follower.calculate( {0_m, 0_m, wpi::math::Rotation2d {1.1_deg}}, {});
+	CHECK_FALSE(follower.isFinished());
+	follower.calculate( {0.01_m, 0_m, wpi::math::Rotation2d {1_deg}}, {});
+	CHECK(follower.isFinished());
 }
 
 TEST_CASE("Fluent chains preserve fork order, handoffs and shared destinations") {
@@ -34,7 +80,7 @@ TEST_CASE("Fluent chains preserve fork order, handoffs and shared destinations")
 	auto path = builder.build();
 	REQUIRE(path->nodes().size() == 4);
 	CHECK(path->node(fork.id).waypoint.events == std::vector<std::string> {"enter"});
-	CHECK(path->node(turn.id).waypoint.maxVelocity == 1.5_mps);
+	CHECK(path->node(turn.id).waypoint.constraints.getMaxVelocity() == 1.5_mps);
 	CHECK(path->node(end.id).endTolerance.distance == 0.04_m);
 	const auto& edges = path->branches();
 	CHECK(edges.at(path->outgoing(start.id).at(0)).transition.distance == 0.25_m);
@@ -112,7 +158,7 @@ TEST_CASE("GUI fixtures resolve branches in file order and emit only traversed e
 	auto speeds = alternate.calculate(start, {});
 	CHECK(speeds.vx.value() == Catch::Approx(5.0 / std::sqrt(5.0)));
 	CHECK(speeds.vy.value() == Catch::Approx(2.5 / std::sqrt(5.0)));
-	CHECK(speeds.omega.value() == Catch::Approx(5.0 * std::numbers::pi / 3.0));
+	CHECK(speeds.omega.value() == Catch::Approx(2 * std::numbers::pi * 0.02));
 	CHECK(alternate.target().id == "pickup");
 	CHECK(events == std::vector<std::string> {"rootTarget","pickupTarget"});
 	auto graph = AutoGraph::fromFile(fixtures / "autos/Branching.auto");
@@ -122,38 +168,38 @@ TEST_CASE("GUI fixtures resolve branches in file order and emit only traversed e
 	CHECK(graph.select(graph.root(), false, [](auto&) {return false;}) == nullptr);
 }
 
-TEST_CASE("AD star supplies a graph for two points in one centered grid cell") {
-	LocalADStar planner;
+TEST_CASE("Grid pathfinding supplies a graph for two points in one centered grid cell") {
+	GridPathfinder planner;
 	wpi::math::Translation2d start {-1.0_m, 0_m}, goal {-0.99_m, 0_m};
 	planner.setStartPosition(start);
 	planner.setGoalPosition(goal);
 
-	waitForRoute(planner);
-	const PathConstraints limits {2_mps, 2_mps_sq, 180_deg_per_s, 360_deg_per_s_sq};
+	REQUIRE(planner.isNewPathAvailable());
+	const PathConstraints limits {2_mps, 180_deg_per_s, 360_deg_per_s_sq};
 	auto path = planner.getCurrentPath(limits, {});
 	REQUIRE(path);
 	CHECK(path->root().waypoint.position == start);
 	CHECK(path->nodes().back().waypoint.position == goal);
 	planner.setGoalPosition( {100_m, 100_m});
-	waitForRoute(planner);
+	REQUIRE(planner.isNewPathAvailable());
 	CHECK_FALSE(planner.getCurrentPath(limits, {}));
 	planner.setGoalPosition(goal);
 	planner.setDynamicObstacles( { { {-20_m, -20_m}, {20_m, 20_m}}}, start);
-	waitForRoute(planner);
+	REQUIRE(planner.isNewPathAvailable());
 	CHECK_FALSE(planner.getCurrentPath(limits, {}));
 	planner.setDynamicObstacles( {}, start);
-	waitForRoute(planner);
+	REQUIRE(planner.isNewPathAvailable());
 	CHECK(planner.getCurrentPath(limits, {}));
 }
 
-TEST_CASE("AD star smoothing keeps the cells on each side of a diagonal clear") {
-	LocalADStar planner;
+TEST_CASE("Grid pathfinding smoothing keeps the cells on each side of a diagonal clear") {
+	GridPathfinder planner;
 	wpi::math::Translation2d start {-0.2_m, -0.2_m}, goal {0.2_m, 0.2_m}, blocked {0_m, -0.2_m};
 	planner.setStartPosition(start);
 	planner.setGoalPosition(goal);
 	planner.setDynamicObstacles( { {blocked, blocked}}, start);
-	waitForRoute(planner);
-	auto path = planner.getCurrentPath( {2_mps, 2_mps_sq, 180_deg_per_s, 360_deg_per_s_sq}, {});
+	REQUIRE(planner.isNewPathAvailable());
+	auto path = planner.getCurrentPath( {2_mps, 180_deg_per_s, 360_deg_per_s_sq}, {});
 	REQUIRE(path);
 	REQUIRE(path->nodes().size() >= 3);
 	auto corner = path->nodes().at(1).waypoint.position;
@@ -164,7 +210,7 @@ TEST_CASE("The heading profile advances by the supplied loop period") {
 	Waypoint goal;
 	goal.type = WaypointType::Pose;
 	goal.rotation = wpi::math::Rotation2d(90_deg);
-	goal.maxAngularAcceleration = 1_rad_per_s_sq;
+	goal.constraints = {3_mps, 540_deg_per_s, 1_rad_per_s_sq};
 	auto path = std::make_shared<PathPlannerPath>(PathPlannerPath::fromWaypoints( {goal}));
 	for (auto period : {10_ms, 20_ms}) {
 		PathFollower follower(path, {}, {}, [](auto&) {return false;}, [](auto&) {}, period);

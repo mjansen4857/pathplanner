@@ -5,6 +5,8 @@ import com.pathplanner.lib.graph.AutoGraph;
 import com.pathplanner.lib.graph.AutoRunner;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
+import com.pathplanner.lib.pathfinding.Pathfinding;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +29,7 @@ public final class PathPlannerCommands {
     this.drivetrain = Objects.requireNonNull(drivetrain);
   }
 
-  /** Follows the selected graph using current pose and velocity. */
+  /** Follows a path using the motion limits on each waypoint. */
   public Command followPath(PathPlannerPath path) {
     bindings.validateConditions(path.conditionNames());
     return motion(
@@ -35,19 +37,40 @@ public final class PathPlannerCommands {
         () -> drive.follow(path, drive.shouldFlip(), bindings::condition, bindings.pathEvents()));
   }
 
-  /** Pathfinds to an absolute field pose. */
+  /** Pathfinds to an absolute field pose with the specified motion limits. */
   public Command pathfindToPose(Pose2d target, PathConstraints constraints) {
-    return motion("Pathfind to pose", () -> drive.pathfind(target, constraints));
+    return pathfindToPose(target, constraints, null);
   }
 
-  /** Pathfinds to the authored root and continues into its graph. */
+  /** Pathfinds with motion limits and an ending tolerance that applies across replans. */
+  public Command pathfindToPose(
+      Pose2d target, PathConstraints constraints, EndTolerance tolerance) {
+    Objects.requireNonNull(constraints, "constraints");
+    Pathfinding.ensureInitialized();
+    return motion("Pathfind to pose", () -> drive.pathfind(target, constraints, tolerance));
+  }
+
+  /** Pathfinds with the supplied limits, then follows the path using its waypoint limits. */
   public Command pathfindThenFollowPath(PathPlannerPath path, PathConstraints constraints) {
+    return pathfindThenFollowPath(path, constraints, null);
+  }
+
+  /** Applies the supplied limits and ending tolerance only to the pathfinding approach. */
+  public Command pathfindThenFollowPath(
+      PathPlannerPath path, PathConstraints constraints, EndTolerance tolerance) {
+    Objects.requireNonNull(constraints, "constraints");
+    Pathfinding.ensureInitialized();
     bindings.validateConditions(path.conditionNames());
     return motion(
         "Pathfind then follow",
         () ->
             drive.pathfindThenFollow(
-                path, constraints, drive.shouldFlip(), bindings::condition, bindings.pathEvents()));
+                path,
+                constraints,
+                drive.shouldFlip(),
+                bindings::condition,
+                bindings.pathEvents(),
+                tolerance));
   }
 
   private Command motion(String name, Supplier<SwerveDriveConfig.Motion> start) {

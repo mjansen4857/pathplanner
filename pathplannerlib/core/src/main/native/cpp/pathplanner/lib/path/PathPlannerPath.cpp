@@ -11,16 +11,11 @@ PathPlannerPath::PathPlannerPath(std::vector<PathNode> nodes,
 	for (const auto &node : this->nodes()) {
 		const auto &w = node.waypoint;
 		const auto &t = node.endTolerance;
-		if (!(w.maxVelocity >= 0_mps && w.maxAngularVelocity >= 0_rad_per_s
-				&& w.maxAngularAcceleration >= 0_rad_per_s_sq
-				&& t.distance >= 0_m && t.angle >= 0_rad)
-				|| !std::isfinite(
-						w.maxVelocity.value() + w.maxAngularVelocity.value()
-								+ w.maxAngularAcceleration.value()
-								+ t.distance.value() + t.angle.value()
-								+ w.position.Norm().value()
-								+ w.targetPosition.Norm().value()
-								+ w.rotation.Radians().value())) {
+		if (!(t.distance >= 0_m && t.angle >= 0_rad)
+				|| !std::isfinite(t.distance.value() + t.angle.value()
+						+ w.position.Norm().value()
+						+ w.targetPosition.Norm().value()
+						+ w.rotation.Radians().value())) {
 			throw std::invalid_argument("Invalid waypoint: " + node.id);
 		}
 		graph::checkNames(w.events);
@@ -77,16 +72,21 @@ PathPlannerPath PathPlannerPath::fromJson(const wpi::util::json &json) {
 					&& w.at("unprofiled").get_bool();
 		} else if (type != "translation")
 			throw std::invalid_argument("Unknown waypoint type: " + type);
+		auto maxVelocity = waypoint.constraints.getMaxVelocity();
+		auto maxAngularVelocity = waypoint.constraints.getMaxAngularVelocity();
+		auto maxAngularAcceleration =
+				waypoint.constraints.getMaxAngularAcceleration();
 		if (w.contains("maxVelocity"))
-			waypoint.maxVelocity = wpi::units::meters_per_second_t { w.at(
-					"maxVelocity").get_number() };
+			maxVelocity = wpi::units::meters_per_second_t {
+					w.at("maxVelocity").get_number() };
 		if (w.contains("maxAngularVelocity"))
-			waypoint.maxAngularVelocity = wpi::units::degrees_per_second_t {
+			maxAngularVelocity = wpi::units::degrees_per_second_t {
 					w.at("maxAngularVelocity").get_number() };
 		if (w.contains("maxAngularAcceleration"))
-			waypoint.maxAngularAcceleration =
-					wpi::units::degrees_per_second_squared_t { w.at(
-							"maxAngularAcceleration").get_number() };
+			maxAngularAcceleration = wpi::units::degrees_per_second_squared_t {
+					w.at("maxAngularAcceleration").get_number() };
+		waypoint.constraints = { maxVelocity, maxAngularVelocity,
+				maxAngularAcceleration };
 		const auto &t = n.at("endTolerance");
 		nodes.push_back( { n.at("id").get_string(), std::move(waypoint), {
 				wpi::units::meter_t { t.at("distanceMeters").get_number() },
@@ -124,8 +124,21 @@ std::shared_ptr<PathPlannerPath> PathPlannerPath::fromPathFile(
 
 PathPlannerPath PathPlannerPath::fromWaypoints(std::vector<Waypoint> waypoints,
 		wpi::units::meter_t handoffDistance) {
+	return fromWaypoints(std::move(waypoints), handoffDistance, { });
+}
+
+PathPlannerPath PathPlannerPath::fromWaypoints(std::vector<Waypoint> waypoints,
+		EndTolerance tolerance) {
+	return fromWaypoints(std::move(waypoints), 0.25_m, tolerance);
+}
+
+PathPlannerPath PathPlannerPath::fromWaypoints(std::vector<Waypoint> waypoints,
+		wpi::units::meter_t handoffDistance, EndTolerance tolerance) {
 	std::vector < PathNode > nodes;
 	std::vector < PathBranch > edges;
+	nodes.reserve(waypoints.size());
+	if (!waypoints.empty())
+		edges.reserve(waypoints.size() - 1);
 	const auto handoff = Transition::within(handoffDistance);
 	graph::checkTransition(handoff, true);
 	for (auto &waypoint : waypoints) {
@@ -135,29 +148,44 @@ PathPlannerPath PathPlannerPath::fromWaypoints(std::vector<Waypoint> waypoints,
 					{ "edge-" + id, nodes.back().id, id, handoff, { } });
 		nodes.push_back( { id, std::move(waypoint) });
 	}
+	if (!nodes.empty())
+		nodes.back().endTolerance = tolerance;
 	return {std::move(nodes), std::move(edges)};
 }
 
 PathPlannerPath PathPlannerPath::fromPositions(
 		const std::vector<wpi::math::Translation2d> &positions,
 		wpi::math::Rotation2d endRotation, const PathConstraints &constraints) {
+	return fromPositions(positions, endRotation, constraints, { });
+}
+
+PathPlannerPath PathPlannerPath::fromPositions(
+		const std::vector<wpi::math::Translation2d> &positions,
+		wpi::math::Rotation2d endRotation, const PathConstraints &constraints,
+		EndTolerance tolerance) {
 	std::vector < Waypoint > points;
+	points.reserve(positions.size());
 	for (auto position : positions) {
 		Waypoint waypoint;
 		waypoint.position = position;
-		if (!constraints.isUnlimited()) {
-			waypoint.maxVelocity = constraints.getMaxVelocity();
-			waypoint.maxAngularVelocity = constraints.getMaxAngularVelocity();
-			waypoint.maxAngularAcceleration =
-					constraints.getMaxAngularAcceleration();
-		}
+		waypoint.constraints = constraints;
 		points.push_back(waypoint);
 	}
 	if (!points.empty()) {
 		points.back().type = WaypointType::Pose;
 		points.back().rotation = endRotation;
 	}
-	return fromWaypoints(std::move(points), 0.1_m);
+	return fromWaypoints(std::move(points), tolerance);
+}
+
+PathPlannerPath PathPlannerPath::withEndTolerance(
+		EndTolerance tolerance) const {
+	auto updated = nodes();
+	for (auto &node : updated) {
+		if (outgoing(node.id).empty())
+			node.endTolerance = tolerance;
+	}
+	return {std::move(updated), branches()};
 }
 
 PathPlannerPath PathPlannerPath::flipPath() const {

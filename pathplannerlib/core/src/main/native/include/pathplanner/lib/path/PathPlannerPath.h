@@ -19,10 +19,7 @@ struct Waypoint {
 	wpi::math::Rotation2d rotation; // Pose heading or point-towards offset.
 	wpi::math::Translation2d targetPosition;
 	bool unprofiled = false;
-	wpi::units::meters_per_second_t maxVelocity = 3_mps;
-	wpi::units::radians_per_second_t maxAngularVelocity = 540_deg_per_s;
-	wpi::units::radians_per_second_squared_t maxAngularAcceleration =
-			720_deg_per_s_sq;
+	PathConstraints constraints { 3_mps, 540_deg_per_s, 720_deg_per_s_sq };
 	std::vector<std::string> events;
 };
 struct EndTolerance {
@@ -38,6 +35,7 @@ struct PathNode {
 	static PathNode pointTowards(wpi::units::meter_t x, wpi::units::meter_t y,
 			wpi::math::Translation2d target, wpi::math::Rotation2d offset = { },
 			bool unprofiled = false);
+	PathNode withConstraints(PathConstraints constraints) const;
 	PathNode withMaxVelocity(wpi::units::meters_per_second_t velocity) const;
 	PathNode withEventOnTarget(std::string name) const;
 	PathNode withEndTolerance(wpi::units::meter_t distance,
@@ -70,10 +68,22 @@ public:
 	/** Build a linear waypoint graph with a distance handoff between each pair. */
 	static PathPlannerPath fromWaypoints(std::vector<Waypoint> waypoints,
 			wpi::units::meter_t handoffDistance = 0.25_m);
+	/** Use the default 0.25 m handoff and a custom final pose tolerance. */
+	static PathPlannerPath fromWaypoints(std::vector<Waypoint> waypoints,
+			EndTolerance tolerance);
+	/** Set intermediate handoffs and final pose tolerance independently. */
+	static PathPlannerPath fromWaypoints(std::vector<Waypoint> waypoints,
+			wpi::units::meter_t handoffDistance, EndTolerance tolerance);
 	static PathPlannerPath fromPositions(
 			const std::vector<wpi::math::Translation2d> &positions,
 			wpi::math::Rotation2d endRotation,
 			const PathConstraints &constraints);
+	static PathPlannerPath fromPositions(
+			const std::vector<wpi::math::Translation2d> &positions,
+			wpi::math::Rotation2d endRotation,
+			const PathConstraints &constraints, EndTolerance tolerance);
+	/** Copy this path with the given pose tolerance at every terminal waypoint. */
+	PathPlannerPath withEndTolerance(EndTolerance tolerance) const;
 	PathPlannerPath flipPath() const;
 	/** Shortest distance along directed branches from this waypoint to any leaf. */
 	wpi::units::meter_t distanceToEnd(const std::string &nodeId) const {

@@ -1,0 +1,84 @@
+{
+  "cases": [
+    {
+      "name": "same cell",
+      "start": [-2.1, 0.2], "goal": [-2.0999, 0.2],
+      "path": [[-2.1, 0.2], [-2.0999, 0.2]]
+    },
+    {
+      "name": "zero translation",
+      "start": [2, 0], "goal": [2, 0],
+      "path": [[2, 0]]
+    },
+    {
+      "name": "blocked start closest by field distance",
+      "start": [-1.49, 0.25], "goal": [-3, 1],
+      "path": [[-2, 0], [-3, 1]]
+    },
+    {
+      "name": "blocked goal tie chooses lowest row",
+      "start": [-3, -1], "goal": [-1, 0],
+      "path": [[-3, -1], [-1, -1]]
+    },
+    {
+      "name": "blocked goal tie chooses lowest column on the same row",
+      "start": [-3, 1], "goal": [1, 1],
+      "path": [[-3, 1], [0, 1]]
+    },
+    {
+      "name": "both endpoints blocked",
+      "start": [-0.55, 0], "goal": [0.8, 1],
+      "path": [[0, 0], [0, 1]]
+    },
+    {
+      "name": "two blocked endpoints resolve to the same cell",
+      "start": [-0.55, 0], "goal": [0.8, 0],
+      "path": [[0, 0], [0, 0]]
+    },
+    {
+      "name": "closest free cell lies beyond the wall",
+      "start": [-3, 1], "goal": [1.1, 1],
+      "path": []
+    },
+    {
+      "name": "disconnected free cells",
+      "start": [0, 0], "goal": [2, 0],
+      "path": []
+    },
+    {
+      "name": "off field",
+      "start": [-4, -1], "goal": [0, 1],
+      "path": []
+    },
+    {
+      "name": "field edges",
+      "start": [3.49, -2.49], "goal": [3.49, 2.49],
+      "path": [[3.49, -2.49], [3.49, 2.49]]
+    },
+    {
+      "name": "exact outer boundary of an unpadded field",
+      "start": [3.5, -2.5], "goal": [3.5, 2.5],
+      "path": [[3.5, -2.5], [3.5, 2.5]]
+    },
+    {
+      "name": "diagonal touches a blocked corner",
+      "start": [-2, 0], "goal": [-1, 1],
+      "path": [[-2, 0], [-2, 1], [-1, 1]]
+    },
+    {
+      "name": "same-cell shortcut runs along a blocked edge",
+      "start": [-1.3, 0.5], "goal": [-0.7, 0.5],
+      "path": [[-1.3, 0.5], [-1, 1], [-0.7, 0.5]]
+    },
+    {
+      "name": "equal detours around one obstacle",
+      "start": [-2, 0], "goal": [0, 0],
+      "path": [[-2, 0], [-2, -1], [0, -1], [0, 0]]
+    },
+    {
+      "name": "actual endpoints clip an obstacle missed by the center line",
+      "start": [-3, -0.49], "goal": [-1, 0.51],
+      "path": [[-3, -0.49], [-1, 1], [-1, 0.51]]
+    }
+  ]
+}

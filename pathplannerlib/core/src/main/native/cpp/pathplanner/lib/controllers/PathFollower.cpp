@@ -1,4 +1,5 @@
 #include "pathplanner/lib/controllers/PathFollower.h"
+#include "pathplanner/lib/pathfinding/Pathfinder.h"
 #include <algorithm>
 #include <numbers>
 #include <utility>
@@ -6,11 +7,21 @@
 using namespace pathplanner;
 
 namespace {
+wpi::math::ProfiledPIDController<wpi::units::radians>::Constraints rotationLimits(
+		const PathConstraints &constraints) {
+	auto velocity = constraints.getMaxAngularVelocity();
+	auto acceleration = constraints.getMaxAngularAcceleration();
+	// WPILib requires positive limits even when calculate() bypasses the profile.
+	if (velocity == 0_rad_per_s || acceleration == 0_rad_per_s_sq)
+		return { 1_rad_per_s, 1_rad_per_s_sq };
+	return { velocity, acceleration };
+}
+
 double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
 		wpi::math::Translation2d position) {
 	auto dx = (end.X() - start.X()).value(), dy = (end.Y() - start.Y()).value();
 	double lengthSquared = dx * dx + dy * dy;
-	if (lengthSquared < 1e-6)
+	if (lengthSquared == 0)
 		return 0.0;
 	return std::clamp(
 			((position.X() - start.X()).value() * dx
@@ -26,14 +37,15 @@ PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::units::meters_per_second_squared_t maxBrakingAcceleration) : m_path(
 		std::move(path)), m_condition(std::move(condition)), m_emit(
 		std::move(emit)), m_changeTarget(std::move(changeTarget)), m_target(
-		&m_path->root()), m_start(pose.Translation()), m_translation(
+		&m_path->root()), m_constraints(m_target->waypoint.constraints),
+		m_start(pose.Translation()), m_translation(
 		gains.translation.kP, gains.translation.kI, gains.translation.kD,
 		period), m_crossTrack(gains.crossTrack.kP, gains.crossTrack.kI,
 		gains.crossTrack.kD, period), m_directRotation(gains.rotation.kP,
 		gains.rotation.kI, gains.rotation.kD, period), m_rotation(
-		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD, {
-				540_deg_per_s, 720_deg_per_s_sq }, period), m_maxBrakingAcceleration(
-		maxBrakingAcceleration) {
+		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD,
+		rotationLimits(m_constraints), period), m_maxBrakingAcceleration(
+		maxBrakingAcceleration), m_previousOmega(speeds.omega) {
 	if (!(maxBrakingAcceleration > 0_mps_sq))
 		throw std::invalid_argument("Braking acceleration must be positive");
 	if (!(period > 0_s) || !std::isfinite(period.value()))
@@ -47,7 +59,20 @@ PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 	enterTarget(pose.Rotation());
 }
 
+void PathFollower::setPathfindingConstraints(PathConstraints constraints) {
+	m_pathfindingConstraints = constraints;
+	updateConstraints();
+}
+
+void PathFollower::updateConstraints() {
+	m_constraints = m_target->waypoint.constraints;
+	if (m_pathfindingConstraints)
+		m_constraints = m_constraints.min(*m_pathfindingConstraints);
+	m_rotation.SetConstraints(rotationLimits(m_constraints));
+}
+
 void PathFollower::enterTarget(wpi::math::Rotation2d heading) {
+	updateConstraints();
 	m_heldHeading = heading;
 	m_targetHeading = heading;
 	const auto &next = m_target->waypoint.events;
@@ -88,32 +113,54 @@ void PathFollower::emitMarkers(wpi::math::Translation2d position) {
 	}
 }
 
+bool PathFollower::eligible(const PathBranch &edge,
+		const wpi::math::Translation2d &position,
+		const Pathfinder *planner) const {
+	const auto &t = edge.transition;
+	const auto &end = m_target->waypoint.position;
+	auto length = m_start.Distance(end);
+	bool ready =
+			t.kind == TransitionKind::Condition ?
+					m_condition(t.condition) :
+					position.Distance(end) <= t.distance
+							|| (length >= 1e-6_m
+									&& progress(m_start, end, position)
+											> std::clamp(
+													1.0
+															- t.distance.value()
+																	/ length.value(),
+													0.0, 1.0));
+	return ready
+			&& (!planner
+					|| planner->canAdvance(position, end,
+							m_path->node(edge.targetId).waypoint.position));
+}
+
+const PathNode& PathFollower::targetForReplan(
+		const wpi::math::Translation2d &position,
+		const Pathfinder &planner) const {
+	const auto &outgoing = m_path->outgoing(m_target->id);
+	if (outgoing.size() == 1) {
+		const auto &edge = m_path->branches()[outgoing.front()];
+		if (edge.transition.kind == TransitionKind::Distance
+				&& eligible(edge, position, &planner))
+			return m_path->node(edge.targetId);
+	}
+	return *m_target;
+}
+
 wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
-		wpi::math::ChassisVelocities speeds) {
+		wpi::math::ChassisVelocities speeds, const Pathfinder *planner) {
 	if (m_finished)
 		return {};
 	auto position = pose.Translation();
 	emitMarkers(position);
 	for (size_t index : m_path->outgoing(m_target->id)) {
 		const auto &edge = m_path->branches()[index];
-		const auto &t = edge.transition;
-		auto end = m_target->waypoint.position;
-		auto length = m_start.Distance(end);
-		bool ready =
-				t.kind == TransitionKind::Condition ?
-						m_condition(t.condition) :
-						(position.Distance(end) <= t.distance
-								|| (length >= 1e-6_m
-										&& progress(m_start, end, position)
-												> std::clamp(
-														1.0
-																- t.distance.value()
-																		/ length.value(),
-														0.0, 1.0)));
-		if (!ready)
+		if (!eligible(edge, position, planner))
 			continue;
 		m_edge = &edge;
-		m_start = end;
+		m_start = m_target->waypoint.position;
 		m_target = &m_path->node(edge.targetId);
 		m_crossTrack.Reset();
 		m_fired.assign(edge.events.size(), false);
@@ -136,7 +183,7 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 			distance == 0_m ?
 					0.0 :
 					std::clamp(m_translation.Calculate(0, remaining.value()),
-							0.0, w.maxVelocity.value());
+							0.0, m_constraints.getMaxVelocity().value());
 
 	m_targetHeading = m_heldHeading;
 	if (w.type == WaypointType::Pose)
@@ -166,38 +213,42 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 		return {};
 	}
 	double omega = 0;
-	if (direct) {
-		omega = m_directRotation.Calculate(pose.Rotation().Radians().value(),
-				m_targetHeading.Radians().value());
-	} else if (w.maxAngularVelocity.value() == 0
-			|| w.maxAngularAcceleration.value() == 0) {
+	const auto maxOmega = m_constraints.getMaxAngularVelocity().value();
+	const double step = (m_constraints.getMaxAngularAcceleration()
+			* m_translation.GetPeriod()).value();
+	if (maxOmega == 0 || step == 0) {
 		m_rotation.Reset(pose.Rotation().Radians(), speeds.omega);
 	} else {
-		m_rotation.SetConstraints(
-				{ w.maxAngularVelocity, w.maxAngularAcceleration });
-		omega = m_rotation.Calculate(pose.Rotation().Radians(),
-				m_targetHeading.Radians());
+		auto heading = pose.Rotation().Radians();
+		auto goal = m_targetHeading.Radians();
+		omega = direct ? m_directRotation.Calculate(heading.value(), goal.value())
+				: m_rotation.Calculate(heading, goal);
+		// Both direct feedback and the PID correction on a profile can exceed the limits.
+		omega = std::clamp(omega, m_previousOmega.value() - step,
+				m_previousOmega.value() + step);
+		omega = std::clamp(omega, -maxOmega, maxOmega);
 	}
+	m_previousOmega = wpi::units::radians_per_second_t { omega };
 	wpi::units::meters_per_second_t vx { forward * direction.Cos()
 			+ correction * direction.Sin() };
 	wpi::units::meters_per_second_t vy { forward * direction.Sin()
 			- correction * direction.Cos() };
+	auto speedLimit = m_constraints.getMaxVelocity();
 	if (std::isfinite(m_maxBrakingAcceleration.value())) {
 		// Reserve one tick of travel and leave room for PID corrections below 1 m/s.
 		auto travel = wpi::units::math::hypot(speeds.vx, speeds.vy)
 				* m_translation.GetPeriod();
 		auto brakingDistance = std::max(0_m, remaining - travel);
-		auto speedLimit = std::max(1_mps,
-				wpi::units::math::sqrt(
-						2.0 * m_maxBrakingAcceleration * brakingDistance));
-		auto requestedSpeed = wpi::units::math::hypot(vx, vy);
-		if (requestedSpeed > speedLimit) {
-			double scale = speedLimit / requestedSpeed;
-			vx *= scale;
-			vy *= scale;
-		}
+		auto brakingLimit = std::max(1_mps, wpi::units::math::sqrt(
+				2.0 * m_maxBrakingAcceleration * brakingDistance));
+		speedLimit = std::min(speedLimit, brakingLimit);
 	}
-	return wpi::math::ChassisVelocities { vx, vy,
-			wpi::units::radians_per_second_t { omega } }.ToRobotRelative(
+	auto requestedSpeed = wpi::units::math::hypot(vx, vy);
+	if (requestedSpeed > speedLimit) {
+		double scale = speedLimit / requestedSpeed;
+		vx *= scale;
+		vy *= scale;
+	}
+	return wpi::math::ChassisVelocities { vx, vy, m_previousOmega }.ToRobotRelative(
 			pose.Rotation());
 }

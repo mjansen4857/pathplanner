@@ -6,8 +6,11 @@ import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.graph.AutoGraph;
+import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.path.PathPlannerPath.PathNode;
+import com.pathplanner.lib.pathfinding.Pathfinding;
 import com.pathplanner.lib.util.swerve.SwerveSetpoint;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +29,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.util.Pair;
 
 class PathPlannerCommandsTest {
   @BeforeAll
@@ -107,6 +111,61 @@ class PathPlannerCommandsTest {
         () -> config.toSwerveModuleStates(new ChassisVelocities()),
         output,
         () -> false);
+  }
+
+  @Test
+  void pathfindingCommandsRequireConstraintsAtConstruction() {
+    var drive = makeDrive(new AtomicReference<>(Pose2d.ZERO), output -> {});
+    var bindings = new AutoBindings(Scheduler.createIndependentScheduler());
+    var commands = new PathPlannerCommands(drive, bindings, new Mechanism() {});
+    var path = PathPlannerPath.startAt(PathNode.translation(1, 0)).build();
+    assertThrows(NullPointerException.class, () -> commands.pathfindToPose(Pose2d.ZERO, null));
+    assertThrows(NullPointerException.class, () -> commands.pathfindThenFollowPath(path, null));
+  }
+
+  @Test
+  void shortMoveCanBeCanceledAndRescheduledAndStopsIfBlocked() {
+    var scheduler = Scheduler.createIndependentScheduler();
+    var bindings = new AutoBindings(scheduler);
+    var pose = new AtomicReference<>(Pose2d.ZERO);
+    var drivetrain =
+        new Mechanism() {
+          @Override
+          public boolean controllableDuringDisabled() {
+            return true;
+          }
+        };
+    var output = new AtomicReference<SwerveSetpoint>();
+    var commands = new PathPlannerCommands(makeDrive(pose, output::set), bindings, drivetrain);
+    var target = new Pose2d(0.05, 0, Rotation2d.ZERO);
+    var limits = new PathConstraints(1, 2, 2);
+    var tolerance = new EndTolerance(0.01, Math.toRadians(2));
+    try {
+      var command = commands.pathfindToPose(target, limits, tolerance);
+      scheduler.schedule(command);
+      scheduler.run();
+      assertTrue(scheduler.isRunning(command));
+      scheduler.cancel(command);
+      assertEquals(0.0, output.get().robotRelativeSpeeds().vx);
+
+      scheduler.schedule(command);
+      scheduler.run();
+      pose.set(target);
+      scheduler.run();
+      assertFalse(scheduler.isScheduledOrRunning(command));
+
+      pose.set(Pose2d.ZERO);
+      Pathfinding.setDynamicObstacles(
+          List.of(Pair.of(new Translation2d(-20, -20), new Translation2d(20, 20))),
+          Translation2d.ZERO);
+      var blocked = commands.pathfindToPose(target, limits, tolerance);
+      scheduler.schedule(blocked);
+      scheduler.run();
+      assertFalse(scheduler.isScheduledOrRunning(blocked));
+      assertEquals(0.0, output.get().robotRelativeSpeeds().vx);
+    } finally {
+      Pathfinding.setPathfinder(null);
+    }
   }
 
   @Test

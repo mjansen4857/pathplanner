@@ -14,22 +14,42 @@ public:
 	}
 
 	/**
-	 * Get if a new path has been calculated since the last time a path was retrieved
+	 * Check whether a request is ready to consume, including a no-route result.
 	 *
 	 * @return True if a new path is available
 	 */
 	virtual bool isNewPathAvailable() = 0;
 
 	/**
-	 * Get the most recently calculated path
+	 * Consume the latest request. Null after a positive availability check means no route.
 	 *
 	 * @param constraints The path constraints to use when creating the path
-	 * @param goalRotation Heading at the goal
+	 * @param goalRotation Requested heading. GridPathfinder uses it at every waypoint.
 	 * @return The PathPlannerPath created from the points calculated by the pathfinder
 	 */
 	virtual std::shared_ptr<PathPlannerPath> getCurrentPath(
 			PathConstraints constraints,
 			wpi::math::Rotation2d goalRotation) = 0;
+
+	/** Return the active path to keep following it, a new path, or null on failure. */
+	virtual std::shared_ptr<const PathPlannerPath> getPathUpdate(
+			const wpi::math::Translation2d&,
+			std::shared_ptr<const PathPlannerPath>, const PathNode*,
+			PathConstraints constraints, wpi::math::Rotation2d heading,
+			std::optional<EndTolerance> tolerance) {
+		auto route = getCurrentPath(constraints, heading);
+		if (route && tolerance)
+			return std::make_shared < PathPlannerPath
+					> (route->withEndTolerance(*tolerance));
+		return route;
+	}
+
+	/** Whether an early handoff from the current waypoint to the next is safe. */
+	virtual bool canAdvance(const wpi::math::Translation2d&,
+			const wpi::math::Translation2d&,
+			const wpi::math::Translation2d&) const {
+		return true;
+	}
 
 	/**
 	 * Set the start position to pathfind from
@@ -43,7 +63,7 @@ public:
 	/**
 	 * Set the goal position to pathfind to
 	 *
-	 * @param goalPosition Goal position on the field. f this is within an obstacle it will be moved
+	 * @param goalPosition Goal position on the field. If this is within an obstacle it will be moved
 	 *     to the nearest non-obstacle node.
 	 */
 	virtual void setGoalPosition(

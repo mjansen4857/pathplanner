@@ -1,7 +1,23 @@
 #include "pathplanner/lib/util/swerve/SwerveSetpointGenerator.h"
 #include <algorithm>
+#include <stdexcept>
 
 using namespace pathplanner;
+
+namespace {
+void limitVelocityChange(wpi::math::ChassisVelocities &next,
+		const wpi::math::ChassisVelocities &previous,
+		wpi::units::meters_per_second_t maxChange) {
+	auto dx = next.vx - previous.vx;
+	auto dy = next.vy - previous.vy;
+	auto change = wpi::units::math::hypot(dx, dy);
+	if (change > maxChange) {
+		double scale = maxChange / change;
+		next.vx = previous.vx + dx * scale;
+		next.vy = previous.vy + dy * scale;
+	}
+}
+}
 
 SwerveSetpointGenerator::SwerveSetpointGenerator() : maxSteerVelocity(
 		0_rad_per_s) {
@@ -17,8 +33,13 @@ SwerveSetpointGenerator::SwerveSetpointGenerator(const RobotConfig &config,
 SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		SwerveSetpoint prevSetpoint,
 		wpi::math::ChassisVelocities desiredStateRobotRelative,
-		std::optional<PathConstraints> constraints, wpi::units::second_t dt,
+		std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
+		wpi::units::second_t dt,
 		wpi::units::volt_t inputVoltage) {
+
+	if (maxAcceleration && (!std::isfinite(maxAcceleration->value())
+			|| *maxAcceleration < 0_mps_sq))
+		throw std::invalid_argument("Maximum acceleration must be finite and nonnegative");
 
 	if (std::isnan(inputVoltage.value())) {
 		inputVoltage = 12_V;
@@ -29,22 +50,15 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 			m_robotConfig.moduleConfig.maxDriveVelocityMPS
 					* std::min(1.0, inputVoltage() / 12.0);
 
-	// Limit the max velocities in desired state based on constraints
-	if (constraints.has_value()) {
-		wpi::math::Translation2d vel(wpi::units::meter_t {
-				desiredStateRobotRelative.vx() }, wpi::units::meter_t {
-				desiredStateRobotRelative.vy() });
-		wpi::units::meters_per_second_t linearVel { vel.Norm()() };
-		if (linearVel > constraints.value().getMaxVelocity()) {
-			vel = vel * (constraints.value().getMaxVelocity()() / linearVel());
-		}
-		auto angVel = wpi::units::math::max(
-				wpi::units::math::min(desiredStateRobotRelative.omega,
-						constraints.value().getMaxAngularVelocity()),
-				-constraints.value().getMaxAngularVelocity());
-		desiredStateRobotRelative = wpi::math::ChassisVelocities(
-				wpi::units::meters_per_second_t { vel.X()() },
-				wpi::units::meters_per_second_t { vel.Y()() }, angVel);
+	// Even a stop can require nonzero translation while slowing down.
+	bool requestedStop = epsilonEquals(desiredStateRobotRelative,
+			wpi::math::ChassisVelocities());
+	if (maxAcceleration) {
+		// The previous setpoint is already discrete. Limit toward a fixed discrete
+		// target, without rotating intermediate velocities again on every tick.
+		desiredStateRobotRelative = desiredStateRobotRelative.Discretize(dt);
+		limitVelocityChange(desiredStateRobotRelative, prevSetpoint.robotRelativeSpeeds,
+				*maxAcceleration * dt);
 	}
 
 	std::vector < wpi::math::SwerveModuleVelocity > desiredModuleStates =
@@ -104,7 +118,7 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		}
 	}
 
-	if (all_modules_should_flip
+	if (all_modules_should_flip && !requestedStop
 			&& !epsilonEquals(prevSetpoint.robotRelativeSpeeds,
 					wpi::math::ChassisVelocities())
 			&& !epsilonEquals(desiredStateRobotRelative,
@@ -112,7 +126,7 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		// It will (likely) be faster to stop the robot, rotate the modules in place to the complement
 		// of the desired angle, and accelerate again.
 		return generateSetpoint(prevSetpoint, wpi::math::ChassisVelocities(),
-				constraints, dt, inputVoltage);
+				maxAcceleration, dt, inputVoltage);
 	}
 
 	// Compute the deltas between start and goal. We can then interpolate from the start state to
@@ -288,20 +302,6 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 	wpi::units::radians_per_second_squared_t chassisAngularAccel {
 			chassisTorque.value() / m_robotConfig.MOI.value() };
 
-	if (constraints.has_value()) {
-		wpi::units::meters_per_second_squared_t linearAccel {
-				chassisAccelVec.Norm()() };
-		if (linearAccel > constraints.value().getMaxAcceleration()) {
-			chassisAccelVec = chassisAccelVec
-					* (constraints.value().getMaxAcceleration()()
-							/ linearAccel());
-		}
-		chassisAngularAccel = wpi::units::math::max(
-				wpi::units::math::min(chassisAngularAccel,
-						constraints.value().getMaxAngularAcceleration()),
-				-constraints.value().getMaxAngularAcceleration());
-	}
-
 	// Use kinematics to convert chassis accelerations to module accelerations
 	wpi::math::ChassisVelocities chassisAccel { chassisAccelVec.X() / 1_s,
 			chassisAccelVec.Y() / 1_s, chassisAngularAccel * 1_s };
@@ -332,11 +332,18 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		min_s = std::min(min_s, s);
 	}
 
+	if (maxAcceleration) {
+		// Wheel desaturation can demand more braking than the linear limit allows.
+		auto step = wpi::units::math::hypot(dx, dy);
+		if (step > *maxAcceleration * dt + 1e-9_mps)
+			min_s = std::min(min_s, (*maxAcceleration * dt / step).value());
+	}
 	wpi::math::ChassisVelocities retSpeeds = {
 			prevSetpoint.robotRelativeSpeeds.vx + min_s * dx,
 			prevSetpoint.robotRelativeSpeeds.vy + min_s * dy,
 			prevSetpoint.robotRelativeSpeeds.omega + min_s * dtheta };
-	retSpeeds = retSpeeds.Discretize(dt);
+	if (!maxAcceleration)
+		retSpeeds = retSpeeds.Discretize(dt);
 
 	wpi::units::meters_per_second_t prevVelX =
 			prevSetpoint.robotRelativeSpeeds.vx;
@@ -421,9 +428,10 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		SwerveSetpoint prevSetpoint,
 		wpi::math::ChassisVelocities desiredStateRobotRelative,
-		std::optional<PathConstraints> constraints, wpi::units::second_t dt) {
+		std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
+		wpi::units::second_t dt) {
 	return generateSetpoint(prevSetpoint, desiredStateRobotRelative,
-			constraints, dt, wpi::RobotController::GetBatteryVoltage());
+			maxAcceleration, dt, wpi::RobotController::GetBatteryVoltage());
 }
 
 double SwerveSetpointGenerator::findSteeringMaxS(

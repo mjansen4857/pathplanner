@@ -1,0 +1,11 @@
+{
+  "field_size": {"x": 0.9, "y": 0.5},
+  "nodeSizeMeters": 0.1,
+  "grid": [
+    [false, false, false, false, false, false, false, false, false],
+    [false, false, false, false, false, false, false, false, false],
+    [false, false, false, false, false, false, false, false, false],
+    [false, false, false, false, false, false, false, false, false],
+    [false, false, false, false, false, false, false, false, false]
+  ]
+}

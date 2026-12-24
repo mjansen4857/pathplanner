@@ -15,19 +15,26 @@ SwerveMotion::SwerveMotion(SwerveDriveConfig drive, Condition condition,
 }
 
 void SwerveMotion::follow(std::shared_ptr<const PathPlannerPath> path) {
+	m_pathfinding.reset();
+	m_continuation.reset();
+	startFollower(std::move(path), m_drive.pose(), m_drive.speeds());
+}
+
+void SwerveMotion::startFollower(std::shared_ptr<const PathPlannerPath> path,
+		const wpi::math::Pose2d &pose,
+		const wpi::math::ChassisVelocities &speeds) {
 	if (m_follower)
 		m_follower->stop();
-	m_follower =
-			std::make_unique < PathFollower
-					> (std::move(path), m_drive.pose(), m_drive.speeds(), m_condition, m_emit, m_drive.loopPeriod, m_changeTarget, m_drive.followerGains, m_drive.config.maxBrakingAcceleration());
+	m_follower = std::make_unique<PathFollower>(std::move(path), pose, speeds,
+			m_condition, m_emit, m_drive.loopPeriod, m_changeTarget,
+			m_drive.followerGains, m_drive.config.maxBrakingAcceleration());
 }
 
 void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,
-		std::shared_ptr<const PathPlannerPath> continuation) {
-	m_goal = goal;
-	m_constraints = constraints;
+		std::shared_ptr<const PathPlannerPath> continuation,
+		std::optional<EndTolerance> tolerance) {
+	m_pathfinding = PathfindingRequest { goal, constraints, tolerance };
 	m_continuation = std::move(continuation);
-	Pathfinding::ensureInitialized();
 	Pathfinding::setStartPosition(m_drive.pose().Translation());
 	Pathfinding::setGoalPosition(goal.Translation());
 }
@@ -35,47 +42,61 @@ void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,
 void SwerveMotion::tick() {
 	if (m_finished)
 		return;
-	if (m_goal && Pathfinding::isNewPathAvailable()) {
-		auto route = Pathfinding::getCurrentPath(*m_constraints,
-				m_goal->Rotation());
-		if (route)
-			follow(std::move(route));
-		else if (m_follower) {
-			m_follower->stop();
-			m_follower.reset();
+	const auto pose = m_drive.pose();
+	const auto speeds = m_drive.speeds();
+	auto *planner = m_pathfinding ? &Pathfinding::getPathfinder() : nullptr;
+	if (planner && planner->isNewPathAvailable()) {
+		const auto &position = pose.Translation();
+		auto active = m_follower ? m_follower->path() : nullptr;
+		const auto *target =
+				m_follower ?
+						&m_follower->targetForReplan(position, *planner) :
+						nullptr;
+		auto route = planner->getPathUpdate(position, active, target,
+				m_pathfinding->constraints, m_pathfinding->goal.Rotation(),
+				m_pathfinding->tolerance);
+		if (!route) {
+			stop();
+			return;
+		}
+		if (route != active) {
+			startFollower(std::move(route), pose, speeds);
+			m_follower->setPathfindingConstraints(m_pathfinding->constraints);
 		}
 	}
 	if (!m_follower) {
-		stop();
+		holdStill();
 		return;
 	}
-	const auto pose = m_drive.pose();
-	const auto speeds = m_drive.speeds();
-	const auto desired = m_follower->calculate(pose, speeds);
+	const auto desired = m_follower->calculate(pose, speeds, planner);
 	m_previous = m_generator.generateSetpoint(m_previous, desired,
-			m_goal && !m_constraints->isUnlimited() ?
-					m_constraints : std::nullopt, m_drive.loopPeriod);
+			m_drive.loopPeriod);
 	m_drive.output(m_previous);
 	std::array segment { wpi::math::Pose2d(m_follower->segmentStart(),
 			pose.Rotation()), m_follower->targetPose() };
 	PPLibTelemetry::update(pose, m_follower->targetPose(), segment, speeds,
 			m_previous.robotRelativeSpeeds);
 	if (m_follower->isFinished()) {
-		m_goal.reset();
+		m_pathfinding.reset();
 		if (m_continuation)
-			follow(std::move(m_continuation));
+			startFollower(std::move(m_continuation), pose, speeds);
 		else
 			m_finished = true;
 	}
 }
 
 void SwerveMotion::stop() {
+	m_finished = true;
+	if (m_follower)
+		m_follower->stop();
+	holdStill();
+}
+
+void SwerveMotion::holdStill() {
 	auto modules = m_drive.modules();
 	for (auto &module : modules)
 		module.velocity = 0_mps;
 	m_previous = { { }, std::move(modules), DriveFeedforwards::zeros(4) };
 	m_drive.output(m_previous);
 	PPLibTelemetry::clearPath();
-	if (m_follower)
-		m_follower->stop();
 }

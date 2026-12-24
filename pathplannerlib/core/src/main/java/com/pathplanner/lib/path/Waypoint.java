@@ -16,23 +16,12 @@ public record Waypoint(
     Rotation2d rotation,
     Translation2d targetPosition,
     boolean unprofiled,
-    Limits limits,
+    PathConstraints constraints,
     List<String> events) {
   public enum Type {
     POSE,
     TRANSLATION,
     POINT_TOWARDS
-  }
-
-  public record Limits(
-      double maxVelocity, double maxAngularVelocity, double maxAngularAcceleration) {
-    public static final Limits DEFAULT = new Limits(3, Math.toRadians(540), Math.toRadians(720));
-
-    public Limits {
-      nonnegative(maxVelocity, "maxVelocity");
-      nonnegative(maxAngularVelocity, "maxAngularVelocity");
-      nonnegative(maxAngularAcceleration, "maxAngularAcceleration");
-    }
   }
 
   /** Rotation is the fixed heading for a pose and the angular offset for a point-towards target. */
@@ -44,27 +33,31 @@ public record Waypoint(
       throw new IllegalArgumentException("Invalid rotation");
     if (type == Type.POINT_TOWARDS) finitePosition(targetPosition);
     else unprofiled = false;
-    Objects.requireNonNull(limits);
+    Objects.requireNonNull(constraints);
     events = checkedNames(events);
   }
 
-  public static Waypoint translation(Translation2d p, Limits limits) {
-    return new Waypoint(Type.TRANSLATION, p, Rotation2d.ZERO, null, false, limits, List.of());
+  public static Waypoint translation(Translation2d p, PathConstraints constraints) {
+    return new Waypoint(Type.TRANSLATION, p, Rotation2d.ZERO, null, false, constraints, List.of());
   }
 
-  public static Waypoint pose(Translation2d p, Rotation2d heading, Limits limits) {
-    return new Waypoint(Type.POSE, p, heading, null, false, limits, List.of());
+  public static Waypoint pose(Translation2d p, Rotation2d heading, PathConstraints constraints) {
+    return new Waypoint(Type.POSE, p, heading, null, false, constraints, List.of());
   }
 
   public static Waypoint pointTowards(
-      Translation2d p, Translation2d target, Rotation2d offset, boolean unprofiled, Limits limits) {
-    return new Waypoint(Type.POINT_TOWARDS, p, offset, target, unprofiled, limits, List.of());
+      Translation2d p,
+      Translation2d target,
+      Rotation2d offset,
+      boolean unprofiled,
+      PathConstraints constraints) {
+    return new Waypoint(Type.POINT_TOWARDS, p, offset, target, unprofiled, constraints, List.of());
   }
 
   static Waypoint fromJson(JsonObject json) {
     var pos = GraphJson.position(json, "position");
-    var limits =
-        new Limits(
+    var constraints =
+        new PathConstraints(
             number(json, "maxVelocity", 3),
             Math.toRadians(number(json, "maxAngularVelocity", 540)),
             Math.toRadians(number(json, "maxAngularAcceleration", 720)));
@@ -77,10 +70,10 @@ public record Waypoint(
               Rotation2d.fromRadians(number(object(json.get("rotation"), "rotation"), "value")),
               null,
               false,
-              limits,
+              constraints,
               events);
       case "translation" ->
-          new Waypoint(Type.TRANSLATION, pos, Rotation2d.ZERO, null, false, limits, events);
+          new Waypoint(Type.TRANSLATION, pos, Rotation2d.ZERO, null, false, constraints, events);
       case "pointTowards" ->
           new Waypoint(
               Type.POINT_TOWARDS,
@@ -88,7 +81,7 @@ public record Waypoint(
               Rotation2d.fromDegrees(number(json, "rotationOffset", 0)),
               GraphJson.position(json, "targetPosition"),
               bool(json, "unprofiled", false),
-              limits,
+              constraints,
               events);
       default -> throw new IllegalArgumentException("Unknown waypoint type " + json.get("type"));
     };
@@ -123,7 +116,7 @@ public record Waypoint(
         angle,
         targetPosition == null ? null : FlippingUtil.flipFieldPosition(targetPosition),
         unprofiled,
-        limits,
+        constraints,
         events);
   }
 }

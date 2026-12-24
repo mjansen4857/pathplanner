@@ -6,6 +6,12 @@
 namespace pathplanner {
 class Pathfinding {
 public:
+	/** Get the current planner, initializing the default on first use. */
+	static Pathfinder& getPathfinder() {
+		ensureInitialized();
+		return *pathfinder;
+	}
+
 	/**
 	 * Set the pathfinder that should be used by the path following commands
 	 *
@@ -19,24 +25,24 @@ public:
 	static void ensureInitialized();
 
 	/**
-	 * Get if a new path has been calculated since the last time a path was retrieved
+	 * Check whether a request is ready to consume, including a no-route result.
 	 *
 	 * @return True if a new path is available
 	 */
 	static inline bool isNewPathAvailable() {
-		return pathfinder->isNewPathAvailable();
+		return getPathfinder().isNewPathAvailable();
 	}
 
 	/**
 	 * Get the most recently calculated path
 	 *
 	 * @param constraints The path constraints to use when creating the path
-	 * @param goalRotation Heading at the goal
+	 * @param goalRotation Requested heading. GridPathfinder uses it at every waypoint.
 	 * @return The PathPlannerPath created from the points calculated by the pathfinder
 	 */
 	static inline std::shared_ptr<PathPlannerPath> getCurrentPath(
 			PathConstraints constraints, wpi::math::Rotation2d goalRotation) {
-		return pathfinder->getCurrentPath(constraints, goalRotation);
+		return getPathfinder().getCurrentPath(constraints, goalRotation);
 	}
 
 	/**
@@ -47,18 +53,18 @@ public:
 	 */
 	static inline void setStartPosition(
 			const wpi::math::Translation2d &startPosition) {
-		pathfinder->setStartPosition(startPosition);
+		getPathfinder().setStartPosition(startPosition);
 	}
 
 	/**
 	 * Set the goal position to pathfind to
 	 *
-	 * @param goalPosition Goal position on the field. f this is within an obstacle it will be moved
+	 * @param goalPosition Goal position on the field. If this is within an obstacle it will be moved
 	 *     to the nearest non-obstacle node.
 	 */
 	static inline void setGoalPosition(
 			const wpi::math::Translation2d &goalPosition) {
-		pathfinder->setGoalPosition(goalPosition);
+		getPathfinder().setGoalPosition(goalPosition);
 	}
 
 	/**
@@ -73,7 +79,7 @@ public:
 			const std::vector<
 					std::pair<wpi::math::Translation2d, wpi::math::Translation2d>> &obs,
 			const wpi::math::Translation2d &currentRobotPos) {
-		pathfinder->setDynamicObstacles(obs, currentRobotPos);
+		getPathfinder().setDynamicObstacles(obs, currentRobotPos);
 	}
 
 private:

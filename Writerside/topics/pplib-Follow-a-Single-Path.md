@@ -1,6 +1,8 @@
 # Follow a single path
 
-Use `followPath` to run one path in autonomous or teleop. The command starts at the robot's measured pose and drives toward the root waypoint.
+Use `followPath(path)` to run one path in autonomous or teleop. The command starts at the robot's measured pose and drives toward the root waypoint.
+
+The follower uses the active waypoint's maximum linear speed, angular speed and angular acceleration. Set these limits in the GUI or [on each waypoint in robot code](pplib-Create-a-Path-On-the-fly.md#set-waypoint-limits).
 
 ## Load and follow a saved path
 

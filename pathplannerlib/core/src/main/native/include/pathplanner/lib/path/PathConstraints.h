@@ -13,9 +13,9 @@ class PathConstraints {
 public:
 	constexpr PathConstraints(wpi::units::meters_per_second_t maxVel,
 			wpi::units::radians_per_second_t maxAngularVel,
-			wpi::units::radians_per_second_squared_t maxAngularAccel) :
-			m_maxVelocity(maxVel), m_maxAngularVelocity(maxAngularVel),
-			m_maxAngularAcceleration(maxAngularAccel) {
+			wpi::units::radians_per_second_squared_t maxAngularAccel) : m_maxVelocity(
+			maxVel), m_maxAngularVelocity(maxAngularVel), m_maxAngularAcceleration(
+			maxAngularAccel) {
 		if (!valid(maxVel.value()) || !valid(maxAngularVel.value())
 				|| !valid(maxAngularAccel.value()))
 			throw std::invalid_argument(
@@ -36,9 +36,9 @@ public:
 
 	/** Apply a pathfinding cap without relaxing any tighter waypoint limit. */
 	constexpr PathConstraints min(const PathConstraints &cap) const {
-		return { std::min(m_maxVelocity, cap.m_maxVelocity),
-				std::min(m_maxAngularVelocity, cap.m_maxAngularVelocity),
-				std::min(m_maxAngularAcceleration, cap.m_maxAngularAcceleration) };
+		return {std::min(m_maxVelocity, cap.m_maxVelocity),
+			std::min(m_maxAngularVelocity, cap.m_maxAngularVelocity),
+			std::min(m_maxAngularAcceleration, cap.m_maxAngularAcceleration)};
 	}
 
 	bool operator==(const PathConstraints&) const = default;

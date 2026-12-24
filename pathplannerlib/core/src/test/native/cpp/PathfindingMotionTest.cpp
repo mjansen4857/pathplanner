@@ -12,8 +12,7 @@ struct MotionFixture {
 	wpi::math::Pose2d pose;
 	wpi::math::ChassisVelocities output;
 	std::vector<std::string> events;
-	const PathConstraints limits { 2_mps, 180_deg_per_s,
-			360_deg_per_s_sq };
+	const PathConstraints limits { 2_mps, 180_deg_per_s, 360_deg_per_s_sq };
 
 	MotionFixture() {
 		static const auto initialized = HAL_Initialize();
@@ -56,7 +55,7 @@ struct MotionFixture {
 TEST_CASE_METHOD(MotionFixture, "Pathfinding limits apply only until the authored path starts") {
 	const wpi::math::Pose2d goal {0.2_m, 0_m, {}};
 	auto path = PathPlannerPath::startAt(PathNode::translation(goal.X(), goal.Y()))
-			.withWaypoint(PathNode::translation(1_m, 0_m).withMaxVelocity(0.15_mps)).build();
+	.withWaypoint(PathNode::translation(1_m, 0_m).withMaxVelocity(0.15_mps)).build();
 	const PathConstraints cap {0.05_mps, 2_rad_per_s, 3_rad_per_s_sq};
 	auto motion = makeMotion();
 	motion.pathfind(goal, cap, path);
@@ -76,19 +75,19 @@ TEST_CASE_METHOD(MotionFixture, "Pathfinding caps a custom planner that returns 
 				PathConstraints, wpi::math::Rotation2d heading,
 				std::optional<EndTolerance> tolerance) override {
 			return GridPathfinder::getPathUpdate(position, active, target,
-					{1_mps, 3_rad_per_s, 4_rad_per_s_sq}, heading, tolerance);
+					{	1_mps, 3_rad_per_s, 4_rad_per_s_sq}, heading, tolerance);
 		}
 	};
 	Pathfinding::setPathfinder(std::make_unique<FasterPlanner>());
 	auto motion = makeMotion();
-	motion.pathfind({1_m, 0_m, {}}, {0.05_mps, 2_rad_per_s, 3_rad_per_s_sq});
+	motion.pathfind( {1_m, 0_m, {}}, {0.05_mps, 2_rad_per_s, 3_rad_per_s_sq});
 	motion.tick();
 	CHECK(output.vx.value() == Catch::Approx(0.05));
 }
 
 TEST_CASE_METHOD(MotionFixture, "Manual paths limit angular acceleration while translating") {
 	auto target = PathNode::pointTowards(2_m, 0_m, {0_m, 2_m}, {}, true)
-			.withConstraints({0.05_mps, 2_rad_per_s, 0.1_rad_per_s_sq});
+	.withConstraints( {0.05_mps, 2_rad_per_s, 0.1_rad_per_s_sq});
 	auto motion = makeMotion();
 	motion.follow(PathPlannerPath::startAt(target).build());
 	double previousOmega = 0;
@@ -104,8 +103,8 @@ TEST_CASE_METHOD(MotionFixture, "Manual paths limit angular acceleration while t
 
 TEST_CASE_METHOD(MotionFixture, "Zero angular acceleration still allows translation") {
 	auto path = PathPlannerPath::startAt(PathNode::pose(1_m, 1_m,
-			wpi::math::Rotation2d {90_deg}).withConstraints(
-					{1_mps, 3_rad_per_s, 0_rad_per_s_sq})).build();
+					wpi::math::Rotation2d {90_deg}).withConstraints(
+					{	1_mps, 3_rad_per_s, 0_rad_per_s_sq})).build();
 	auto motion = makeMotion();
 	motion.follow(path);
 	motion.tick();

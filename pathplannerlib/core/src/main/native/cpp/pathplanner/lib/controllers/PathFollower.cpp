@@ -13,8 +13,8 @@ wpi::math::ProfiledPIDController<wpi::units::radians>::Constraints rotationLimit
 	auto acceleration = constraints.getMaxAngularAcceleration();
 	// WPILib requires positive limits even when calculate() bypasses the profile.
 	if (velocity == 0_rad_per_s || acceleration == 0_rad_per_s_sq)
-		return { 1_rad_per_s, 1_rad_per_s_sq };
-	return { velocity, acceleration };
+		return {1_rad_per_s, 1_rad_per_s_sq};
+	return {velocity, acceleration};
 }
 
 double progress(wpi::math::Translation2d start, wpi::math::Translation2d end,
@@ -37,12 +37,11 @@ PathFollower::PathFollower(std::shared_ptr<const PathPlannerPath> path,
 		wpi::units::meters_per_second_squared_t maxBrakingAcceleration) : m_path(
 		std::move(path)), m_condition(std::move(condition)), m_emit(
 		std::move(emit)), m_changeTarget(std::move(changeTarget)), m_target(
-		&m_path->root()), m_constraints(m_target->waypoint.constraints),
-		m_start(pose.Translation()), m_translation(
-		gains.translation.kP, gains.translation.kI, gains.translation.kD,
-		period), m_crossTrack(gains.crossTrack.kP, gains.crossTrack.kI,
-		gains.crossTrack.kD, period), m_directRotation(gains.rotation.kP,
-		gains.rotation.kI, gains.rotation.kD, period), m_rotation(
+		&m_path->root()), m_constraints(m_target->waypoint.constraints), m_start(
+		pose.Translation()), m_translation(gains.translation.kP,
+		gains.translation.kI, gains.translation.kD, period), m_crossTrack(
+		gains.crossTrack.kP, gains.crossTrack.kI, gains.crossTrack.kD, period), m_directRotation(
+		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD, period), m_rotation(
 		gains.rotation.kP, gains.rotation.kI, gains.rotation.kD,
 		rotationLimits(m_constraints), period), m_maxBrakingAcceleration(
 		maxBrakingAcceleration), m_previousOmega(speeds.omega) {
@@ -221,8 +220,9 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 	} else {
 		auto heading = pose.Rotation().Radians();
 		auto goal = m_targetHeading.Radians();
-		omega = direct ? m_directRotation.Calculate(heading.value(), goal.value())
-				: m_rotation.Calculate(heading, goal);
+		omega = direct ?
+				m_directRotation.Calculate(heading.value(), goal.value()) :
+				m_rotation.Calculate(heading, goal);
 		// Both direct feedback and the PID correction on a profile can exceed the limits.
 		omega = std::clamp(omega, m_previousOmega.value() - step,
 				m_previousOmega.value() + step);
@@ -239,8 +239,9 @@ wpi::math::ChassisVelocities PathFollower::calculate(wpi::math::Pose2d pose,
 		auto travel = wpi::units::math::hypot(speeds.vx, speeds.vy)
 				* m_translation.GetPeriod();
 		auto brakingDistance = std::max(0_m, remaining - travel);
-		auto brakingLimit = std::max(1_mps, wpi::units::math::sqrt(
-				2.0 * m_maxBrakingAcceleration * brakingDistance));
+		auto brakingLimit = std::max(1_mps,
+				wpi::units::math::sqrt(
+						2.0 * m_maxBrakingAcceleration * brakingDistance));
 		speedLimit = std::min(speedLimit, brakingLimit);
 	}
 	auto requestedSpeed = wpi::units::math::hypot(vx, vy);

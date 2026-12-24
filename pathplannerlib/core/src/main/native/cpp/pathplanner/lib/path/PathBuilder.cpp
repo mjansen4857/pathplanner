@@ -45,8 +45,9 @@ PathNode PathNode::withConstraints(PathConstraints constraints) const {
 
 PathNode PathNode::withMaxVelocity(
 		wpi::units::meters_per_second_t velocity) const {
-	return withConstraints( { velocity, waypoint.constraints.getMaxAngularVelocity(),
-			waypoint.constraints.getMaxAngularAcceleration() });
+	return withConstraints(
+			{ velocity, waypoint.constraints.getMaxAngularVelocity(),
+					waypoint.constraints.getMaxAngularAcceleration() });
 }
 
 PathNode PathNode::withEventOnTarget(std::string name) const {

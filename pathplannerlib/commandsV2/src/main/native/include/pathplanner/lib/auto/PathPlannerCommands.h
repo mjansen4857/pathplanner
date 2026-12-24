@@ -25,13 +25,13 @@ public:
 			std::shared_ptr<const PathPlannerPath> path) const;
 	/** Pathfind to an absolute field pose. The tolerance also applies to replans. */
 	wpi::cmd::CommandPtr pathfindToPose(wpi::math::Pose2d goal,
-			PathConstraints constraints,
-			std::optional<EndTolerance> tolerance = std::nullopt) const;
+			PathConstraints constraints, std::optional<EndTolerance> tolerance =
+					std::nullopt) const;
 	/** The requested constraints and tolerance apply only to the approach. */
 	wpi::cmd::CommandPtr pathfindThenFollowPath(
 			std::shared_ptr<const PathPlannerPath> path,
-			PathConstraints constraints,
-			std::optional<EndTolerance> tolerance = std::nullopt) const;
+			PathConstraints constraints, std::optional<EndTolerance> tolerance =
+					std::nullopt) const;
 	wpi::cmd::CommandPtr buildAuto(const std::string &name, bool resetOdometry =
 			false) const;
 	static std::vector<std::string> getAllAutoNames();

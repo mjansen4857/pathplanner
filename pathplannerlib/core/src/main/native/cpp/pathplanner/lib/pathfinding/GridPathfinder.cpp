@@ -40,8 +40,9 @@ std::shared_ptr<const PathPlannerPath> GridPathfinder::getPathUpdate(
 	auto points = m_grid.findPath(position, *m_goal);
 	if (points.empty())
 		return nullptr;
-	if (active && target && keepRoute(position, *active, *target, points,
-			constraints, heading))
+	if (active && target
+			&& keepRoute(position, *active, *target, points, constraints,
+					heading))
 		return active;
 	if (m_grid.blocked(position))
 		m_escapeTarget = points.front();
@@ -51,14 +52,15 @@ std::shared_ptr<const PathPlannerPath> GridPathfinder::getPathUpdate(
 	pose.type = WaypointType::Pose;
 	pose.rotation = heading;
 	pose.constraints = constraints;
-	std::vector<Waypoint> waypoints;
+	std::vector < Waypoint > waypoints;
 	waypoints.reserve(points.size());
 	for (const auto &point : points) {
 		pose.position = point;
 		waypoints.push_back(pose);
 	}
-	return std::make_shared<PathPlannerPath>(PathPlannerPath::fromWaypoints(
-			std::move(waypoints), tolerance.value_or(EndTolerance { })));
+	return std::make_shared < PathPlannerPath
+			> (PathPlannerPath::fromWaypoints(std::move(waypoints),
+					tolerance.value_or(EndTolerance { })));
 }
 
 // Generated nodes are in travel order. Never test obstacles behind the robot.

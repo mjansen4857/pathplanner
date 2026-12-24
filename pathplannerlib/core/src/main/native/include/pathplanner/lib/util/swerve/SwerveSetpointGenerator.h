@@ -55,8 +55,7 @@ public:
 	SwerveSetpoint generateSetpoint(SwerveSetpoint prevSetpoint,
 			wpi::math::ChassisVelocities desiredStateRobotRelative,
 			std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
-			wpi::units::second_t dt,
-			wpi::units::volt_t inputVoltage);
+			wpi::units::second_t dt, wpi::units::volt_t inputVoltage);
 
 	/**
 	 * Generate a new setpoint. Note: Do not discretize ChassisVelocities passed into or returned from

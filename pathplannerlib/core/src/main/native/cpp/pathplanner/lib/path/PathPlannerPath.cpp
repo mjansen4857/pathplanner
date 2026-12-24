@@ -12,10 +12,11 @@ PathPlannerPath::PathPlannerPath(std::vector<PathNode> nodes,
 		const auto &w = node.waypoint;
 		const auto &t = node.endTolerance;
 		if (!(t.distance >= 0_m && t.angle >= 0_rad)
-				|| !std::isfinite(t.distance.value() + t.angle.value()
-						+ w.position.Norm().value()
-						+ w.targetPosition.Norm().value()
-						+ w.rotation.Radians().value())) {
+				|| !std::isfinite(
+						t.distance.value() + t.angle.value()
+								+ w.position.Norm().value()
+								+ w.targetPosition.Norm().value()
+								+ w.rotation.Radians().value())) {
 			throw std::invalid_argument("Invalid waypoint: " + node.id);
 		}
 		graph::checkNames(w.events);
@@ -80,8 +81,8 @@ PathPlannerPath PathPlannerPath::fromJson(const wpi::util::json &json) {
 			maxVelocity = wpi::units::meters_per_second_t {
 					w.at("maxVelocity").get_number() };
 		if (w.contains("maxAngularVelocity"))
-			maxAngularVelocity = wpi::units::degrees_per_second_t {
-					w.at("maxAngularVelocity").get_number() };
+			maxAngularVelocity = wpi::units::degrees_per_second_t { w.at(
+					"maxAngularVelocity").get_number() };
 		if (w.contains("maxAngularAcceleration"))
 			maxAngularAcceleration = wpi::units::degrees_per_second_squared_t {
 					w.at("maxAngularAcceleration").get_number() };

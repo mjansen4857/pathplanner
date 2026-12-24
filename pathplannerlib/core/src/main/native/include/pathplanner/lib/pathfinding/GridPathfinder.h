@@ -45,6 +45,7 @@ private:
 	bool m_pending = false;
 	bool keepRoute(const Point &position, const PathPlannerPath &active,
 			const PathNode &target, const std::vector<Point> &points,
-			const PathConstraints &constraints, wpi::math::Rotation2d heading) const;
+			const PathConstraints &constraints,
+			wpi::math::Rotation2d heading) const;
 };
 }

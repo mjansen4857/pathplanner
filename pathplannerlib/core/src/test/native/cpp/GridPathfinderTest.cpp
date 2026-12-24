@@ -26,7 +26,7 @@ TEST_CASE("Obstacle updates compare only the remaining route from the measured p
 		REQUIRE(replacement);
 		REQUIRE(replacement != direct);
 		for (const auto &node : replacement->nodes())
-			CHECK(node.waypoint.constraints == updated);
+		CHECK(node.waypoint.constraints == updated);
 	}
 
 	SECTION("Changing only the heading replaces every pose on the route") {

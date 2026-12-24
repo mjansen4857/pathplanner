@@ -25,9 +25,9 @@ void SwerveMotion::startFollower(std::shared_ptr<const PathPlannerPath> path,
 		const wpi::math::ChassisVelocities &speeds) {
 	if (m_follower)
 		m_follower->stop();
-	m_follower = std::make_unique<PathFollower>(std::move(path), pose, speeds,
-			m_condition, m_emit, m_drive.loopPeriod, m_changeTarget,
-			m_drive.followerGains, m_drive.config.maxBrakingAcceleration());
+	m_follower =
+			std::make_unique < PathFollower
+					> (std::move(path), pose, speeds, m_condition, m_emit, m_drive.loopPeriod, m_changeTarget, m_drive.followerGains, m_drive.config.maxBrakingAcceleration());
 }
 
 void SwerveMotion::pathfind(wpi::math::Pose2d goal, PathConstraints constraints,

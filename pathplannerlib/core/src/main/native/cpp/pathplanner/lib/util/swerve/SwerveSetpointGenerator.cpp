@@ -34,12 +34,13 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		SwerveSetpoint prevSetpoint,
 		wpi::math::ChassisVelocities desiredStateRobotRelative,
 		std::optional<wpi::units::meters_per_second_squared_t> maxAcceleration,
-		wpi::units::second_t dt,
-		wpi::units::volt_t inputVoltage) {
+		wpi::units::second_t dt, wpi::units::volt_t inputVoltage) {
 
-	if (maxAcceleration && (!std::isfinite(maxAcceleration->value())
-			|| *maxAcceleration < 0_mps_sq))
-		throw std::invalid_argument("Maximum acceleration must be finite and nonnegative");
+	if (maxAcceleration
+			&& (!std::isfinite(maxAcceleration->value())
+					|| *maxAcceleration < 0_mps_sq))
+		throw std::invalid_argument(
+				"Maximum acceleration must be finite and nonnegative");
 
 	if (std::isnan(inputVoltage.value())) {
 		inputVoltage = 12_V;
@@ -57,8 +58,8 @@ SwerveSetpoint SwerveSetpointGenerator::generateSetpoint(
 		// The previous setpoint is already discrete. Limit toward a fixed discrete
 		// target, without rotating intermediate velocities again on every tick.
 		desiredStateRobotRelative = desiredStateRobotRelative.Discretize(dt);
-		limitVelocityChange(desiredStateRobotRelative, prevSetpoint.robotRelativeSpeeds,
-				*maxAcceleration * dt);
+		limitVelocityChange(desiredStateRobotRelative,
+				prevSetpoint.robotRelativeSpeeds, *maxAcceleration * dt);
 	}
 
 	std::vector < wpi::math::SwerveModuleVelocity > desiredModuleStates =

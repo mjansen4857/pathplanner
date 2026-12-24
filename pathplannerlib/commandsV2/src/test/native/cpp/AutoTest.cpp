@@ -130,7 +130,7 @@ TEST_CASE("No route ends the command and skips the authored path") {
 	auto entered = bindings.event("entered");
 	auto path = PathPlannerPath::startAt(PathNode::translation(1_m, 0_m).withEventOnTarget("entered")).build();
 	auto command = PathPlannerCommands {makeDrive(pose), bindings, {}}
-			.pathfindThenFollowPath(path, {1_mps, 90_deg_per_s, 180_deg_per_s_sq});
+	.pathfindThenFollowPath(path, {1_mps, 90_deg_per_s, 180_deg_per_s_sq});
 	Pathfinding::ensureInitialized();
 	Pathfinding::setDynamicObstacles( { { {-20_m, -20_m}, {20_m, 20_m}}}, {});
 	command.get()->Initialize();

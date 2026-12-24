@@ -18,31 +18,31 @@ TEST_CASE("Constraints accept zero and reject negative and nonfinite limits") {
 	CHECK_THROWS_AS(PathConstraints(-1_mps, 1_rad_per_s, 1_rad_per_s_sq),
 			std::invalid_argument);
 	CHECK_THROWS_AS(PathConstraints(1_mps, wpi::units::radians_per_second_t {
-			std::numeric_limits<double>::infinity()}, 1_rad_per_s_sq), std::invalid_argument);
+						std::numeric_limits<double>::infinity()}, 1_rad_per_s_sq), std::invalid_argument);
 	CHECK_THROWS_AS(PathConstraints(1_mps, 1_rad_per_s,
-			wpi::units::radians_per_second_squared_t {std::numeric_limits<double>::quiet_NaN()}),
+					wpi::units::radians_per_second_squared_t {std::numeric_limits<double>::quiet_NaN()}),
 			std::invalid_argument);
 }
 
 TEST_CASE("Manual paths use each waypoint's limits across handoffs") {
 	auto start = PathNode::translation(1_m, 0_m)
-			.withConstraints({4_mps, 1_rad_per_s, 15_rad_per_s_sq});
+	.withConstraints( {4_mps, 1_rad_per_s, 15_rad_per_s_sq});
 	auto next = PathNode::pointTowards(3_m, 0_m, {1_m, 2_m}, {}, true)
-			.withConstraints({3_mps, 2_rad_per_s, 1_rad_per_s_sq})
-			.withMaxVelocity(0.5_mps);
+	.withConstraints( {3_mps, 2_rad_per_s, 1_rad_per_s_sq})
+	.withMaxVelocity(0.5_mps);
 	auto path = PathPlannerPath::startAt(start).withWaypoint(next).build();
 	CHECK(path->flipPath().root().waypoint.constraints == start.waypoint.constraints);
 	PathFollower follow(path, {}, {}, [](auto&) {return false;}, [](auto&) {});
 	CHECK(follow.path() == path);
 	CHECK(follow.activeConstraints() == start.waypoint.constraints);
-	auto demand = follow.calculate({0_m, 1_m, {}}, {});
+	auto demand = follow.calculate( {0_m, 1_m, {}}, {});
 	CHECK(std::hypot(demand.vx.value(), demand.vy.value()) == Catch::Approx(4));
-	demand = follow.calculate({1_m, 0_m, {}}, {});
+	demand = follow.calculate( {1_m, 0_m, {}}, {});
 	CHECK(follow.activeConstraints() == PathConstraints(0.5_mps, 2_rad_per_s, 1_rad_per_s_sq));
 	CHECK(demand.vx.value() == Catch::Approx(0.5));
 	CHECK(demand.omega.value() == Catch::Approx(0.02));
 	for (int i = 0; i < 110; ++i)
-		demand = follow.calculate({1_m, 0_m, {}}, {});
+	demand = follow.calculate( {1_m, 0_m, {}}, {});
 	CHECK(demand.omega.value() == Catch::Approx(2));
 }
 

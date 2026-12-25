@@ -14,6 +14,8 @@ class GraphCountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ink = count == 0 ? colors.outline : colors.onSurfaceVariant;
     return Tooltip(
       message: tooltip,
       child: Padding(
@@ -21,9 +23,17 @@ class GraphCountBadge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14),
+            Icon(icon, size: 15, color: ink),
             const SizedBox(width: 1),
-            Text('$count', style: const TextStyle(fontSize: 11)),
+            Text(
+              '$count',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
         ),
       ),
@@ -53,9 +63,9 @@ class GraphCornerFlag extends StatelessWidget {
       decoration: BoxDecoration(
         color: Color.alphaBlend(
           color.withAlpha(35),
-          Theme.of(context).colorScheme.surfaceContainerHighest,
+          Theme.of(context).colorScheme.surfaceContainer,
         ),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(7)),
         border: Border(
           top: BorderSide(color: color.withAlpha(100)),
           left: BorderSide(color: color.withAlpha(100)),
@@ -65,7 +75,7 @@ class GraphCornerFlag extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
+          Icon(icon, size: 14, color: color),
           const SizedBox(width: 3),
           Flexible(
             child: Text(
@@ -73,7 +83,8 @@ class GraphCornerFlag extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
                 color: color,
                 fontWeight: FontWeight.w600,
               ),

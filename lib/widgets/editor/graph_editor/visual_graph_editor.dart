@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show PointMode;
 
 import 'package:collection/collection.dart';
 import 'package:flutter/gestures.dart';
@@ -527,10 +528,21 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
       branchLayouts,
     );
 
-    return _GraphInteractionScope(
+    final graph = _GraphInteractionScope(
       state: this,
       child: Stack(
         children: [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                painter: _GraphGridPainter(
+                  _transformationController,
+                  colorScheme.surfaceContainerLowest,
+                  colorScheme.onSurfaceVariant.withAlpha(44),
+                ),
+              ),
+            ),
+          ),
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -572,7 +584,12 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
                                     : _provisionalLine(_connectionDrag!),
                                 defaultColor:
                                     widget.branchColor ??
-                                    colorScheme.outlineVariant,
+                                    Color.lerp(
+                                      colorScheme.outline,
+                                      colorScheme.primary,
+                                      0.48,
+                                    )!,
+                                previewColor: colorScheme.primary,
                               ),
                             ),
                           ),
@@ -644,12 +661,28 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
               child: FloatingActionButton.small(
                 heroTag: null,
                 onPressed: _fitToContent,
-                child: const Icon(Icons.fit_screen),
+                backgroundColor: colorScheme.surfaceContainerHigh,
+                foregroundColor: colorScheme.onSurface,
+                elevation: 2,
+                hoverElevation: 4,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: colorScheme.outlineVariant),
+                ),
+                child: const Icon(Icons.fit_screen, size: 22),
               ),
             ),
           ),
         ],
       ),
+    );
+
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border.all(color: colorScheme.surfaceContainerLow, width: 3),
+      ),
+      child: graph,
     );
   }
 
@@ -685,6 +718,8 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
           .add(branch);
     }
 
+    final splits = groups.keys.groupListsBy((pair) => pair.$1);
+    final merges = groups.keys.groupListsBy((pair) => pair.$2);
     final layouts = <_BranchLayout>[];
     final occupiedBadgeRects = <Rect>[];
     final nodeRects = [for (final node in widget.nodes) _nodeRect(node)];
@@ -711,12 +746,27 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
         final obstacles = [
           for (final rect in nodeRects) rect.inflate(clearance),
         ];
-        final coreRoute = GraphBranchRouter.route(
-          start: routeStart,
-          end: routeEnd,
-          obstacles: obstacles,
-          canvasSize: widget.canvasSize,
-        );
+        // When a fork has a clear elbow, split early (or merge late) so
+        // each transition sits on its own leg instead of the shared stem.
+        final split = splits[source.id]!.length > 1;
+        final merge = merges[target.id]!.length > 1;
+        final elbow = split
+            ? Offset(routeEnd.dx, routeStart.dy)
+            : Offset(routeStart.dx, routeEnd.dy);
+        final useElbow =
+            split != merge &&
+            branches.length == 1 &&
+            routeStart.dy < routeEnd.dy &&
+            !GraphBranchRouter._segmentBlocked(routeStart, elbow, obstacles) &&
+            !GraphBranchRouter._segmentBlocked(elbow, routeEnd, obstacles);
+        final coreRoute = useElbow
+            ? [routeStart, elbow, routeEnd]
+            : GraphBranchRouter.route(
+                start: routeStart,
+                end: routeEnd,
+                obstacles: obstacles,
+                canvasSize: widget.canvasSize,
+              );
         final points = _simplifyPolyline([
           start,
           Offset(start.dx, routeStart.dy),
@@ -731,6 +781,9 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
           nodeRects,
           occupiedBadgeRects,
           branch.badgeSize,
+          preferredCenter: useElbow
+              ? Offset.lerp(elbow, split ? end : start, 0.5)
+              : null,
         );
         occupiedBadgeRects.add(
           Rect.fromCenter(
@@ -781,8 +834,9 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
     List<Offset> points,
     List<Rect> nodeRects,
     List<Rect> occupiedBadgeRects,
-    Size badgeSize,
-  ) {
+    Size badgeSize, {
+    Offset? preferredCenter,
+  }) {
     final candidates = <({Offset point, double distanceFromMiddle})>[];
     final totalLength = _polylineLength(points);
     var traveled = 0.0;
@@ -802,6 +856,9 @@ class _VisualGraphEditorState extends State<VisualGraphEditor> {
     candidates.sort(
       (a, b) => a.distanceFromMiddle.compareTo(b.distanceFromMiddle),
     );
+    if (preferredCenter != null) {
+      candidates.insert(0, (point: preferredCenter, distanceFromMiddle: 0));
+    }
     for (final candidate in candidates) {
       final rect = Rect.fromCenter(
         center: candidate.point,
@@ -1032,6 +1089,7 @@ class GraphConnectorHandle extends StatelessWidget {
   final GraphConnectorSide side;
   final Color? color;
   final double size;
+  final bool connected;
 
   const GraphConnectorHandle({
     super.key,
@@ -1039,12 +1097,14 @@ class GraphConnectorHandle extends StatelessWidget {
     required this.side,
     this.color,
     this.size = 18,
+    this.connected = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final state = _GraphInteractionScope.of(context);
-    final handleColor = color ?? Theme.of(context).colorScheme.primary;
+    final colors = Theme.of(context).colorScheme;
+    final handleColor = color ?? colors.primary;
     return Semantics(
       label: '${side.name} connector for $nodeId',
       child: MouseRegion(
@@ -1073,16 +1133,28 @@ class GraphConnectorHandle extends StatelessWidget {
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: handleColor,
+                  color: colors.surfaceContainerLowest,
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.surface,
-                    width: 2,
-                  ),
-                  boxShadow: const [
-                    BoxShadow(blurRadius: 2, color: Colors.black38),
+                  border: Border.all(color: handleColor, width: 2.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.surfaceContainerLowest,
+                      spreadRadius: 2,
+                    ),
                   ],
                 ),
+                child: connected
+                    ? Center(
+                        child: Container(
+                          width: size * 0.44,
+                          height: size * 0.44,
+                          decoration: BoxDecoration(
+                            color: handleColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      )
+                    : null,
               ),
             ),
           ),
@@ -1109,28 +1181,77 @@ class _GraphInteractionScope extends InheritedWidget {
       oldWidget.state != state;
 }
 
+/// Draw only the visible grid. Keep the dots anchored to the scene while
+/// panning and thin them out when zooming out to avoid a dense pattern.
+class _GraphGridPainter extends CustomPainter {
+  final TransformationController transform;
+  final Color background;
+  final Color dotColor;
+
+  _GraphGridPainter(this.transform, this.background, this.dotColor)
+    : super(repaint: transform);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    final matrix = transform.value;
+    // Fit-to-view scales the XY plane but leaves the Z axis at 1.
+    var step = 28 * matrix.entry(0, 0);
+    if (step <= 0 || !step.isFinite) return;
+    while (step < 16) {
+      step *= 2;
+    }
+    final origin = matrix.getTranslation();
+    final points = <Offset>[];
+    for (var y = origin.y % step; y < size.height; y += step) {
+      for (var x = origin.x % step; x < size.width; x += step) {
+        points.add(Offset(x, y));
+      }
+    }
+    canvas.drawPoints(
+      PointMode.points,
+      points,
+      Paint()
+        ..color = dotColor
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.8,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GraphGridPainter oldDelegate) =>
+      oldDelegate.transform != transform ||
+      oldDelegate.background != background ||
+      oldDelegate.dotColor != dotColor;
+}
+
 class _GraphBranchPainter extends CustomPainter {
   final Offset origin;
   final List<_BranchLayout> layouts;
   final _ProvisionalLine? provisional;
   final Color defaultColor;
+  final Color previewColor;
 
   const _GraphBranchPainter({
     required this.origin,
     required this.layouts,
     required this.provisional,
     required this.defaultColor,
+    required this.previewColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.translate(-origin.dx, -origin.dy);
+    final trace = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
     for (final layout in layouts) {
-      _paintDottedPath(
-        canvas,
+      canvas.drawPath(
         _roundedOrthogonalPath(layout.points),
-        layout.branch.color ?? defaultColor,
+        trace..color = layout.branch.color ?? defaultColor,
       );
     }
     final preview = provisional;
@@ -1139,7 +1260,7 @@ class _GraphBranchPainter extends CustomPainter {
         canvas,
         preview.start,
         preview.end,
-        defaultColor.withAlpha(190),
+        previewColor,
         dashLength: 8,
         gapLength: 5,
         strokeWidth: 2.5,
@@ -1188,33 +1309,6 @@ class _GraphBranchPainter extends CustomPainter {
     }
     path.lineTo(points.last.dx, points.last.dy);
     return path;
-  }
-
-  static void _paintDottedPath(
-    Canvas canvas,
-    Path path,
-    Color color, {
-    double dashLength = 5,
-    double gapLength = 5,
-    double strokeWidth = 2,
-  }) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-    for (final metric in path.computeMetrics()) {
-      for (
-        double offset = 0;
-        offset < metric.length;
-        offset += dashLength + gapLength
-      ) {
-        canvas.drawPath(
-          metric.extractPath(offset, min(metric.length, offset + dashLength)),
-          paint,
-        );
-      }
-    }
   }
 
   static void _paintDottedLine(

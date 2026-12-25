@@ -190,8 +190,9 @@ class _SimulationExportDialogState extends State<SimulationExportDialog>
                           children: [
                             Text(
                               'Export Image',
-                              style: theme.textTheme.titleLarge,
+                              style: theme.dialogTheme.titleTextStyle,
                             ),
+                            const SizedBox(height: 4),
                             Text(
                               widget.name,
                               maxLines: 1,
@@ -226,22 +227,34 @@ class _SimulationExportDialogState extends State<SimulationExportDialog>
                   ),
                   const SizedBox(height: 16),
                   Flexible(
-                    child: AspectRatio(
-                      aspectRatio: size.aspectRatio,
-                      child: snapshot.hasError
-                          ? const Center(
-                              child: Text('Could not load the field preview.'),
-                            )
-                          : !ready
-                          ? const Center(child: CircularProgressIndicator())
-                          : RepaintBoundary(
-                              child: CustomPaint(
-                                painter: _PreviewPainter(
-                                  _renderer,
-                                  _animated ? _playback : null,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: size.aspectRatio,
+                        child: snapshot.hasError
+                            ? const Center(
+                                child: Text(
+                                  'Could not load the field preview.',
+                                ),
+                              )
+                            : !ready
+                            ? const Center(child: CircularProgressIndicator())
+                            : RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: _PreviewPainter(
+                                    _renderer,
+                                    _animated ? _playback : null,
+                                  ),
                                 ),
                               ),
-                            ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -249,13 +262,19 @@ class _SimulationExportDialogState extends State<SimulationExportDialog>
                     children: [
                       Expanded(
                         child: _progress != null
-                            ? LinearProgressIndicator(value: _progress)
+                            ? LinearProgressIndicator(
+                                value: _progress,
+                                borderRadius: BorderRadius.circular(4),
+                              )
                             : Text(
                                 _error ??
                                     (_animated
                                         ? 'WebP  ·  $dimensions  ·  30 fps  ·  ${_renderer.durationSeconds.toStringAsFixed(2)} s'
                                         : 'PNG  ·  $dimensions'),
                                 style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                   color: _error == null
                                       ? theme.colorScheme.onSurfaceVariant
                                       : theme.colorScheme.error,
@@ -270,7 +289,7 @@ class _SimulationExportDialogState extends State<SimulationExportDialog>
                       const SizedBox(width: 8),
                       FilledButton.icon(
                         onPressed: ready && !_saving ? _save : null,
-                        icon: const Icon(Icons.save_alt_rounded),
+                        icon: const Icon(Icons.save_alt_rounded, size: 18),
                         label: Text(_saving ? 'Saving…' : 'Save'),
                       ),
                     ],

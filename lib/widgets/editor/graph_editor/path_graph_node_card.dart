@@ -9,7 +9,7 @@ import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/path/waypoint.dart';
 import 'package:pathplanner/path/waypoint_constraints.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
-import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_node_card.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/graph_node_badges.dart';
 import 'package:pathplanner/widgets/number_text_field.dart';
 
@@ -81,7 +81,6 @@ class PathGraphNodeCard extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final waypoint = node.waypoint;
     final pointTowards = waypoint is PointTowardsWaypoint ? waypoint : null;
-    final isRoot = path.rootNodes.any((root) => root.id == node.id);
     final isLeaf = path.isLeaf(node.id);
     final incoming = path.branches
         .where((branch) => branch.targetId == node.id)
@@ -96,189 +95,96 @@ class PathGraphNodeCard extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onSelected(node.id),
-        child: Stack(
-          clipBehavior: Clip.none,
+        child: GraphNodeCard(
+          nodeId: node.id,
+          title: _waypointLabel(waypoint),
+          leading: Icon(
+            _waypointIcon(waypoint),
+            size: 22,
+            color: colorScheme.primary,
+          ),
+          incoming: incoming,
+          outgoing: outgoing,
+          selected: selected,
+          deleteKey: ValueKey('deletePathNode-${node.id}'),
+          deleteTooltip: path.nodes.length <= 1
+              ? 'A path must contain at least one node'
+              : 'Delete Waypoint',
+          onDelete: path.nodes.length <= 1 ? null : () => onDelete(node.id),
+          runtimeFlag: isLeaf && routeTimes.length == 1
+              ? KeyedSubtree(
+                  key: ValueKey('pathNodeRuntime-${node.id}'),
+                  child: _timeFlag(routeTimes.single, colorScheme),
+                )
+              : null,
           children: [
-            Positioned(
-              top: 14,
-              bottom: 14,
-              left: 0,
-              right: 0,
-              child: Card(
-                margin: EdgeInsets.zero,
-                clipBehavior: Clip.antiAlias,
-                elevation: selected ? 8 : 3,
-                shape: RoundedRectangleBorder(
-                  side: selected
-                      ? BorderSide(color: colorScheme.primary, width: 2)
-                      : BorderSide.none,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  children: [
-                    GraphNodeDragHandle(
-                      nodeId: node.id,
-                      child: Container(
-                        height: 48,
-                        padding: const EdgeInsets.only(left: 14, right: 4),
-                        color: colorScheme.surfaceContainerHighest,
-                        child: Row(
-                          children: [
-                            Icon(_waypointIcon(waypoint), size: 20),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _waypointLabel(waypoint),
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            GraphCountBadge(
-                              icon: Icons.call_received_rounded,
-                              count: incoming,
-                              tooltip: '$incoming incoming branches',
-                            ),
-                            GraphCountBadge(
-                              icon: Icons.call_made_rounded,
-                              count: outgoing,
-                              tooltip: '$outgoing outgoing branches',
-                            ),
-                            IconButton(
-                              key: ValueKey('deletePathNode-${node.id}'),
-                              tooltip: path.nodes.length <= 1
-                                  ? 'A path must contain at least one node'
-                                  : 'Delete Waypoint',
-                              onPressed: path.nodes.length <= 1
-                                  ? null
-                                  : () => onDelete(node.id),
-                              color: colorScheme.error,
-                              icon: const Icon(Icons.delete_outline, size: 20),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (pointTowards != null)
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
+            if (pointTowards != null)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Wrap(
+                      spacing: 7,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _InfoBadge(
+                          key: ValueKey(
+                            pointTowards.inheritTargetFromParent
+                                ? 'pathNodeInheritedTarget-${node.id}'
+                                : 'pathNodeTargetPreview-${node.id}',
                           ),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Wrap(
-                              spacing: 7,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                _InfoBadge(
-                                  key: ValueKey(
-                                    pointTowards.inheritTargetFromParent
-                                        ? 'pathNodeInheritedTarget-${node.id}'
-                                        : 'pathNodeTargetPreview-${node.id}',
-                                  ),
-                                  icon: pointTowards.inheritTargetFromParent
-                                      ? Icons.account_tree_outlined
-                                      : Icons.gps_fixed_rounded,
-                                  label: pointTowards.inheritTargetFromParent
-                                      ? 'Target inherited'
-                                      : 'Target: '
-                                            '${pointTowards.targetPosition.x.toStringAsFixed(2)}, '
-                                            '${pointTowards.targetPosition.y.toStringAsFixed(2)}',
-                                  color: Colors.orange,
-                                ),
-                                _InfoBadge(
-                                  key: ValueKey(
-                                    'pathNodeRotationOffsetPreview-${node.id}',
-                                  ),
-                                  icon: Icons.rotate_right_rounded,
-                                  label:
-                                      'Offset: ${pointTowards.rotationOffset.degrees.toStringAsFixed(1)}°',
-                                  color: colorScheme.secondary,
-                                ),
-                              ],
-                            ),
-                          ),
+                          icon: pointTowards.inheritTargetFromParent
+                              ? Icons.account_tree_outlined
+                              : Icons.gps_fixed_rounded,
+                          label: pointTowards.inheritTargetFromParent
+                              ? 'Target inherited'
+                              : 'Target: '
+                                    '${pointTowards.targetPosition.x.toStringAsFixed(2)}, '
+                                    '${pointTowards.targetPosition.y.toStringAsFixed(2)}',
+                          color: Colors.amber.shade200,
                         ),
-                      ),
-                    WaypointEventsSection(
-                      key: ValueKey('waypointEvents-${node.id}'),
-                      names: waypoint.events,
-                      onAdd: (name) => onEdit(
-                        node.id,
-                        (current) => current.waypoint.events.add(name),
-                      ),
-                      onRemove: (index) => onEdit(
-                        node.id,
-                        (current) => current.waypoint.events.removeAt(index),
-                      ),
+                        _InfoBadge(
+                          key: ValueKey(
+                            'pathNodeRotationOffsetPreview-${node.id}',
+                          ),
+                          icon: Icons.rotate_right_rounded,
+                          label:
+                              'Offset: ${pointTowards.rotationOffset.degrees.toStringAsFixed(1)}°',
+                          color: colorScheme.secondary,
+                        ),
+                      ],
                     ),
-                    if (isLeaf && routeTimes.length > 1)
-                      Wrap(
-                        key: ValueKey('pathNodeRuntime-${node.id}'),
-                        spacing: 4,
-                        runSpacing: 2,
-                        children: [
-                          for (final route in routeTimes)
-                            SizedBox(
-                              width: 90,
-                              child: _timeFlag(route, colorScheme),
-                            ),
-                        ],
-                      ),
-                  ],
+                  ),
                 ),
+              ),
+            WaypointEventsSection(
+              key: ValueKey('waypointEvents-${node.id}'),
+              names: waypoint.events,
+              onAdd: (name) => onEdit(
+                node.id,
+                (current) => current.waypoint.events.add(name),
+              ),
+              onRemove: (index) => onEdit(
+                node.id,
+                (current) => current.waypoint.events.removeAt(index),
               ),
             ),
-            if (isRoot || isLeaf)
-              Positioned(
-                top: -8,
-                left: 16,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isRoot)
-                      const GraphCornerFlag(
-                        icon: Icons.start_rounded,
-                        label: 'Start',
-                        color: Colors.green,
-                      ),
-                    if (isRoot && isLeaf) const SizedBox(width: 4),
-                    if (isLeaf)
-                      const GraphCornerFlag(
-                        icon: Icons.flag_outlined,
-                        label: 'End',
-                        color: Colors.red,
-                      ),
-                  ],
-                ),
-              ),
-            if (isLeaf && routeTimes.length == 1)
-              Positioned(
-                top: -8,
-                right: 16,
+            if (isLeaf && routeTimes.length > 1)
+              Wrap(
+                alignment: WrapAlignment.center,
                 key: ValueKey('pathNodeRuntime-${node.id}'),
-                child: _timeFlag(routeTimes.single, colorScheme),
+                spacing: 4,
+                runSpacing: 2,
+                children: [
+                  for (final route in routeTimes)
+                    SizedBox(width: 90, child: _timeFlag(route, colorScheme)),
+                ],
               ),
-            Positioned(
-              top: 0,
-              left: cardSize.width / 2 - 14,
-              child: GraphConnectorHandle(
-                nodeId: node.id,
-                side: GraphConnectorSide.top,
-              ),
-            ),
-            Positioned(
-              bottom: 0,
-              left: cardSize.width / 2 - 14,
-              child: GraphConnectorHandle(
-                nodeId: node.id,
-                side: GraphConnectorSide.bottom,
-              ),
-            ),
           ],
         ),
       ),
@@ -339,9 +245,9 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0x4D1A1B22),
+              color: colorScheme.surfaceContainer.withAlpha(226),
               borderRadius: radius,
-              border: Border.all(color: Colors.white.withAlpha(30)),
+              border: Border.all(color: colorScheme.outlineVariant),
             ),
             child: Material(
               type: MaterialType.transparency,
@@ -351,22 +257,32 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                   Container(
                     height: 48,
                     padding: const EdgeInsets.only(left: 14, right: 4),
-                    color: Colors.white.withAlpha(18),
+                    color: colorScheme.primary.withAlpha(20),
                     child: Row(
                       children: [
-                        Icon(_waypointIcon(waypoint), size: 20),
+                        Icon(
+                          _waypointIcon(waypoint),
+                          size: 22,
+                          color: colorScheme.primary,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             '${_waypointLabel(waypoint)} settings',
-                            style: const TextStyle(fontWeight: FontWeight.w600),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              height: 1.15,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         IconButton(
                           key: const ValueKey('closePathNodeSettings'),
                           tooltip: 'Close Settings',
                           onPressed: onClose,
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.close, size: 20),
                         ),
                       ],
                     ),
@@ -374,7 +290,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                   Flexible(
                     fit: FlexFit.loose,
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+                      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
                       child: Column(
                         children: [
                           DropdownButtonFormField<WaypointType>(
@@ -383,6 +299,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Waypoint type',
+                              isDense: true,
                             ),
                             items: const [
                               DropdownMenuItem(
@@ -407,7 +324,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                               }
                             },
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
                           Row(
                             children: [
                               Expanded(
@@ -450,7 +367,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                             ],
                           ),
                           if (waypoint is PoseWaypoint) ...[
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             NumberTextField(
                               key: ValueKey('pathNodeHeading-${node.id}'),
                               initialValue: waypoint.rotation.degrees,
@@ -471,7 +388,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                           ],
                           if (waypoint is PointTowardsWaypoint) ...[
                             if (!waypoint.inheritTargetFromParent) ...[
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 12),
                               Row(
                                 children: [
                                   Expanded(
@@ -536,7 +453,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                 ],
                               ),
                             ],
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 12),
                             NumberTextField(
                               key: ValueKey(
                                 'pathNodeRotationOffset-${node.id}',
@@ -637,8 +554,8 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                 Text(
                                   'Constraints',
                                   style: TextStyle(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontSize: 12,
+                                    color: colorScheme.primary,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.4,
                                   ),
@@ -680,7 +597,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                               }
                             },
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
                           Row(
                             children: [
                               Expanded(
@@ -692,7 +609,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                       ? defaultConstraints.maxAngularVelocity
                                       : waypoint.maxAngularVelocity,
                                   enabled: !waypoint.useDefaultConstraints,
-                                  label: 'Max Angular Vel. (deg/s)',
+                                  label: 'Max Angular Vel. (°/s)',
                                   minValue: 0,
                                   arrowKeyIncrement: 1,
                                   onSubmitted: (value) {
@@ -722,7 +639,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                             .maxAngularAcceleration
                                       : waypoint.maxAngularAcceleration,
                                   enabled: !waypoint.useDefaultConstraints,
-                                  label: 'Max Angular Acc. (deg/s²)',
+                                  label: 'Max Angular Acc. (°/s²)',
                                   minValue: 0,
                                   arrowKeyIncrement: 1,
                                   onSubmitted: (value) {
@@ -757,8 +674,8 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                   Text(
                                     'Tolerance',
                                     style: TextStyle(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontSize: 12,
+                                      color: colorScheme.primary,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       letterSpacing: 0.4,
                                     ),
@@ -804,7 +721,7 @@ class PathGraphNodeSettingsPanel extends StatelessWidget {
                                       ),
                                       initialValue:
                                           node.endTolerance.angleDegrees,
-                                      label: 'End Angle Tol. (deg)',
+                                      label: 'End Angle Tol. (°)',
                                       minValue: 0,
                                       arrowKeyIncrement: 1,
                                       onSubmitted: (value) {
@@ -856,23 +773,29 @@ class _InfoBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: color.withAlpha(25),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withAlpha(90)),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withAlpha(45)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 13, color: color),
           const SizedBox(width: 3),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: color,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                height: 1.2,
+                color: color,
+                fontWeight: FontWeight.w500,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

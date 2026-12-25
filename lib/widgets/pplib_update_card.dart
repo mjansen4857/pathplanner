@@ -1,6 +1,7 @@
 import 'package:file/file.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/services/update_checker.dart';
+import 'package:pathplanner/widgets/update_card.dart';
 
 class PPLibUpdateCard extends StatefulWidget {
   final Directory projectDir;
@@ -22,7 +23,7 @@ class _PPLibUpdateCardState extends State<PPLibUpdateCard>
     with SingleTickerProviderStateMixin {
   late AnimationController _updateController;
   late Animation<Offset> _offsetAnimation;
-  bool _visibile = false;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -40,9 +41,9 @@ class _PPLibUpdateCardState extends State<PPLibUpdateCard>
     widget.updateChecker
         .isPPLibUpdateAvailable(projectDir: widget.projectDir, fs: widget.fs)
         .then((value) {
-          if (value) {
+          if (value && mounted) {
             setState(() {
-              _visibile = true;
+              _visible = true;
               _updateController.forward();
             });
           }
@@ -57,44 +58,13 @@ class _PPLibUpdateCardState extends State<PPLibUpdateCard>
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
     return Visibility(
-      visible: _visibile,
+      visible: _visible,
       child: SlideTransition(
         position: _offsetAnimation,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 0),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'PathPlannerLib update available!',
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.surfaceContainerHighest,
-                      foregroundColor: colorScheme.onSurfaceVariant,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _visibile = false;
-                      });
-                    },
-                    child: const Text('Dismiss'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        child: UpdateNotice(
+          message: 'PathPlannerLib update available!',
+          onDismiss: () => setState(() => _visible = false),
         ),
       ),
     );

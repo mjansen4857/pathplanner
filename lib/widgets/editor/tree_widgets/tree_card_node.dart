@@ -37,12 +37,18 @@ class TreeCardNode extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         elevation: elevation,
-        color: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
+        color: colorScheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: BorderSide(color: colorScheme.outlineVariant.withAlpha(160)),
+        ),
         child: MouseRegion(
           onEnter: (event) => onHoverStart?.call(),
           onExit: (event) => onHoverEnd?.call(),
           child: ExpansionTile(
+            dense: true,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
             title: Row(
               children: [
                 ?leading,

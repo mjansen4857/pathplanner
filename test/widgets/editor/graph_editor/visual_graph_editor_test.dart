@@ -163,6 +163,63 @@ void main() {
     expect(tapped, ['first', 'parallel']);
   });
 
+  for (final split in [true, false]) {
+    testWidgets(
+      '${split ? "fork" : "merge"} labels stay on their individual branches',
+      (tester) async {
+        final tapped = <String>[];
+        final commonY = split ? 40.0 : 440.0;
+        final legY = split ? 440.0 : 40.0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: VisualGraphEditor(
+                fitToContentOnInitialLayout: true,
+                nodes: [
+                  for (final (id, position) in [
+                    ('common', Offset(320, commonY)),
+                    ('left', Offset(100, legY)),
+                    ('right', Offset(540, legY)),
+                  ])
+                    VisualGraphNode(
+                      id: id,
+                      position: position,
+                      size: const Size(160, 120),
+                      child: node(id, Colors.blue),
+                    ),
+                ],
+                branches: [
+                  for (final id in ['left', 'right'])
+                    VisualGraphBranch(
+                      id: id,
+                      sourceId: split ? 'common' : id,
+                      targetId: split ? id : 'common',
+                      badge: Text('Go $id'),
+                    ),
+                ],
+                onBranchTap: (id, _) => tapped.add(id),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        for (final id in ['left', 'right']) {
+          final card = find.byKey(ValueKey('graphNode-$id'));
+          final label = find.text('Go $id');
+          expect(
+            tester.getCenter(label).dx,
+            closeTo(tester.getCenter(card).dx, 0.1),
+          );
+          expect(tester.getRect(card).overlaps(tester.getRect(label)), isFalse);
+          await tester.tap(label);
+          await tester.pumpAndSettle();
+        }
+        expect(tapped, ['left', 'right']);
+      },
+    );
+  }
+
   testWidgets('header drag commits one logical editor position', (
     tester,
   ) async {

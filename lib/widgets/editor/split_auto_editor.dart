@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_pane.dart';
 import 'package:multi_split_view/multi_split_view.dart';
 import 'package:pathplanner/auto/auto_preview_selection.dart';
 import 'package:pathplanner/auto/choreo_trajectory.dart';
@@ -139,48 +140,33 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
       totalPathTime: _previewDuration,
       enabled: _previewDuration > 0,
     );
-    final graph = Card(
-      margin: EdgeInsets.zero,
-      elevation: 4,
-      color: colorScheme.surface,
-      surfaceTintColor: colorScheme.surfaceTint,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topLeft: _treeOnRight ? const Radius.circular(12) : Radius.zero,
-          topRight: _treeOnRight ? Radius.zero : const Radius.circular(12),
-          bottomLeft: _treeOnRight ? const Radius.circular(12) : Radius.zero,
-          bottomRight: _treeOnRight ? Radius.zero : const Radius.circular(12),
+    final graph = GraphPane(
+      child: AutoTree(
+        auto: widget.auto,
+        previewTimes: [
+          for (final route in _simulations) route.totalTimeSeconds,
+        ],
+        allPathNames: widget.allPathNames,
+        choreoTrajectories: _choreoTrajectories,
+        onRefreshChoreoTrajectories: _refreshChoreoTrajectories,
+        undoStack: widget.undoStack,
+        selectedPreviewNodeIds: selectedIds,
+        enabledPreviewNodeIds: widget.auto.eligiblePreviewNodeIds,
+        onPreviewToggled: _toggleNodePreview,
+        onNodeHovered: (nodeId) {
+          setState(() => _hoveredAutoNodeId = nodeId);
+        },
+        onAutoChanged: _onAutoChanged,
+        onEditPathPressed: widget.onEditPathPressed,
+        exportButton: SimulationExportButton(
+          name: widget.auto.name,
+          fieldImage: widget.fieldImage,
+          routes: _simulations,
+          prefs: widget.prefs,
+          isSimulating: _isSimulating,
+          needsPreviewSelection: selectedIds.isEmpty,
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: AutoTree(
-          auto: widget.auto,
-          previewTimes: [
-            for (final route in _simulations) route.totalTimeSeconds,
-          ],
-          allPathNames: widget.allPathNames,
-          choreoTrajectories: _choreoTrajectories,
-          onRefreshChoreoTrajectories: _refreshChoreoTrajectories,
-          undoStack: widget.undoStack,
-          selectedPreviewNodeIds: selectedIds,
-          enabledPreviewNodeIds: widget.auto.eligiblePreviewNodeIds,
-          onPreviewToggled: _toggleNodePreview,
-          onNodeHovered: (nodeId) {
-            setState(() => _hoveredAutoNodeId = nodeId);
-          },
-          onAutoChanged: _onAutoChanged,
-          onEditPathPressed: widget.onEditPathPressed,
-          exportButton: SimulationExportButton(
-            name: widget.auto.name,
-            fieldImage: widget.fieldImage,
-            routes: _simulations,
-            prefs: widget.prefs,
-            isSimulating: _isSimulating,
-            needsPreviewSelection: selectedIds.isEmpty,
-          ),
-          onSideSwapped: _swapTreeSide,
-        ),
+        onSideSwapped: _swapTreeSide,
       ),
     );
 
@@ -246,12 +232,7 @@ class _SplitAutoEditorState extends State<SplitAutoEditor>
           ),
         ),
         MultiSplitViewTheme(
-          data: MultiSplitViewThemeData(
-            dividerPainter: DividerPainters.grooved1(
-              color: colorScheme.surfaceContainerHighest,
-              highlightedColor: colorScheme.primary,
-            ),
-          ),
+          data: GraphPane.splitTheme(colorScheme),
           child: MultiSplitView(
             axis: Axis.horizontal,
             controller: _controller,

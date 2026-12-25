@@ -36,10 +36,11 @@ class RenamableTitle extends StatelessWidget {
             TextPosition(offset: title.length),
           ),
         decoration: InputDecoration(
+          filled: false,
           border: InputBorder.none,
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(20),
-            borderSide: BorderSide(color: colorScheme.outline),
+            borderRadius: BorderRadius.circular(8),
+            borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
           ),
           enabledBorder: const OutlineInputBorder(
             borderSide: BorderSide(color: Colors.transparent),

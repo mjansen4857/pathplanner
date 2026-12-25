@@ -62,7 +62,11 @@ class NumberTextField extends StatelessWidget {
                 RegExp(r'(^(-?)\d*\.?\d*)([+/\*\-](-?)\d*\.?\d*)*'),
               ),
             ],
-            style: const TextStyle(fontSize: 14),
+            style: TextStyle(
+              fontSize: 14,
+              color: enabled ? null : Theme.of(context).disabledColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
             decoration: InputDecoration(
               contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
               labelText: label,

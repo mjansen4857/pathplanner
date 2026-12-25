@@ -211,8 +211,9 @@ class _ProjectPageState extends State<ProjectPage> {
     final colorScheme = Theme.of(context).colorScheme;
     return Stack(
       children: [
-        Container(
-          color: colorScheme.surfaceTint.withAlpha(15),
+        InputDecorationTheme(
+          // Keep inline names legible when the cards scale down.
+          data: InputDecorationTheme.of(context).copyWith(isDense: true),
           child: MultiSplitViewTheme(
             data: MultiSplitViewThemeData(
               dividerPainter: DividerPainters.grooved1(
@@ -245,8 +246,13 @@ class _ProjectPageState extends State<ProjectPage> {
             child: FloatingActionButton(
               heroTag: 'projectManagement',
               tooltip: 'Manage Events and Conditions',
-              backgroundColor: colorScheme.surfaceBright,
+              elevation: 2,
+              backgroundColor: colorScheme.surfaceContainerHigh,
               foregroundColor: colorScheme.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: colorScheme.outlineVariant),
+              ),
               onPressed: _showManagementDialog,
               child: const Icon(Icons.tune_rounded),
             ),
@@ -372,28 +378,35 @@ class _ProjectPageState extends State<ProjectPage> {
         left: isPathPane ? 8 : 0,
         right: isPathPane ? 0 : 8,
         top: 8,
+        bottom: 8,
       ),
       child: Card(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: colorScheme.surface,
+        color: colorScheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colorScheme.outlineVariant.withAlpha(100)),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Column(
             children: [
-              const SizedBox(height: 8),
-              _buildOptionsRow(
-                isPathPane: isPathPane,
-                compact: compact,
-                sortValue: sortValue,
-                currentFolder: currentFolder,
-                searchController: searchController,
-                onSearch: onSearch,
-                onAddItem: onAddItem,
-                onAddFolder: onAddFolder,
-                onDeleteFolder: onDeleteFolder,
-                onCompactChanged: onCompactChanged,
-                onSortChanged: onSortChanged,
+              LayoutBuilder(
+                builder: (context, constraints) => _buildOptionsRow(
+                  width: constraints.maxWidth,
+                  isPathPane: isPathPane,
+                  compact: compact,
+                  sortValue: sortValue,
+                  currentFolder: currentFolder,
+                  searchController: searchController,
+                  onSearch: onSearch,
+                  onAddItem: onAddItem,
+                  onAddFolder: onAddFolder,
+                  onDeleteFolder: onDeleteFolder,
+                  onCompactChanged: onCompactChanged,
+                  onSortChanged: onSortChanged,
+                ),
               ),
               Expanded(
                 child: ListView(
@@ -463,45 +476,48 @@ class _ProjectPageState extends State<ProjectPage> {
       builder: (context, candidates, _) {
         final colorScheme = Theme.of(context).colorScheme;
         final highlighted = candidates.isNotEmpty;
+        final titleStyle = TextStyle(
+          fontSize: 14,
+          height: 1.2,
+          fontWeight: FontWeight.w500,
+          color: highlighted ? colorScheme.onPrimary : colorScheme.onSurface,
+        );
         return Card(
-          elevation: 2,
-          color: highlighted ? colorScheme.primary : colorScheme.surface,
+          elevation: 0,
+          color: highlighted
+              ? colorScheme.primary
+              : colorScheme.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: colorScheme.outlineVariant.withAlpha(150)),
+          ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             onTap: onOpened,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(
                 children: [
                   Icon(
                     root
                         ? Icons.drive_file_move_rtl_outlined
                         : Icons.folder_outlined,
-                    color: highlighted ? colorScheme.onPrimary : null,
+                    size: 20,
+                    color: highlighted
+                        ? colorScheme.onPrimary
+                        : colorScheme.primary,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: root
-                          ? Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: 20,
-                                color: highlighted
-                                    ? colorScheme.onPrimary
-                                    : null,
-                              ),
-                            )
+                          ? Text(title, style: titleStyle)
                           : RenamableTitle(
                               title: title,
-                              textStyle: TextStyle(
-                                fontSize: 20,
-                                color: highlighted
-                                    ? colorScheme.onPrimary
-                                    : null,
-                              ),
+                              textStyle: titleStyle,
+                              contentPadding: EdgeInsets.zero,
                               onRename: onRenamed,
                             ),
                     ),
@@ -515,7 +531,27 @@ class _ProjectPageState extends State<ProjectPage> {
     );
   }
 
+  PopupMenuItem<T> _menuOption<T>(T value, T current, String label) {
+    final selected = value == current;
+    final color = selected ? Theme.of(context).colorScheme.primary : null;
+    return PopupMenuItem(
+      value: value,
+      height: 40,
+      child: Semantics(
+        selected: selected,
+        child: Row(
+          children: [
+            Icon(selected ? Icons.check_rounded : null, size: 18, color: color),
+            const SizedBox(width: 12),
+            Text(label, style: TextStyle(color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildOptionsRow({
+    required double width,
     required bool isPathPane,
     required bool compact,
     required String sortValue,
@@ -528,87 +564,155 @@ class _ProjectPageState extends State<ProjectPage> {
     required ValueChanged<bool> onCompactChanged,
     required ValueChanged<String> onSortChanged,
   }) {
+    final colors = Theme.of(context).colorScheme;
+    final narrow = width < 340;
+    final iconOnly = width < 240;
+    final showAddLabel =
+        width >= 440 && MediaQuery.textScalerOf(context).scale(14) <= 20;
+    final searchHint = 'Search for ${isPathPane ? "Paths..." : "Autos..."}';
+    final size = narrow ? 32.0 : 40.0;
+    final gap = SizedBox(width: narrow ? 4 : 8);
+    final radius = BorderRadius.circular(9);
+    final buttonStyle = IconButton.styleFrom(
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      iconSize: 20,
+      minimumSize: Size.square(size),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.zero,
+    );
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Column(
+      padding: narrow
+          ? const EdgeInsets.fromLTRB(4, 8, 4, 12)
+          : const EdgeInsets.fromLTRB(4, 4, 4, 8),
+      child: Row(
         children: [
-          Row(
-            children: [
-              PopupMenuButton<bool>(
-                initialValue: compact,
-                tooltip: 'View options',
-                icon: Icon(
-                  compact ? Icons.view_list_rounded : Icons.grid_view_rounded,
-                ),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: false, child: Text('Default')),
-                  PopupMenuItem(value: true, child: Text('Compact')),
-                ],
-                onSelected: onCompactChanged,
-              ),
-              PopupMenuButton<String>(
-                initialValue: sortValue,
-                tooltip: 'Sort options',
-                icon: const Icon(Icons.sort_rounded),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'recent', child: Text('Recent')),
-                  PopupMenuItem(
-                    value: 'nameAsc',
-                    child: Text('Name Ascending'),
-                  ),
-                  PopupMenuItem(
-                    value: 'nameDesc',
-                    child: Text('Name Descending'),
-                  ),
-                ],
-                onSelected: onSortChanged,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: searchController,
-                  decoration: InputDecoration(
-                    hintText:
-                        'Search for ${isPathPane ? "Paths..." : "Autos..."}',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  onChanged: (value) {
-                    Future.delayed(const Duration(milliseconds: 300), () {
-                      if (value == searchController.text && mounted) {
-                        onSearch(value);
-                      }
-                    });
-                  },
-                ),
-              ),
-              const SizedBox(width: 14),
-              IconButton.filledTonal(
-                tooltip: currentFolder == null
-                    ? 'Add new folder'
-                    : isPathPane
-                    ? 'Delete path folder'
-                    : 'Delete auto folder',
-                onPressed: currentFolder == null ? onAddFolder : onDeleteFolder,
-                icon: Icon(
-                  currentFolder == null
-                      ? Icons.create_new_folder_outlined
-                      : Icons.delete_forever_rounded,
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: isPathPane ? 'Add new path' : 'Add new auto',
-                onPressed: onAddItem,
-                icon: const Icon(Icons.add_rounded),
-              ),
-              const SizedBox(width: 8),
+          PopupMenuButton<bool>(
+            style: buttonStyle,
+            iconColor: colors.onSurfaceVariant,
+            position: PopupMenuPosition.under,
+            offset: const Offset(0, 10),
+            clipBehavior: Clip.antiAlias,
+            tooltip: 'View options',
+            icon: Icon(
+              compact ? Icons.view_list_rounded : Icons.grid_view_rounded,
+            ),
+            itemBuilder: (_) => [
+              _menuOption(false, compact, 'Default'),
+              _menuOption(true, compact, 'Compact'),
             ],
+            onSelected: onCompactChanged,
           ),
-          const SizedBox(height: 10),
+          PopupMenuButton<String>(
+            style: buttonStyle,
+            iconColor: colors.onSurfaceVariant,
+            position: PopupMenuPosition.under,
+            offset: const Offset(0, 10),
+            clipBehavior: Clip.antiAlias,
+            tooltip: 'Sort options',
+            icon: const Icon(Icons.sort_rounded),
+            itemBuilder: (_) => [
+              _menuOption('recent', sortValue, 'Recent'),
+              _menuOption('nameAsc', sortValue, 'Name Ascending'),
+              _menuOption('nameDesc', sortValue, 'Name Descending'),
+            ],
+            onSelected: onSortChanged,
+          ),
+          gap,
+          Expanded(
+            child: TextField(
+              controller: searchController,
+              style: TextStyle(fontSize: narrow ? 13 : 14),
+              decoration: InputDecoration(
+                hintText: iconOnly ? null : searchHint,
+                hint: iconOnly
+                    ? Icon(
+                        Icons.search_rounded,
+                        size: 16,
+                        semanticLabel: searchHint,
+                      )
+                    : null,
+                prefixIcon: narrow
+                    ? null
+                    : const Icon(Icons.search_rounded, size: 20),
+                prefixIconConstraints: BoxConstraints.tight(Size.square(size)),
+                filled: true,
+                fillColor: colors.surfaceContainerLow,
+                constraints: BoxConstraints.tightFor(height: size),
+                border: OutlineInputBorder(borderRadius: radius),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: radius,
+                  borderSide: BorderSide(color: colors.outlineVariant),
+                ),
+                contentPadding: narrow
+                    ? const EdgeInsets.all(6)
+                    : const EdgeInsets.fromLTRB(0, 10, 10, 10),
+              ),
+              onChanged: (value) {
+                Future.delayed(const Duration(milliseconds: 300), () {
+                  if (value == searchController.text && mounted) {
+                    onSearch(value);
+                  }
+                });
+              },
+            ),
+          ),
+          gap,
+          IconButton(
+            style: buttonStyle.copyWith(
+              backgroundColor: WidgetStatePropertyAll(
+                colors.surfaceContainerLow,
+              ),
+              side: WidgetStatePropertyAll(
+                BorderSide(color: colors.outlineVariant),
+              ),
+            ),
+            tooltip: currentFolder == null
+                ? 'Add new folder'
+                : isPathPane
+                ? 'Delete path folder'
+                : 'Delete auto folder',
+            onPressed: currentFolder == null ? onAddFolder : onDeleteFolder,
+            icon: Icon(
+              currentFolder == null
+                  ? Icons.create_new_folder_outlined
+                  : Icons.delete_forever_rounded,
+              color: currentFolder == null
+                  ? colors.onSurfaceVariant
+                  : colors.error,
+              size: narrow ? 18 : 21,
+            ),
+          ),
+          gap,
+          Tooltip(
+            message: isPathPane ? 'Add new path' : 'Add new auto',
+            child: SizedBox(
+              height: size,
+              width: showAddLabel ? null : size,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: showAddLabel ? 14 : 0,
+                  ),
+                  shape: RoundedRectangleBorder(borderRadius: radius),
+                ),
+                onPressed: onAddItem,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.add_rounded,
+                      size: showAddLabel ? 20 : 23,
+                      color: colors.onPrimary,
+                    ),
+                    if (showAddLabel) ...[
+                      const SizedBox(width: 6),
+                      Text(isPathPane ? 'Add Path' : 'Add Auto'),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -904,21 +1008,20 @@ class _ProjectPageState extends State<ProjectPage> {
   void _showNameCollision(BuildContext context, String fileName) {
     showDialog<void>(
       context: context,
-      builder: (context) {
-        final colorScheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
-          title: const Text('Unable to Rename'),
-          content: Text('The file "$fileName" already exists'),
-          actions: [
-            TextButton(
-              onPressed: Navigator.of(context).pop,
-              child: const Text('OK'),
-            ),
-          ],
-        );
-      },
+      builder: (context) => AlertDialog(
+        title: const Text('Unable to Rename'),
+        scrollable: true,
+        content: SizedBox(
+          width: 400,
+          child: Text('The file "$fileName" already exists'),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: Navigator.of(context).pop,
+            child: const Text('OK'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1039,23 +1142,12 @@ class _ProjectPageState extends State<ProjectPage> {
   Future<bool> _confirmDeleteFolder(String folder, bool paths) async {
     return await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Delete Folder'),
-            content: Text(
-              'Are you sure you want to delete the folder "$folder"?\n\n'
-              'This will also delete all ${paths ? "paths" : "autos"} '
-              'within the folder. This cannot be undone.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('CANCEL'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('DELETE'),
-              ),
-            ],
+          builder: (context) => ProjectRemovalDialog(
+            title: 'Delete Folder',
+            message:
+                'Are you sure you want to delete the folder "$folder"?\n\n'
+                'This will also delete all ${paths ? "paths" : "autos"} '
+                'within the folder. This cannot be undone.',
           ),
         ) ??
         false;

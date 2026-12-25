@@ -36,14 +36,13 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final filename = _selectedFile?.path.split(Platform.pathSeparator).last;
 
     return KeyBoardShortcuts(
       keysToPress: {LogicalKeyboardKey.enter},
       onKeysPressed: () => confirm(context),
       child: AlertDialog(
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
         title: const Text('Import Custom Field'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -60,13 +59,10 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
                         RegExp('["*<>?|/:\\\\]'),
                       ),
                     ],
-                    style: const TextStyle(fontSize: 14),
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    decoration: const InputDecoration(
+                      contentPadding: EdgeInsets.fromLTRB(12, 4, 12, 4),
                       labelText: 'Field Name',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
                     ),
                   ),
                 ),
@@ -81,13 +77,10 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
                         RegExp(r'(^\d*\.?\d*)'),
                       ),
                     ],
-                    style: const TextStyle(fontSize: 14),
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    decoration: const InputDecoration(
+                      contentPadding: EdgeInsets.fromLTRB(12, 4, 12, 4),
                       labelText: 'Pixels Per Meter',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
                     ),
                   ),
                 ),
@@ -95,26 +88,24 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
             ),
             const SizedBox(height: 16),
             Row(
-              mainAxisSize: MainAxisSize.max,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Text('Image: '),
-                    (_selectedFile == null)
-                        ? Text(
-                            'None Selected',
-                            style: TextStyle(color: colorScheme.error),
-                          )
-                        : Text(
-                            _selectedFile!.path
-                                .split(Platform.pathSeparator)
-                                .last,
+                const Text('Image: '),
+                Expanded(
+                  child: filename == null
+                      ? const Text('None Selected')
+                      : Tooltip(
+                          message: filename,
+                          child: Text(
+                            filename,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: colorScheme.primary),
                           ),
-                  ],
+                        ),
                 ),
-                ElevatedButton(
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.folder_open, size: 18),
                   onPressed: () async {
                     const typeGroup = XTypeGroup(
                       label: 'images',
@@ -131,7 +122,7 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
                       });
                     }
                   },
-                  child: const Text('Choose File'),
+                  label: const Text('Choose File'),
                 ),
               ],
             ),
@@ -144,7 +135,7 @@ class _ImportFieldDialogState extends State<ImportFieldDialog> {
             },
             child: const Text('Cancel'),
           ),
-          TextButton(
+          FilledButton(
             onPressed: () => confirm(context),
             child: const Text('Confirm'),
           ),

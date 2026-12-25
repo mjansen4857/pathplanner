@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_pane.dart';
 import 'package:pathplanner/auto/auto_preview_selection.dart';
 import 'package:pathplanner/widgets/editor/preview_route_color.dart';
 import 'package:pathplanner/path/graph.dart';
@@ -6,7 +7,7 @@ import 'package:pathplanner/path/simulation/simulation_state.dart';
 import 'package:pathplanner/auto/pathplanner_auto.dart';
 import 'package:pathplanner/services/project_condition_registry.dart';
 import 'package:pathplanner/widgets/editor/graph_editor/visual_graph_editor.dart';
-import 'package:pathplanner/widgets/editor/graph_editor/graph_node_badges.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_node_card.dart';
 import 'package:pathplanner/widgets/editor/tree_widgets/starting_pose_tree.dart';
 import 'package:undo/undo.dart';
 import 'package:pathplanner/widgets/editor/event_names_editor.dart';
@@ -64,171 +65,175 @@ class _AutoTreeState extends State<AutoTree> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      key: const ValueKey('autoAddPathNode'),
-                      onPressed: widget.allPathNames.isEmpty
-                          ? null
-                          : _addToolbarNode,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Path'),
-                    ),
-                    FilledButton.icon(
-                      key: const ValueKey('autoAddExternalCommandNode'),
-                      onPressed: _addExternalCommandNode,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: colorScheme.surfaceContainerHighest,
-                        foregroundColor: colorScheme.onSurface,
-                      ),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Add Command'),
-                    ),
-                    if (warningMessages.isNotEmpty)
-                      Tooltip(
-                        message: warningMessages.join('\n'),
-                        child: Semantics(
-                          label: warningMessages.join('. '),
-                          child: Row(
-                            key: const ValueKey('autoGraphWarnings'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.warning_amber_rounded,
-                                color: colorScheme.error,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  '${warningMessages.length} '
-                                  '${warningMessages.length == 1 ? 'warning' : 'warnings'}',
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
+        GraphToolbar(
+          actions: (width) {
+            final compact = width < 280;
+            final padding = EdgeInsets.symmetric(horizontal: compact ? 8 : 14);
+            return [
+              FilledButton.icon(
+                key: const ValueKey('autoAddPathNode'),
+                onPressed: widget.allPathNames.isEmpty ? null : _addToolbarNode,
+                style: FilledButton.styleFrom(
+                  padding: padding,
+                  minimumSize: const Size(0, 44),
+                ),
+                icon: compact ? null : const Icon(Icons.add),
+                label: const Text('Add Path'),
+              ),
+              FilledButton.icon(
+                key: const ValueKey('autoAddExternalCommandNode'),
+                onPressed: _addExternalCommandNode,
+                style: FilledButton.styleFrom(
+                  backgroundColor: colorScheme.surfaceContainerHigh,
+                  foregroundColor: colorScheme.onSurface,
+                  padding: padding,
+                  minimumSize: const Size(0, 44),
+                  side: BorderSide(color: colorScheme.outlineVariant),
+                ),
+                icon: compact ? null : const Icon(Icons.add),
+                label: const Text('Add Command'),
+              ),
+            ];
+          },
+          exportButton: widget.exportButton,
+          onSideSwapped: widget.onSideSwapped,
+          diagnostics: warningMessages.isEmpty
+              ? null
+              : Tooltip(
+                  message: warningMessages.join('\n'),
+                  child: Semantics(
+                    label: warningMessages.join('. '),
+                    child: Row(
+                      key: const ValueKey('autoGraphWarnings'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.warning_amber_rounded,
+                          color: colorScheme.error,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            '${warningMessages.length} '
+                            '${warningMessages.length == 1 ? 'warning' : 'warnings'}',
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              ?widget.exportButton,
-              IconButton(
-                tooltip: 'Move to Other Side',
-                onPressed: widget.onSideSwapped,
-                icon: const Icon(Icons.swap_horiz),
-              ),
-            ],
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          child: StartingPoseTree(
+            auto: widget.auto,
+            undoStack: widget.undoStack,
+            onAutoChanged: widget.onAutoChanged,
           ),
         ),
-        const SizedBox(height: 4),
-        StartingPoseTree(
-          auto: widget.auto,
-          undoStack: widget.undoStack,
-          onAutoChanged: widget.onAutoChanged,
-        ),
-        const SizedBox(height: 8),
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: ColoredBox(
-              color: colorScheme.surfaceContainerLowest,
-              child: Stack(
-                children: [
-                  VisualGraphEditor(
-                    controller: _graphController,
-                    fitToContentOnInitialLayout: true,
-                    nodes: [
-                      for (final node in widget.auto.nodes)
-                        VisualGraphNode(
-                          id: node.id,
-                          position: node.editorPosition,
-                          size: Size(
-                            _nodeSize.width,
-                            _nodeSize.height +
-                                (node is ExternalCommandAutoNode ? 56 : 0) +
-                                (_isPathMissing(node) ||
-                                        _isCommandNameMissing(node)
-                                    ? 28
-                                    : 0) +
-                                WaypointEventsSection.heightFor(
-                                  node.events,
-                                  MediaQuery.textScalerOf(context),
-                                ),
-                          ),
-                          child: _buildNodeCard(node),
-                        ),
-                    ],
-                    branches: [
-                      for (final branch in widget.auto.branches)
-                        VisualGraphBranch(
-                          id: branch.id,
-                          sourceId: branch.sourceId,
-                          targetId: branch.targetId,
-                          customBadge: true,
-                          badgeSize: BranchEventChips.sizeFor(
-                            branch.events.length,
-                          ),
-                          badge: Builder(
-                            builder: (badgeContext) => BranchEventChips(
-                              branchId: branch.id,
-                              names: branch.events,
-                              transitionBadge: _buildBranchBadge(branch),
-                              onEditTransition: () => _editBranch(
-                                branch.id,
-                                (badgeContext.findRenderObject()! as RenderBox)
-                                    .localToGlobal(Offset.zero),
-                              ),
-                              onAdd: (name) => _editBranchEvents(
-                                branch.id,
-                                (events) => events.add(name),
-                              ),
-                              onRemove: (index) => _editBranchEvents(
-                                branch.id,
-                                (events) => events.removeAt(index),
-                              ),
+          child: Stack(
+            children: [
+              VisualGraphEditor(
+                controller: _graphController,
+                fitToContentOnInitialLayout: true,
+                contentPadding: const EdgeInsets.all(44),
+                nodes: [
+                  for (final node in widget.auto.nodes)
+                    VisualGraphNode(
+                      id: node.id,
+                      position: node.editorPosition,
+                      size: Size(
+                        _nodeSize.width,
+                        _nodeSize.height +
+                            (node is ExternalCommandAutoNode ? 56 : 0) +
+                            (_isPathMissing(node) || _isCommandNameMissing(node)
+                                ? 28
+                                : 0) +
+                            WaypointEventsSection.heightFor(
+                              node.events,
+                              MediaQuery.textScalerOf(context),
                             ),
-                          ),
-                          color: _branchColor(branch),
-                        ),
-                    ],
-                    onNodeMoved: _moveNode,
-                    onConnect: _connectNodes,
-                    onConnectToEmpty: _connectToNewNode,
-                    onBranchTap: _editBranch,
-                  ),
-                  if (widget.previewTimes.length > 1)
-                    Positioned(
-                      top: 56,
-                      right: 8,
-                      bottom: 8,
-                      child: Align(
-                        alignment: Alignment.bottomRight,
-                        child: _PreviewLegend(times: widget.previewTimes),
                       ),
-                    ),
-                  if (widget.auto.nodes.isEmpty)
-                    const Positioned.fill(
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Text(
-                            'Add a node to begin this auto',
-                            key: ValueKey('autoEmptyGraph'),
-                          ),
-                        ),
-                      ),
+                      child: _buildNodeCard(node),
                     ),
                 ],
+                branches: [
+                  for (final branch in widget.auto.branches)
+                    VisualGraphBranch(
+                      id: branch.id,
+                      sourceId: branch.sourceId,
+                      targetId: branch.targetId,
+                      customBadge: true,
+                      badgeSize: BranchEventChips.sizeFor(branch.events.length),
+                      badge: Builder(
+                        builder: (badgeContext) => BranchEventChips(
+                          branchId: branch.id,
+                          names: branch.events,
+                          transitionBadge: _buildBranchBadge(branch),
+                          onEditTransition: () => _editBranch(
+                            branch.id,
+                            (badgeContext.findRenderObject()! as RenderBox)
+                                .localToGlobal(Offset.zero),
+                          ),
+                          onAdd: (name) => _editBranchEvents(
+                            branch.id,
+                            (events) => events.add(name),
+                          ),
+                          onRemove: (index) => _editBranchEvents(
+                            branch.id,
+                            (events) => events.removeAt(index),
+                          ),
+                        ),
+                      ),
+                      color: _branchColor(branch),
+                    ),
+                ],
+                onNodeMoved: _moveNode,
+                onConnect: _connectNodes,
+                onConnectToEmpty: _connectToNewNode,
+                onBranchTap: _editBranch,
               ),
-            ),
+              if (widget.previewTimes.length > 1)
+                Positioned(
+                  top: 56,
+                  right: 8,
+                  bottom: 8,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: _PreviewLegend(times: widget.previewTimes),
+                  ),
+                ),
+              if (widget.auto.nodes.isEmpty)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.account_tree_outlined,
+                            size: 36,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Add a node to begin this auto',
+                            key: const ValueKey('autoEmptyGraph'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
@@ -258,218 +263,121 @@ class _AutoTreeState extends State<AutoTree> {
       key: ValueKey('autoNode-${node.id}'),
       onEnter: (_) => widget.onNodeHovered?.call(node.id),
       onExit: (_) => widget.onNodeHovered?.call(null),
-      child: Stack(
-        clipBehavior: Clip.none,
+      child: GraphNodeCard(
+        nodeId: node.id,
+        title: pathNode != null ? 'Path' : 'External Command',
+        leading: IconButton(
+          key: ValueKey('autoPreviewNode-${node.id}'),
+          tooltip: previewSelected
+              ? 'Turn Node Preview Off'
+              : 'Turn Node Preview On',
+          isSelected: previewSelected,
+          icon: const Icon(Icons.visibility_off),
+          selectedIcon: Icon(Icons.visibility, color: colorScheme.primary),
+          iconSize: 20,
+          onPressed: previewEnabled && onPreviewToggled != null
+              ? () => onPreviewToggled(node.id)
+              : null,
+        ),
+        incoming: incoming,
+        outgoing: outgoing,
+        selected: previewSelected,
+        deleteKey: ValueKey('autoDeleteNode-${node.id}'),
+        deleteTooltip: 'Delete Auto Node',
+        onDelete: () => _deleteNode(node.id),
         children: [
-          Positioned.fill(
-            top: 10,
-            bottom: 10,
-            child: Card(
-              margin: const EdgeInsets.symmetric(vertical: 4),
-              elevation: 4,
-              color: colorScheme.surface,
-              surfaceTintColor: colorScheme.surfaceTint,
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+          if (node is ExternalCommandAutoNode) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              child: _ExternalCommandField<String>(
+                key: ValueKey('autoCommandName-${node.id}'),
+                label: 'Command Name',
+                value: node.commandName,
+                parse: (name) => name,
+                onSubmitted: (name) => _setCommandName(node.id, name),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: _buildCommandPreview(node),
+            ),
+          ],
+          if (pathNode != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+              child: Row(
                 children: [
-                  GraphNodeDragHandle(
-                    nodeId: node.id,
-                    child: ColoredBox(
-                      color: colorScheme.surfaceContainerHighest,
-                      child: SizedBox(
-                        height: 48,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Row(
-                            children: [
-                              IconButton(
-                                key: ValueKey('autoPreviewNode-${node.id}'),
-                                tooltip: previewSelected
-                                    ? 'Turn Node Preview Off'
-                                    : 'Turn Node Preview On',
-                                isSelected: previewSelected,
-                                icon: const Icon(Icons.visibility_off),
-                                selectedIcon: const Icon(Icons.visibility),
-                                iconSize: 20,
-                                onPressed:
-                                    previewEnabled && onPreviewToggled != null
-                                    ? () => onPreviewToggled(node.id)
-                                    : null,
-                              ),
-                              Expanded(
+                  Expanded(
+                    child: InputDecorator(
+                      key: ValueKey('autoNodePath-${node.id}'),
+                      decoration: const InputDecoration(
+                        labelText: 'Path',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: pathNode.pathName,
+                          isExpanded: true,
+                          isDense: true,
+                          hint: const Text('Select path'),
+                          items: [
+                            for (final pathName in selectableNames)
+                              DropdownMenuItem(
+                                value: pathName,
                                 child: Text(
-                                  pathNode != null
-                                      ? 'Path'
-                                      : 'External Command',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  widget.allPathNames.contains(pathName)
+                                      ? pathName
+                                      : '$pathName (missing)',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              GraphCountBadge(
-                                icon: Icons.call_received_rounded,
-                                count: incoming,
-                                tooltip: '$incoming incoming branches',
-                              ),
-                              GraphCountBadge(
-                                icon: Icons.call_made_rounded,
-                                count: outgoing,
-                                tooltip: '$outgoing outgoing branches',
-                              ),
-                              IconButton(
-                                key: ValueKey('autoDeleteNode-${node.id}'),
-                                tooltip: 'Delete Auto Node',
-                                onPressed: () => _deleteNode(node.id),
-                                color: colorScheme.error,
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 20,
-                                ),
-                              ),
-                            ],
-                          ),
+                          ],
+                          onChanged: (pathName) =>
+                              _setNodePath(node.id, pathName),
                         ),
                       ),
                     ),
                   ),
-                  if (node is ExternalCommandAutoNode) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                      child: _ExternalCommandField<String>(
-                        key: ValueKey('autoCommandName-${node.id}'),
-                        label: 'Command Name',
-                        value: node.commandName,
-                        parse: (name) => name,
-                        onSubmitted: (name) => _setCommandName(node.id, name),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                      child: _buildCommandPreview(node),
-                    ),
-                  ],
-                  if (pathNode != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: InputDecorator(
-                              key: ValueKey('autoNodePath-${node.id}'),
-                              decoration: const InputDecoration(
-                                labelText: 'Path',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: pathNode.pathName,
-                                  isExpanded: true,
-                                  isDense: true,
-                                  hint: const Text('Select path'),
-                                  items: [
-                                    for (final pathName in selectableNames)
-                                      DropdownMenuItem(
-                                        value: pathName,
-                                        child: Text(
-                                          widget.allPathNames.contains(pathName)
-                                              ? pathName
-                                              : '$pathName (missing)',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                  ],
-                                  onChanged: (pathName) =>
-                                      _setNodePath(node.id, pathName),
-                                ),
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Open Path',
-                            onPressed: pathMissing
-                                ? null
-                                : () => widget.onEditPathPressed?.call(
-                                    pathNode.pathName,
-                                  ),
-                            icon: const Icon(Icons.open_in_new_rounded),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (pathNode != null && pathMissing)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                      child: _TopologyBadge(
-                        icon: Icons.warning_amber_rounded,
-                        label: pathNode.pathName == null
-                            ? 'Path unset'
-                            : 'Missing path',
-                        color: colorScheme.error,
-                      ),
-                    ),
-                  if (_isCommandNameMissing(node))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                      child: _TopologyBadge(
-                        icon: Icons.warning_amber_rounded,
-                        label: 'Missing command name',
-                        color: colorScheme.error,
-                      ),
-                    ),
-                  WaypointEventsSection(
-                    key: ValueKey('autoNodeEvents-${node.id}'),
-                    names: node.events,
-                    onAdd: (name) =>
-                        _editNodeEvents(node.id, (events) => events.add(name)),
-                    onRemove: (index) => _editNodeEvents(
-                      node.id,
-                      (events) => events.removeAt(index),
-                    ),
+                  IconButton(
+                    tooltip: 'Open Path',
+                    onPressed: pathMissing
+                        ? null
+                        : () =>
+                              widget.onEditPathPressed?.call(pathNode.pathName),
+                    color: colorScheme.primary,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 20),
                   ),
                 ],
               ),
             ),
-          ),
-          if (incoming == 0 || outgoing == 0)
-            Positioned(
-              top: -8,
-              left: 16,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (incoming == 0)
-                    const GraphCornerFlag(
-                      icon: Icons.start_rounded,
-                      label: 'Start',
-                      color: Colors.green,
-                    ),
-                  if (incoming == 0 && outgoing == 0) const SizedBox(width: 4),
-                  if (outgoing == 0)
-                    const GraphCornerFlag(
-                      icon: Icons.flag_outlined,
-                      label: 'End',
-                      color: Colors.red,
-                    ),
-                ],
+          if (pathNode != null && pathMissing)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: _TopologyBadge(
+                icon: Icons.warning_amber_rounded,
+                label: pathNode.pathName == null
+                    ? 'Path unset'
+                    : 'Missing path',
+                color: colorScheme.error,
               ),
             ),
-          Positioned(
-            top: 0,
-            left: (_nodeSize.width - 28) / 2,
-            child: GraphConnectorHandle(
-              nodeId: node.id,
-              side: GraphConnectorSide.top,
+          if (_isCommandNameMissing(node))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+              child: _TopologyBadge(
+                icon: Icons.warning_amber_rounded,
+                label: 'Missing command name',
+                color: colorScheme.error,
+              ),
             ),
-          ),
-          Positioned(
-            bottom: 0,
-            left: (_nodeSize.width - 28) / 2,
-            child: GraphConnectorHandle(
-              nodeId: node.id,
-              side: GraphConnectorSide.bottom,
-            ),
+          WaypointEventsSection(
+            key: ValueKey('autoNodeEvents-${node.id}'),
+            names: node.events,
+            onAdd: (name) =>
+                _editNodeEvents(node.id, (events) => events.add(name)),
+            onRemove: (index) =>
+                _editNodeEvents(node.id, (events) => events.removeAt(index)),
           ),
         ],
       ),
@@ -505,6 +413,9 @@ class _AutoTreeState extends State<AutoTree> {
               label: const Text('Choreo'),
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
+                side: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
               ),
             ),
           ),
@@ -672,6 +583,8 @@ class _AutoTreeState extends State<AutoTree> {
         : await refresh();
     if (!mounted || widget.auto.nodeById(node.id) != node) return;
     final names = trajectories.keys.toList()..sort();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final selected = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -687,13 +600,31 @@ class _AutoTreeState extends State<AutoTree> {
               ),
               const SizedBox(height: 12),
               if (names.isEmpty)
-                const Text('No valid .traj files found in deploy/choreo.'),
+                Text(
+                  'No valid .traj files found in deploy/choreo.',
+                  style: theme.textTheme.bodyMedium,
+                ),
               for (final name in names)
                 ListTile(
                   key: ValueKey('autoChooseChoreo-$name'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  minTileHeight: 48,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  selectedTileColor: colors.primary.withAlpha(24),
+                  leading: Icon(
+                    name == node.choreoTrajectory
+                        ? Icons.check_rounded
+                        : Icons.route_rounded,
+                    size: 18,
+                  ),
                   title: Text(name),
                   trailing: Text(
                     '${trajectories[name]!.totalTimeSeconds.toStringAsFixed(2)} s',
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                   selected: name == node.choreoTrajectory,
                   onTap: () => Navigator.of(context).pop(name),
@@ -774,11 +705,11 @@ class _AutoTreeState extends State<AutoTree> {
           if (widget.allPathNames.isNotEmpty)
             SimpleDialogOption(
               onPressed: () => Navigator.of(context).pop('path'),
-              child: const Text('Path'),
+              child: const _NodeOptionLabel(Icons.route_rounded, 'Path'),
             ),
           SimpleDialogOption(
             onPressed: () => Navigator.of(context).pop('external'),
-            child: const Text('External Command'),
+            child: const _NodeOptionLabel(Icons.terminal, 'External Command'),
           ),
         ],
       ),
@@ -893,10 +824,7 @@ class _AutoTreeState extends State<AutoTree> {
             SimpleDialogOption(
               key: ValueKey('autoChoosePath-$pathName'),
               onPressed: () => Navigator.of(context).pop(pathName),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(pathName),
-              ),
+              child: _NodeOptionLabel(Icons.route_rounded, pathName),
             ),
         ],
       ),
@@ -1009,6 +937,11 @@ class _PreviewLegend extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Card(
       margin: EdgeInsets.zero,
+      color: scheme.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
       child: SingleChildScrollView(
         primary: false,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1025,7 +958,14 @@ class _PreviewLegend extends StatelessWidget {
                     color: previewRouteColor(scheme, index),
                   ),
                   const SizedBox(width: 8),
-                  Text('${seconds.toStringAsFixed(2)} s'),
+                  Text(
+                    '${seconds.toStringAsFixed(2)} s',
+                    style: const TextStyle(
+                      height: 1.6,
+                      fontSize: 13,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ],
               ),
           ],
@@ -1052,6 +992,28 @@ class _TopologyBadge extends StatelessWidget {
         const SizedBox(width: 2),
         Text(label, style: TextStyle(fontSize: 11, color: resolvedColor)),
       ],
+    );
+  }
+}
+
+class _NodeOptionLabel extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _NodeOptionLabel(this.icon, this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Flexible(child: Text(label, style: theme.textTheme.bodyLarge)),
+        ],
+      ),
     );
   }
 }
@@ -1123,6 +1085,9 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
 
     return AlertDialog(
       title: const Text('Branch Transition'),
+      titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      scrollable: true,
       content: SizedBox(
         width: 420,
         child: Column(
@@ -1130,6 +1095,7 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SegmentedButton<_AutoTransitionKind>(
+              showSelectedIcon: false,
               segments: [
                 ButtonSegment(
                   value: _AutoTransitionKind.finished,
@@ -1175,15 +1141,15 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
                         autofocus: true,
                         decoration: const InputDecoration(
                           labelText: 'Condition Name',
+                          isDense: true,
                           hintText: 'Select or create a condition',
-                          border: OutlineInputBorder(),
                         ),
                         onSubmitted: (_) => _save(),
                       );
                     },
               ),
               if (widget.showPreviewDistance) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 TextField(
                   key: const ValueKey('autoConditionPreviewDistance'),
                   controller: _previewDistanceController,
@@ -1192,9 +1158,10 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
                   ),
                   decoration: InputDecoration(
                     labelText: 'Preview Distance (m)',
+                    isDense: true,
                     helperText: 'Used as the handoff distance when previewing conditions',
+                    helperMaxLines: 2,
                     errorText: _previewDistanceError,
-                    border: const OutlineInputBorder(),
                   ),
                 ),
               ],
@@ -1206,11 +1173,12 @@ class _AutoTransitionDialogState extends State<_AutoTransitionDialog> {
         if (widget.allowDelete)
           TextButton.icon(
             key: const ValueKey('autoDeleteBranch'),
+            style: TextButton.styleFrom(foregroundColor: colorScheme.error),
             onPressed: () =>
                 Navigator.of(context)
                     .pop(const _TransitionDialogResult.delete()),
-            icon: Icon(Icons.delete_forever_rounded, color: colorScheme.error),
-            label: Text('Delete', style: TextStyle(color: colorScheme.error)),
+            icon: const Icon(Icons.delete_outline, size: 18),
+            label: const Text('Delete'),
           ),
         TextButton(
           onPressed: Navigator.of(context).pop,

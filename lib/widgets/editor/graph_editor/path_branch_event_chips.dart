@@ -219,8 +219,16 @@ class _BranchTransitionBubbleState extends State<_BranchTransitionBubble>
                   child: CustomPaint(
                     painter: _LiquidBubblePainter(
                       progress: progress,
-                      fill: colors.surfaceContainerHighest,
-                      outline: colors.outlineVariant,
+                      fill: Color.lerp(
+                        colors.surfaceContainerHigh,
+                        colors.primary,
+                        progress * 0.12,
+                      )!,
+                      outline: Color.lerp(
+                        colors.outline,
+                        colors.primary,
+                        progress,
+                      )!,
                     ),
                     child: SizedBox(
                       height: 28,
@@ -238,7 +246,21 @@ class _BranchTransitionBubbleState extends State<_BranchTransitionBubble>
                               horizontal: 10,
                               vertical: 5,
                             ),
-                            child: widget.transitionBadge,
+                            child: DefaultTextStyle.merge(
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                color: colors.onSurface,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                              child: IconTheme.merge(
+                                data: IconThemeData(color: colors.primary),
+                                child: widget.transitionBadge,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -272,7 +294,7 @@ class _BranchTransitionBubbleState extends State<_BranchTransitionBubble>
                                 child: IconButtonTheme(
                                   data: IconButtonThemeData(
                                     style: IconButton.styleFrom(
-                                      foregroundColor: colors.onSurface,
+                                      foregroundColor: colors.primary,
                                     ),
                                   ),
                                   child: Tooltip(
@@ -542,7 +564,7 @@ class _EventPositionButtonState extends State<_EventPositionButton> {
           child: Text(
             '${(value * 100).round()}%',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 12,
               color: colors.primary,
               fontWeight: FontWeight.w600,
               fontFeatures: const [FontFeature.tabularFigures()],

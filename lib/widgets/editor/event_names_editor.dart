@@ -3,7 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/services/project_event_registry.dart';
 
-const eventLabelStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
+const eventLabelStyle = TextStyle(
+  fontSize: 13,
+  fontWeight: FontWeight.w500,
+  letterSpacing: 0,
+);
 
 /// Compact, removable event assignment used on cards and graph connections.
 class EventChip extends StatelessWidget {
@@ -59,15 +63,16 @@ class EventChip extends StatelessWidget {
             Flexible(
               child: Text(
                 name,
-                style: eventLabelStyle.copyWith(color: colors.onSurface),
+                style: eventLabelStyle.copyWith(color: colors.primary),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             ?trailing,
             IconButton(
+              tooltip: 'Remove $name',
               onPressed: onRemove,
-              icon: const Icon(Icons.close_rounded, size: 13),
+              icon: const Icon(Icons.close_rounded, size: 15),
               style: IconButton.styleFrom(
                 foregroundColor: colors.onSurfaceVariant,
                 minimumSize: const Size(28, 30),
@@ -137,7 +142,7 @@ class _EventAddButtonState extends State<EventAddButton> {
       if (widget.compact) {
         return IconButton(
           onPressed: toggle,
-          icon: const Icon(Icons.add_rounded, size: 17),
+          icon: const Icon(Icons.add_rounded, size: 19),
           style: IconButton.styleFrom(
             minimumSize: const Size(28, 28),
             padding: EdgeInsets.zero,
@@ -322,16 +327,40 @@ class WaypointEventsSection extends StatelessWidget {
             height: 30,
             child: Row(
               children: [
+                Icon(
+                  Icons.bolt_rounded,
+                  size: 16,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 5),
                 Text(
                   'Events',
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
                 const Spacer(),
-                EventAddButton(names: names, onSelected: onAdd, compact: true),
+                Tooltip(
+                  message: 'Add event',
+                  child: IconButtonTheme(
+                    data: IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        foregroundColor: colors.primary,
+                        backgroundColor: colors.primary.withAlpha(22),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                      ),
+                    ),
+                    child: EventAddButton(
+                      names: names,
+                      onSelected: onAdd,
+                      compact: true,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),

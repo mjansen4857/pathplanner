@@ -49,16 +49,17 @@ class _PreviewSeekbarState extends State<PreviewSeekbar> {
     return Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
-        padding: const EdgeInsets.only(left: 8.0, bottom: 8.0),
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         child: Card(
-          color: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
-          elevation: 4.0,
+          color: colorScheme.surfaceContainer,
+          surfaceTintColor: Colors.transparent,
+          elevation: 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: colorScheme.outlineVariant.withAlpha(165)),
           ),
           child: SizedBox(
-            height: 40,
+            height: 44,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
@@ -77,6 +78,7 @@ class _PreviewSeekbarState extends State<PreviewSeekbar> {
                             }
                           });
                         },
+                  color: colorScheme.primary,
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
                     child: widget.previewController.isAnimating
@@ -99,7 +101,7 @@ class _PreviewSeekbarState extends State<PreviewSeekbar> {
                             widget.onPauseStateChanged?.call(false);
                           });
                         },
-                  icon: const Icon(Icons.replay),
+                  icon: const Icon(Icons.replay, size: 20),
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Restart',
                 ),
@@ -111,8 +113,9 @@ class _PreviewSeekbarState extends State<PreviewSeekbar> {
                         data: Theme.of(context).copyWith(
                           sliderTheme: const SliderThemeData(
                             showValueIndicator: ShowValueIndicator.onDrag,
+                            trackHeight: 4,
                             thumbShape: RoundSliderThumbShape(
-                              enabledThumbRadius: 8,
+                              enabledThumbRadius: 7,
                             ),
                             overlayShape: RoundSliderOverlayShape(
                               overlayRadius: 16,
@@ -150,6 +153,11 @@ class _PreviewSeekbarState extends State<PreviewSeekbar> {
                       (widget.previewController.value * widget.totalPathTime)
                           .toStringAsFixed(2),
                       textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),

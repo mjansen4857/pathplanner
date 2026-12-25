@@ -137,11 +137,20 @@ class _NavGridPageState extends State<NavGridPage> {
         Align(
           alignment: Alignment.bottomRight,
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: FloatingActionButton.extended(
-              label: const Text('Edit Grid'),
-              icon: const Icon(Icons.edit),
-              onPressed: _showEditDialog,
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(
+              height: 40,
+              child: FloatingActionButton.extended(
+                label: const Text('Edit Grid'),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                elevation: 2,
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                onPressed: _showEditDialog,
+              ),
             ),
           ),
         ),
@@ -159,30 +168,29 @@ class _NavGridPageState extends State<NavGridPage> {
       builder: (context) {
         ColorScheme colorScheme = Theme.of(context).colorScheme;
         return AlertDialog(
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
+          scrollable: true,
           title: const Text('Edit Grid'),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 16,
+          ),
           content: SizedBox(
-            width: 350,
+            width: 410,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: NumberTextField(
-                        initialValue: _grid.nodeSizeMeters,
-                        label: 'Node Size (M)',
-                        arrowKeyIncrement: 0.05,
-                        minValue: 0.01,
-                        controller: nodeSizeController,
-                      ),
-                    ),
-                  ],
+                NumberTextField(
+                  initialValue: _grid.nodeSizeMeters,
+                  label: 'Node Size (M)',
+                  arrowKeyIncrement: 0.05,
+                  minValue: 0.01,
+                  controller: nodeSizeController,
                 ),
+                const SizedBox(height: 6),
                 const Text(
                   'Larger node size = more performance, but less accuracy',
+                  style: TextStyle(fontSize: 12),
                 ),
                 const SizedBox(height: 16),
                 Row(
@@ -206,9 +214,23 @@ class _NavGridPageState extends State<NavGridPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 32),
-                const Text(
-                  'Note: Changing these attributes will clear the navgrid. This cannot be undone.',
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Note: Changing these attributes will clear the navgrid. This cannot be undone.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -230,7 +252,7 @@ class _NavGridPageState extends State<NavGridPage> {
               },
               child: const Text('Restore Default'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () {
                 if (nodeSizeController.text.isNotEmpty &&
                     fieldLengthController.text.isNotEmpty &&
@@ -315,8 +337,8 @@ class _NavigationPainter extends CustomPainter {
 
     var outlinePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..color = Colors.grey[600]!
-      ..strokeWidth = 1;
+      ..color = Colors.white.withAlpha(68)
+      ..strokeWidth = 0.75;
     var fillPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = Colors.red.withAlpha(100);

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:pathplanner/widgets/editor/graph_editor/path_branch_event_chips.dart';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/widgets/editor/graph_editor/graph_pane.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:multi_split_view/multi_split_view.dart';
@@ -153,12 +154,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
           ),
         ),
         MultiSplitViewTheme(
-          data: MultiSplitViewThemeData(
-            dividerPainter: DividerPainters.grooved1(
-              color: colorScheme.surfaceContainerHighest,
-              highlightedColor: colorScheme.primary,
-            ),
-          ),
+          data: GraphPane.splitTheme(colorScheme),
           child: MultiSplitView(
             axis: Axis.horizontal,
             controller: _splitController,
@@ -241,78 +237,93 @@ class _SplitPathEditorState extends State<SplitPathEditor>
     final selectedNode = _selectedNodeId == null
         ? null
         : widget.path.nodeById(_selectedNodeId!);
-    return Card(
-      margin: EdgeInsets.zero,
-      elevation: 4,
-      color: colorScheme.surface,
-      surfaceTintColor: colorScheme.surfaceTint,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.only(
-          topLeft: _graphOnRight ? const Radius.circular(12) : Radius.zero,
-          topRight: _graphOnRight ? Radius.zero : const Radius.circular(12),
-          bottomLeft: _graphOnRight ? const Radius.circular(12) : Radius.zero,
-          bottomRight: _graphOnRight ? Radius.zero : const Radius.circular(12),
-        ),
-      ),
+    return GraphPane(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-            child: Row(
-              children: [
-                PopupMenuButton<WaypointType>(
-                  key: const ValueKey('addPathNodeButton'),
-                  tooltip: 'Add Waypoint',
-                  icon: const Icon(Icons.add_location_alt_outlined),
-                  onSelected: _addToolbarNode,
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(
-                      value: WaypointType.pose,
-                      child: ListTile(
-                        leading: Icon(Icons.explore_outlined),
-                        title: Text('Pose waypoint'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
+          GraphToolbar(
+            actions: (width) => [
+              PopupMenuButton<WaypointType>(
+                key: const ValueKey('addPathNodeButton'),
+                tooltip: 'Add Waypoint',
+                position: PopupMenuPosition.under,
+                borderRadius: BorderRadius.circular(9),
+                onSelected: _addToolbarNode,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(
+                    value: WaypointType.pose,
+                    child: ListTile(
+                      leading: Icon(Icons.explore_outlined),
+                      title: Text('Pose waypoint'),
+                      contentPadding: EdgeInsets.zero,
                     ),
-                    PopupMenuItem(
-                      value: WaypointType.translation,
-                      child: ListTile(
-                        leading: Icon(Icons.location_on_outlined),
-                        title: Text('Translation waypoint'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    value: WaypointType.translation,
+                    child: ListTile(
+                      leading: Icon(Icons.location_on_outlined),
+                      title: Text('Translation waypoint'),
+                      contentPadding: EdgeInsets.zero,
                     ),
-                    PopupMenuItem(
-                      value: WaypointType.pointTowards,
-                      child: ListTile(
-                        leading: Icon(Icons.gps_fixed_rounded),
-                        title: Text('Point towards waypoint'),
-                        contentPadding: EdgeInsets.zero,
-                      ),
+                  ),
+                  PopupMenuItem(
+                    value: WaypointType.pointTowards,
+                    child: ListTile(
+                      leading: Icon(Icons.gps_fixed_rounded),
+                      title: Text('Point towards waypoint'),
+                      contentPadding: EdgeInsets.zero,
                     ),
-                  ],
-                ),
-                const SizedBox(width: 4),
-                Expanded(child: _buildDiagnostics(diagnostics, colorScheme)),
-                SimulationExportButton(
-                  name: widget.path.name,
-                  fieldImage: widget.fieldImage,
-                  routes: _simulation?.traversals ?? const [],
-                  prefs: widget.prefs,
-                  isSimulating: _isSimulating,
-                ),
-                Tooltip(
-                  message: 'Move to Other Side',
-                  waitDuration: const Duration(milliseconds: 500),
-                  child: IconButton(
-                    onPressed: _swapGraphSide,
-                    icon: const Icon(Icons.swap_horiz),
+                  ),
+                ],
+                child: Ink(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.add_location_alt_outlined,
+                        size: 20,
+                        color: colorScheme.onPrimary,
+                      ),
+                      if (width >= 180) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Add Waypoint',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: colorScheme.onPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          Icons.expand_more_rounded,
+                          size: 18,
+                          color: colorScheme.onPrimary,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              ],
+              ),
+            ],
+            diagnostics: _buildDiagnostics(diagnostics, colorScheme),
+            exportButton: SimulationExportButton(
+              name: widget.path.name,
+              fieldImage: widget.fieldImage,
+              routes: _simulation?.traversals ?? const [],
+              prefs: widget.prefs,
+              isSimulating: _isSimulating,
             ),
+            onSideSwapped: _swapGraphSide,
           ),
-          const Divider(height: 1),
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) => Stack(
@@ -321,6 +332,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
                     child: VisualGraphEditor(
                       controller: _graphController,
                       fitToContentOnInitialLayout: true,
+                      contentPadding: const EdgeInsets.all(44),
                       nodes: [
                         for (final node in widget.path.nodes)
                           VisualGraphNode(
@@ -454,7 +466,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
         decoration: BoxDecoration(
           color: diagnostics.hasHardErrors
               ? colorScheme.errorContainer
-              : Colors.amber.withAlpha(45),
+              : Colors.amber.withAlpha(30),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -465,7 +477,7 @@ class _SplitPathEditorState extends State<SplitPathEditor>
               size: 17,
               color: diagnostics.hasHardErrors
                   ? colorScheme.error
-                  : Colors.amber.shade800,
+                  : Colors.amber.shade300,
             ),
             const SizedBox(width: 5),
             Flexible(
@@ -484,26 +496,39 @@ class _SplitPathEditorState extends State<SplitPathEditor>
 
   Widget _transitionBadge(PathTransition transition) {
     return switch (transition) {
-      DistanceTransition(:final distanceMeters) => Text(
-        '${distanceMeters.toStringAsFixed(2)} m',
+      DistanceTransition(:final distanceMeters) => Row(
         key: const ValueKey('distanceTransitionBadge'),
-        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.straighten_rounded, size: 16),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              '${distanceMeters.toStringAsFixed(2)} m',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
       ConditionTransition(:final conditionName) => Row(
         key: const ValueKey('conditionTransitionBadge'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text(
-            '? ',
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          Icon(
+            Icons.question_mark_rounded,
+            size: 16,
+            color: conditionName?.trim().isNotEmpty == true
+                ? null
+                : Theme.of(context).colorScheme.error,
           ),
+          const SizedBox(width: 3),
           Flexible(
             child: Text(
               conditionName?.trim().isNotEmpty ?? false
                   ? conditionName!
                   : 'Unset',
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -1289,11 +1314,15 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return AlertDialog(
       title: Text(widget.allowDelete ? 'Edit Branch' : 'Create Branch'),
+      titlePadding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
       scrollable: true,
       content: SizedBox(
-        width: 360,
+        width: 420,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1302,8 +1331,11 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                 key: const ValueKey('newConnectedWaypointType'),
                 initialValue: _waypointKind,
                 isExpanded: true,
+                dropdownColor: theme.popupMenuTheme.color,
+                borderRadius: BorderRadius.circular(10),
                 decoration: const InputDecoration(
                   labelText: 'New waypoint type',
+                  isDense: true,
                 ),
                 items: const [
                   DropdownMenuItem(
@@ -1325,12 +1357,24 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                   }
                 },
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
             ],
             DropdownButtonFormField<String>(
               key: const ValueKey('pathTransitionType'),
               initialValue: _transitionType,
-              decoration: const InputDecoration(labelText: 'Transition'),
+              isExpanded: true,
+              dropdownColor: theme.popupMenuTheme.color,
+              borderRadius: BorderRadius.circular(10),
+              decoration: InputDecoration(
+                labelText: 'Transition',
+                isDense: true,
+                prefixIcon: Icon(
+                  _transitionType == 'distance'
+                      ? Icons.straighten_rounded
+                      : Icons.question_mark_rounded,
+                  size: 18,
+                ),
+              ),
               items: const [
                 DropdownMenuItem(value: 'distance', child: Text('Distance')),
                 DropdownMenuItem(value: 'condition', child: Text('Condition')),
@@ -1341,7 +1385,7 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                 }
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             if (_transitionType == 'distance')
               TextField(
                 key: const ValueKey('pathTransitionDistance'),
@@ -1352,8 +1396,8 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                 ),
                 decoration: InputDecoration(
                   labelText: 'Distance (m)',
+                  isDense: true,
                   errorText: _distanceError,
-                  border: const OutlineInputBorder(),
                 ),
               )
             else ...[
@@ -1378,25 +1422,31 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                         autofocus: true,
                         decoration: const InputDecoration(
                           labelText: 'Condition (select or create)',
-                          border: OutlineInputBorder(),
+                          isDense: true,
                         ),
                         onSubmitted: (_) => onSubmitted(),
                       );
                     },
                 optionsViewBuilder: (context, onSelected, options) {
+                  final highlighted = AutocompleteHighlightedOption.of(context);
                   return Align(
                     alignment: Alignment.topLeft,
                     child: Material(
-                      elevation: 4,
-                      child: SizedBox(
-                        width: 360,
+                      color: theme.popupMenuTheme.color,
+                      shape: theme.popupMenuTheme.shape,
+                      clipBehavior: Clip.antiAlias,
+                      elevation: 6,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 200),
                         child: ListView(
-                          padding: EdgeInsets.zero,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           shrinkWrap: true,
                           children: [
-                            for (final option in options)
+                            for (final (index, option) in options.indexed)
                               ListTile(
                                 dense: true,
+                                selected: index == highlighted,
+                                selectedTileColor: colors.primary.withAlpha(24),
                                 title: Text(option),
                                 onTap: () => onSelected(option),
                               ),
@@ -1407,7 +1457,7 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                   );
                 },
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               TextField(
                 key: const ValueKey('pathConditionPreviewDistance'),
                 controller: _previewDistanceController,
@@ -1416,9 +1466,10 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
                 ),
                 decoration: InputDecoration(
                   labelText: 'Preview Distance (m)',
+                  isDense: true,
                   helperText: 'Used as the handoff distance while previewing this branch',
+                  helperMaxLines: 2,
                   errorText: _previewDistanceError,
-                  border: const OutlineInputBorder(),
                 ),
               ),
             ],
@@ -1429,13 +1480,14 @@ class _PathTransitionDialogState extends State<_PathTransitionDialog> {
         if (widget.allowDelete)
           TextButton.icon(
             key: const ValueKey('deletePathBranchButton'),
+            style: TextButton.styleFrom(foregroundColor: colors.error),
             onPressed: () => Navigator.of(context).pop(
               _PathTransitionDialogResult(
                 transition: widget.initialTransition.clone(),
                 delete: true,
               ),
             ),
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.delete_outline, size: 18),
             label: const Text('Delete'),
           ),
         TextButton(

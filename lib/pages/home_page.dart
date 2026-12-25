@@ -132,21 +132,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           context: this.context,
           barrierDismissible: false,
           builder: (context) {
-            ColorScheme colorScheme = Theme.of(context).colorScheme;
-
             return AlertDialog(
-              backgroundColor: colorScheme.surface,
-              surfaceTintColor: colorScheme.surfaceTint,
+              scrollable: true,
               title: const Text('New Field Image Available'),
               content: const SizedBox(
                 width: 400,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'The 2026 field image is now available. Would you like to set your field image to the 2026 field and reset the navgrid to the new default?',
-                    ),
-                  ],
+                child: Text(
+                  'The 2026 field image is now available. Would you like to set your field image to the 2026 field and reset the navgrid to the new default?',
                 ),
               ),
               actions: [
@@ -157,7 +149,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   },
                   child: const Text('No'),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: () async {
                     Navigator.of(context).pop();
                     widget.prefs.setBool(PrefsKeys.seen2026ResetPopup, true);
@@ -201,137 +193,165 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       appBar: CustomAppBar(
         titleWidget: Text(
           _projectDir == null ? 'PathPlanner' : basename(_projectDir!.path),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
         ),
       ),
-      drawer: _projectDir == null ? null : _buildDrawer(context),
+      drawer: _projectDir == null ? null : Builder(builder: _buildDrawer),
       body: ScaleTransition(scale: _scaleAnimation, child: _buildBody(context)),
     );
   }
 
   Widget _buildDrawer(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return Stack(
-      children: [
-        NavigationDrawer(
-          selectedIndex: _selectedPage,
-          onDestinationSelected: _handleDestinationSelected,
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
-          children: [
-            _buildDrawerHeader(colorScheme),
-            ..._buildNavigationDestinations(),
-          ],
-        ),
-        _buildBottomButtons(colorScheme),
-      ],
-    );
-  }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final connected = widget.telemetry.isConnected;
 
-  Widget _buildDrawerHeader(ColorScheme colorScheme) {
-    return DrawerHeader(
-      child: Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: Text(
-                basename(_projectDir!.path),
-                style: const TextStyle(fontSize: 20),
-              ),
+    return Theme(
+      data: theme.copyWith(
+        drawerTheme: const DrawerThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(12)),
+          ),
+        ),
+        navigationDrawerTheme: NavigationDrawerThemeData(
+          tileHeight: 46,
+          indicatorSize: const Size.fromHeight(46),
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          indicatorColor: colors.primary.withAlpha(32),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              size: 21,
+              color: states.contains(WidgetState.selected)
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'v${widget.appVersion}',
-                style: TextStyle(color: colorScheme.onSurface),
-              ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded, size: 20),
-                tooltip: 'Open Project',
-                onPressed: () => _openProjectDialog(),
-              ),
-            ],
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return theme.textTheme.labelLarge!.copyWith(
+              fontSize: 15,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+            );
+          }),
+        ),
+      ),
+      child: NavigationDrawer(
+        selectedIndex: _selectedPage,
+        onDestinationSelected: _handleDestinationSelected,
+        backgroundColor: colors.surfaceContainerLow,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        header: _buildDrawerHeader(colors),
+        footer: _buildBottomButtons(colors),
+        children: [
+          const NavigationDrawerDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder_rounded),
+            label: Text('Project Browser'),
+          ),
+          NavigationDrawerDestination(
+            icon: Icon(
+              connected ? Icons.lan : Icons.lan_outlined,
+              color: connected ? Colors.green.shade300 : colors.error,
+            ),
+            label: const Text('Telemetry'),
+          ),
+          const NavigationDrawerDestination(
+            icon: Icon(Icons.grid_on_rounded),
+            label: Text('Navigation Grid'),
           ),
         ],
       ),
     );
   }
 
-  List<Widget> _buildNavigationDestinations() {
-    return [
-      const NavigationDrawerDestination(
-        icon: Icon(Icons.folder_rounded),
-        label: Text('Project Browser'),
-      ),
-      const SizedBox(height: 5),
-      NavigationDrawerDestination(
-        icon: Icon(
-          _getConnectedIcon(widget.telemetry.isConnected),
-          color: _getConnectedIconColor(widget.telemetry.isConnected),
-        ),
-        label: const Text('Telemetry'),
-      ),
-      const SizedBox(height: 5),
-      const NavigationDrawerDestination(
-        icon: Icon(Icons.grid_on_rounded),
-        label: Text('Navigation Grid'),
-      ),
-    ];
-  }
-
-  Widget _buildBottomButtons(ColorScheme colorScheme) {
-    return Align(
-      alignment: Alignment.bottomLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 12.0, left: 8.0),
-        child: Row(
-          children: [
-            _buildButton(
-              onPressed: () => launchUrl(Uri.parse('https://pathplanner.dev')),
-              icon: const Icon(Icons.description),
-              label: 'Docs',
-              backgroundColor: colorScheme.primaryContainer,
-              foregroundColor: colorScheme.onPrimaryContainer,
+  Widget _buildDrawerHeader(ColorScheme colors) {
+    final project = basename(_projectDir!.path);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
+      child: Row(
+        children: [
+          Image.asset('images/icon.png', width: 48, height: 48),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tooltip(
+                  message: project,
+                  child: Text(
+                    project,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  'v${widget.appVersion}',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            _buildButton(
-              onPressed: () {
-                Navigator.pop(this.context);
-                _showSettingsDialog();
-              },
-              icon: Icon(Icons.settings, color: colorScheme.onSurface),
-              label: 'Settings',
-              backgroundColor: colorScheme.surfaceContainer,
-              foregroundColor: colorScheme.onSurface,
-              surfaceTintColor: colorScheme.surfaceTint,
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: const Icon(Icons.folder_open_rounded, size: 21),
+            tooltip: 'Open Project',
+            onPressed: _openProjectDialog,
+            style: IconButton.styleFrom(
+              backgroundColor: colors.surfaceContainerHigh,
+              foregroundColor: colors.onSurfaceVariant,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildButton({
-    required VoidCallback onPressed,
-    required Widget icon,
-    required String label,
-    required Color backgroundColor,
-    required Color foregroundColor,
-    Color? surfaceTintColor,
-  }) {
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: icon,
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      style: ElevatedButton.styleFrom(
-        fixedSize: const Size(141, 50),
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
-        surfaceTintColor: surfaceTintColor,
-        elevation: 4.0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget _buildBottomButtons(ColorScheme colors) {
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: colors.onSurface,
+      side: BorderSide(color: colors.outlineVariant),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              style: style,
+              onPressed: () => launchUrl(Uri.parse('https://pathplanner.dev')),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('Docs'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: style,
+              onPressed: () {
+                Navigator.pop(this.context);
+                _showSettingsDialog();
+              },
+              icon: const Icon(Icons.settings_outlined, size: 18),
+              label: const Text('Settings'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -346,14 +366,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       );
     });
     Navigator.pop(this.context);
-  }
-
-  IconData _getConnectedIcon(bool isConnected) {
-    return isConnected ? Icons.lan : Icons.lan_outlined;
-  }
-
-  Color _getConnectedIconColor(bool isConnected) {
-    return isConnected ? Colors.green : Colors.red;
   }
 
   void _showSettingsDialog() {

@@ -31,16 +31,23 @@ class StartingPoseTree extends StatelessWidget {
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          const Text('Starting Pose'),
+          const Text(
+            'Starting Pose',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
           InfoCard(
             value:
                 'X: ${pose.x.toStringAsFixed(2)} M, Y: ${pose.y.toStringAsFixed(2)} M, ${pose.rotation.degrees.toStringAsFixed(2)}\u00b0',
           ),
         ],
       ),
-      leading: const Icon(Icons.my_location_rounded),
+      leading: Icon(
+        Icons.my_location_rounded,
+        size: 19,
+        color: Theme.of(context).colorScheme.primary,
+      ),
       initiallyExpanded: initiallyExpanded,
-      elevation: 1,
+      elevation: 0,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6),

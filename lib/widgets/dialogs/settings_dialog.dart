@@ -24,13 +24,12 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
     return DefaultTabController(
       length: 2,
       child: AlertDialog(
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
+        insetPadding: const EdgeInsets.all(16),
+        titlePadding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
         title: const TabBar(
           tabs: [
             Tab(text: 'Robot Config'),
@@ -59,7 +58,7 @@ class SettingsDialog extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
           ),

@@ -120,7 +120,12 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final sectionTitle = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: colorScheme.primary,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,7 +135,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
           child: Theme(
             data: Theme.of(context).copyWith(
               scrollbarTheme: ScrollbarThemeData(
-                thumbVisibility: WidgetStateProperty.all<bool>(true),
+                thumbVisibility: const WidgetStatePropertyAll(true),
+                thickness: const WidgetStatePropertyAll(5),
+                thumbColor: WidgetStatePropertyAll(colorScheme.outline),
               ),
             ),
             child: SingleChildScrollView(
@@ -139,7 +146,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -188,9 +195,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
+                    Text('Bumpers:', style: sectionTitle),
                     const SizedBox(height: 12),
-                    const Text('Bumpers:'),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -234,7 +241,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -276,9 +283,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
+                    Text('Module Config:', style: sectionTitle),
                     const SizedBox(height: 12),
-                    const Text('Module Config:'),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -334,6 +341,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                     Row(
                       children: [
                         Expanded(
+                          flex: MediaQuery.sizeOf(context).width < 740 ? 7 : 5,
                           child: NumberTextField(
                             initialValue: _frictionTorqueCurrent,
                             label: 'Friction Torque Current (Amps)',
@@ -358,6 +366,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
+                          flex: 5,
                           child: NumberTextField(
                             initialValue: _wheelCOF,
                             minValue: 0.0,
@@ -382,175 +391,108 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Stack(
-                                children: [
-                                  Column(
-                                    children: [
-                                      const SizedBox(height: 9),
-                                      SizedBox(
-                                        height: 49,
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 4,
-                                          ),
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              border: Border.all(
-                                                color: colorScheme.outline,
-                                              ),
-                                            ),
-                                            child: ExcludeFocus(
-                                              child: ButtonTheme(
-                                                alignedDropdown: true,
-                                                child: DropdownButton<String>(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  value: _driveMotor,
-                                                  isExpanded: true,
-                                                  underline: Container(),
-                                                  menuMaxHeight: 250,
-                                                  icon: const Icon(
-                                                    Icons.arrow_drop_down,
-                                                  ),
-                                                  style: TextStyle(
-                                                    fontSize: 14,
-                                                    color:
-                                                        colorScheme.onSurface,
-                                                  ),
-                                                  onChanged: (String? newValue) {
-                                                    if (newValue != null) {
-                                                      setState(() {
-                                                        _driveMotor = newValue;
-                                                        _optimalCurrentLimit =
-                                                            _calculateOptimalCurrentLimit();
-                                                        _maxAccel =
-                                                            _calculateMaxAccel();
-                                                        _maxAngAccel =
-                                                            _calculateMaxAngAccel();
-                                                      });
-                                                      widget.prefs.setString(
-                                                        PrefsKeys.driveMotor,
-                                                        _driveMotor,
-                                                      );
-                                                      widget
-                                                          .onSettingsChanged();
-                                                    }
-                                                  },
-                                                  items: const [
-                                                    DropdownMenuItem<String>(
-                                                      value: 'krakenX60',
-                                                      child: Text('Kraken X60'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'krakenX60FOC',
-                                                      child: Text(
-                                                        'Kraken X60 FOC',
-                                                      ),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'falcon500',
-                                                      child: Text('Falcon 500'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'falcon500FOC',
-                                                      child: Text(
-                                                        'Falcon 500 FOC',
-                                                      ),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'vortex',
-                                                      child: Text('NEO Vortex'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'NEO',
-                                                      child: Text('NEO'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'CIM',
-                                                      child: Text('CIM'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'miniCIM',
-                                                      child: Text('MiniCIM'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 2,
-                                      top: 12,
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Drive Motor',
+                              contentPadding: EdgeInsets.fromLTRB(8, 8, 8, 8),
+                              constraints: BoxConstraints.tightFor(height: 42),
+                            ),
+                            child: ExcludeFocus(
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  borderRadius: BorderRadius.circular(8),
+                                  value: _driveMotor,
+                                  isExpanded: true,
+                                  isDense: true,
+                                  menuMaxHeight: 250,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  onChanged: (String? newValue) {
+                                    if (newValue != null) {
+                                      setState(() {
+                                        _driveMotor = newValue;
+                                        _optimalCurrentLimit =
+                                            _calculateOptimalCurrentLimit();
+                                        _maxAccel = _calculateMaxAccel();
+                                        _maxAngAccel = _calculateMaxAngAccel();
+                                      });
+                                      widget.prefs.setString(
+                                        PrefsKeys.driveMotor,
+                                        _driveMotor,
+                                      );
+                                      widget.onSettingsChanged();
+                                    }
+                                  },
+                                  items: const [
+                                    DropdownMenuItem<String>(
+                                      value: 'krakenX60',
+                                      child: Text('Kraken X60'),
                                     ),
-                                    child: Container(
-                                      width: 78,
-                                      height: 3,
-                                      color: colorScheme.surface,
+                                    DropdownMenuItem<String>(
+                                      value: 'krakenX60FOC',
+                                      child: Text('Kraken X60 FOC'),
                                     ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 8,
-                                      top: 3,
+                                    DropdownMenuItem<String>(
+                                      value: 'falcon500',
+                                      child: Text('Falcon 500'),
                                     ),
-                                    child: Text(
-                                      'Drive Motor',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                    DropdownMenuItem<String>(
+                                      value: 'falcon500FOC',
+                                      child: Text('Falcon 500 FOC'),
                                     ),
-                                  ),
-                                ],
+                                    DropdownMenuItem<String>(
+                                      value: 'vortex',
+                                      child: Text('NEO Vortex'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'NEO',
+                                      child: Text('NEO'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'CIM',
+                                      child: Text('CIM'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'miniCIM',
+                                      child: Text('MiniCIM'),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 12.0),
-                            child: NumberTextField(
-                              initialValue: _currentLimit,
-                              label: 'Drive Current Limit (A)',
-                              minValue: 0.0,
-                              precision: 0,
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                    PrefsKeys.driveCurrentLimit,
-                                    value.roundToDouble(),
-                                  );
-                                  setState(() {
-                                    _currentLimit = value.roundToDouble();
-                                    _maxAccel = _calculateMaxAccel();
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                          child: NumberTextField(
+                            initialValue: _currentLimit,
+                            label: 'Drive Current Limit (A)',
+                            minValue: 0.0,
+                            precision: 0,
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.driveCurrentLimit,
+                                  value.roundToDouble(),
+                                );
+                                setState(() {
+                                  _currentLimit = value.roundToDouble();
+                                  _maxAccel = _calculateMaxAccel();
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
+                    Text('Module Offsets:', style: sectionTitle),
                     const SizedBox(height: 12),
-                    const Text('Module Offsets:'),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -602,7 +544,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -654,7 +596,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -706,7 +648,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -760,15 +702,23 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                     ),
                     const SizedBox(height: 8),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text('Robot Features:'),
-                        ),
+                        Text('Robot Features:', style: sectionTitle),
+                        const Spacer(),
                         PopupMenuButton(
                           tooltip: 'Add Feature',
-                          icon: Icon(Icons.add, color: colorScheme.primary),
+                          icon: Icon(
+                            Icons.add,
+                            color: colorScheme.primary,
+                            size: 20,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: colorScheme.primary.withAlpha(22),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
                           itemBuilder: (context) => const [
                             PopupMenuItem(
                               value: 'rounded_rect',
@@ -812,182 +762,94 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
           ),
         ),
         const SizedBox(width: 8),
-        Expanded(
-          flex: 2,
-          child: Column(
-            children: [
-              AspectRatio(
-                aspectRatio: 1.0,
-                child: Card(
-                  elevation: 1.0,
-                  color: colorScheme.surface,
-                  surfaceTintColor: colorScheme.surfaceTint,
-                  child: CustomPaint(
-                    painter: _RobotPainter(
-                      colorScheme: colorScheme,
-                      bumperWidth: _bumperWidth,
-                      bumperLength: _bumperLength,
-                      bumperOffsetX: _bumperOffsetX,
-                      bumperOffsetY: _bumperOffsetY,
-                      modulePositions: _modulePositions,
-                      features: _features,
-                    ),
-                  ),
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The calculated max speed of the robot at 12 volts, where drive motor torque balances the friction torque from the configured friction torque current.',
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Linear Velocity: ${_calculateMaxVelocity().toStringAsFixed(1)}M/S',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The max acceleration of the robot, calculated from the motor current limit, friction torque current, and wheel traction.',
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Linear Acceleration: ${_maxAccel.toStringAsFixed(1)}M/S²',
-                        style: TextStyle(
-                          color: (_maxAccel < 3)
-                              ? colorScheme.error
-                              : colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The real max angular acceleration of the robot, calculated from the config values.',
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Angular Acceleration: ${_maxAngAccel.toStringAsFixed(0)}°/S²',
-                        style: TextStyle(color: colorScheme.onSurface),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The maximum current limit that would still prevent the wheels from slipping under maximum acceleration.',
-                      style: TextStyle(color: colorScheme.onSurfaceVariant),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Optimal Current Limit: ${_optimalCurrentLimit.toStringAsFixed(0)}A',
-                        style: TextStyle(
-                          color:
-                              (_optimalCurrentLimit.round() <
-                                  _currentLimit.round())
-                              ? colorScheme.error
-                              : colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        Expanded(flex: 2, child: _buildRobotPreview(colorScheme)),
       ],
+    );
+  }
+
+  Widget _buildRobotPreview(ColorScheme colors) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Keep the schematic square, reserving room for all four readings.
+          // At short window heights the preview can scroll independently.
+          final compact = constraints.maxWidth < 270;
+          final side = min(
+            constraints.maxWidth,
+            max(140.0, constraints.maxHeight - (compact ? 114 : 122)),
+          );
+          return SingleChildScrollView(
+            primary: false,
+            child: Column(
+              children: [
+                ColoredBox(
+                  color: colors.surfaceContainerLowest,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: side,
+                      child: CustomPaint(
+                        painter: _RobotPainter(
+                          colorScheme: colors,
+                          bumperWidth: _bumperWidth,
+                          bumperLength: _bumperLength,
+                          bumperOffsetX: _bumperOffsetX,
+                          bumperOffsetY: _bumperOffsetY,
+                          modulePositions: _modulePositions,
+                          features: _features,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: colors.outlineVariant),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 12,
+                    vertical: 8,
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(fontSize: compact ? 12 : 13, height: 1.35),
+                    child: Column(
+                      children: [
+                        _RobotMetric(
+                          value:
+                              'Max Linear Velocity: ${_calculateMaxVelocity().toStringAsFixed(1)} M/S',
+                          help: 'The calculated max speed of the robot at 12 volts, where drive motor torque balances the friction torque from the configured friction torque current.',
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Linear Acceleration: ${_maxAccel.toStringAsFixed(1)} M/S²',
+                          help: 'The max acceleration of the robot, calculated from the motor current limit, friction torque current, and wheel traction.',
+                          warning: _maxAccel < 3,
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Angular Acceleration: ${_maxAngAccel.toStringAsFixed(0)} °/S²',
+                          help: 'The real max angular acceleration of the robot, calculated from the config values.',
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Optimal Current Limit: ${_optimalCurrentLimit.toStringAsFixed(0)} A',
+                          help: 'The maximum current limit that would still prevent the wheels from slipping under maximum acceleration.',
+                          warning:
+                              _optimalCurrentLimit.round() <
+                              _currentLimit.round(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1502,6 +1364,49 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
     } else {
       return 0.0;
     }
+  }
+}
+
+class _RobotMetric extends StatelessWidget {
+  final String value;
+  final String help;
+  final bool warning;
+
+  const _RobotMetric({
+    required this.value,
+    required this.help,
+    this.warning = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: help,
+      constraints: const BoxConstraints(maxWidth: 270),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Icon(Icons.help_outline, size: 16, color: colors.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: warning ? colors.error : colors.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

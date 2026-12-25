@@ -19,7 +19,7 @@ class UpdateCard extends StatefulWidget {
 class _UpdateCardState extends State<UpdateCard> with TickerProviderStateMixin {
   late AnimationController _updateController;
   late Animation<Offset> _offsetAnimation;
-  bool _visibile = false;
+  bool _visible = false;
   final String _releaseURL =
       'https://github.com/mjansen4857/pathplanner/releases/latest';
 
@@ -38,9 +38,9 @@ class _UpdateCardState extends State<UpdateCard> with TickerProviderStateMixin {
     widget.updateChecker.isGuiUpdateAvailable(widget.currentVersion).then((
       value,
     ) {
-      if (value) {
+      if (value && mounted) {
         setState(() {
-          _visibile = value;
+          _visible = value;
           _updateController.forward();
         });
       }
@@ -55,57 +55,81 @@ class _UpdateCardState extends State<UpdateCard> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
     return Visibility(
-      visible: _visibile,
+      visible: _visible,
       child: SlideTransition(
         position: _offsetAnimation,
+        child: UpdateNotice(
+          message: 'PathPlanner update available!',
+          onDismiss: () => setState(() => _visible = false),
+          onUpdate: () async {
+            final url = Uri.parse(_releaseURL);
+            if (await canLaunchUrl(url)) {
+              launchUrl(url);
+            }
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared presentation for the app and library update notices.
+class UpdateNotice extends StatelessWidget {
+  final String message;
+  final VoidCallback onDismiss;
+  final VoidCallback? onUpdate;
+
+  const UpdateNotice({
+    required this.message,
+    required this.onDismiss,
+    this.onUpdate,
+    super.key,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 488,
+      child: Card(
+        elevation: 4,
+        color: colors.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 0),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(10.0),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'PathPlanner update available!',
-                    style: TextStyle(
-                      fontSize: 18,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.primaryContainer,
-                      foregroundColor: colorScheme.onPrimaryContainer,
-                    ),
-                    onPressed: () async {
-                      Uri url = Uri.parse(_releaseURL);
-                      if (await canLaunchUrl(url)) {
-                        launchUrl(url);
-                      }
-                    },
-                    child: const Text('Update'),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.surfaceContainerHighest,
-                      foregroundColor: colorScheme.onSurfaceVariant,
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _visibile = false;
-                      });
-                    },
-                    child: const Text('Dismiss'),
-                  ),
-                ],
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(
+                Icons.system_update_alt_rounded,
+                size: 20,
+                color: colors.primary,
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (onUpdate != null)
+                FilledButton(onPressed: onUpdate, child: const Text('Update')),
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: onDismiss,
+                style: TextButton.styleFrom(
+                  foregroundColor: colors.onSurfaceVariant,
+                ),
+                child: const Text('Dismiss'),
+              ),
+            ],
           ),
         ),
       ),

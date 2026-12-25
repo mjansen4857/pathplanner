@@ -10,6 +10,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pathplanner/services/log.dart';
 import 'package:pathplanner/services/pplib_telemetry.dart';
 import 'package:pathplanner/services/update_checker.dart';
+import 'package:pathplanner/theme.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/widgets/error_popup.dart';
 import 'package:pathplanner/widgets/legacy_material_bridge.dart';
@@ -158,11 +159,7 @@ class _PathPlannerState extends State<PathPlanner> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'PathPlanner',
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: _teamColor,
-        brightness: Brightness.dark,
-      ),
+      theme: pathPlannerTheme(_teamColor),
       builder: legacyMaterialAppBuilder,
       home: HomePage(
         appVersion: widget.appVersion,

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:pathplanner/theme.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -25,64 +26,68 @@ class ErrorPopup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = pathPlannerTheme(_teamColor);
+    final colors = theme.colorScheme;
     return MaterialApp(
       title: 'Error',
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorSchemeSeed: _teamColor,
-      ),
+      theme: theme,
       home: Scaffold(
-        body: Center(
+        backgroundColor: colors.surfaceContainer,
+        body: Padding(
+          padding: const EdgeInsets.all(20),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Uncaught Error', style: TextStyle(fontSize: 32)),
-              const Divider(),
-              const SizedBox(height: 24),
-              SizedBox(
-                height: 40,
-                child: Center(
-                  child: Text('$error', textAlign: TextAlign.center),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline_rounded, color: colors.error),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Uncaught Error',
+                      style: theme.dialogTheme.titleTextStyle,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        '$error',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 24),
-              Builder(
-                builder: (context) {
-                  ColorScheme colorScheme = Theme.of(context).colorScheme;
-                  return ElevatedButton.icon(
-                    icon: const Icon(Icons.copy),
-                    label: const Text('Copy Stack Trace'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.surface,
-                      surfaceTintColor: colorScheme.surfaceTint,
-                      foregroundColor: colorScheme.primary,
-                    ),
-                    onPressed: () => Clipboard.setData(
-                      ClipboardData(text: stackTrace.toString()),
-                    ),
-                  );
-                },
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                icon: const Icon(Icons.copy, size: 18),
+                label: const Text('Copy Stack Trace'),
+                onPressed: () => Clipboard.setData(
+                  ClipboardData(text: stackTrace.toString()),
+                ),
               ),
-              const SizedBox(height: 8),
-              Builder(
-                builder: (context) {
-                  ColorScheme colorScheme = Theme.of(context).colorScheme;
-                  return ElevatedButton.icon(
-                    icon: const Icon(Icons.report),
-                    label: const Text('Report Issue'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.surface,
-                      surfaceTintColor: colorScheme.surfaceTint,
-                      foregroundColor: colorScheme.error,
-                    ),
-                    onPressed: () async {
-                      Uri url = Uri.parse(_reportURL);
-                      if (await canLaunchUrl(url)) {
-                        launchUrl(url);
-                      }
-                    },
-                  );
+              const SizedBox(height: 4),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Report Issue'),
+                onPressed: () async {
+                  final url = Uri.parse(_reportURL);
+                  if (await canLaunchUrl(url)) {
+                    launchUrl(url);
+                  }
                 },
               ),
             ],

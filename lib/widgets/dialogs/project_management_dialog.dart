@@ -14,18 +14,17 @@ class ProjectManagementDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return DefaultTabController(
       length: 2,
       child: AlertDialog(
-        backgroundColor: colors.surface,
-        surfaceTintColor: colors.surfaceTint,
+        titlePadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         title: const TabBar(
           tabs: [
             Tab(text: 'Events'),
             Tab(text: 'Conditions'),
           ],
         ),
+        contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
         content: SizedBox(
           width: 560,
           height: 320,
@@ -49,7 +48,7 @@ class ProjectManagementDialog extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
           ),
@@ -79,61 +78,61 @@ class _NamesTab extends StatefulWidget {
 class _NamesTabState extends State<_NamesTab> {
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final names = widget.names.where((name) => name.isNotEmpty).toList()
       ..sort();
     if (names.isEmpty) {
-      return Center(child: Text('No ${widget.label}s in Project'));
-    }
-    return ListView(
-      children: [
-        for (final name in names)
-          ListTile(
-            title: Text(name),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Rename ${widget.label.toLowerCase()}',
-                  onPressed: () => _showRenameDialog(name),
-                  icon: const Icon(Icons.edit),
-                ),
-                IconButton(
-                  tooltip: 'Remove ${widget.label.toLowerCase()}',
-                  onPressed: () => _showDeleteDialog(name),
-                  icon: Icon(
-                    Icons.delete_forever_rounded,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ],
-            ),
+      return Center(
+        child: Text(
+          'No ${widget.label}s in Project',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
-      ],
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: EdgeInsets.zero,
+      itemCount: names.length,
+      separatorBuilder: (_, _) =>
+          Divider(height: 1, color: colors.outlineVariant.withAlpha(110)),
+      itemBuilder: (context, index) {
+        final name = names[index];
+        return ListTile(
+          contentPadding: const EdgeInsets.only(left: 8, right: 4),
+          minTileHeight: 52,
+          title: Text(name, style: theme.textTheme.bodyLarge),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Rename ${widget.label.toLowerCase()}',
+                onPressed: () => _showRenameDialog(name),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+              ),
+              IconButton(
+                tooltip: 'Remove ${widget.label.toLowerCase()}',
+                onPressed: () => _showDeleteDialog(name),
+                color: colors.error,
+                icon: const Icon(Icons.delete_outline, size: 20),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
   Future<void> _showDeleteDialog(String name) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        final colorScheme = Theme.of(context).colorScheme;
-        return AlertDialog(
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
-          title: Text('Remove ${widget.label}'),
-          content: Text(widget.removeMessage(name)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Confirm'),
-            ),
-          ],
-        );
-      },
+      builder: (context) => ProjectRemovalDialog(
+        title: 'Remove ${widget.label}',
+        message: widget.removeMessage(name),
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Confirm',
+      ),
     );
 
     if (confirmed == true && mounted) {
@@ -204,20 +203,14 @@ class _RenameDialogState extends State<_RenameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return AlertDialog(
-      backgroundColor: colorScheme.surface,
-      surfaceTintColor: colorScheme.surfaceTint,
       title: Text('Rename ${widget.label}'),
       content: SizedBox(
         width: 400,
         child: TextField(
           controller: _controller,
           autofocus: true,
-          decoration: InputDecoration(
-            labelText: '${widget.label} Name',
-            border: const OutlineInputBorder(),
-          ),
+          decoration: InputDecoration(labelText: '${widget.label} Name'),
           onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
         ),
       ),
@@ -226,9 +219,49 @@ class _RenameDialogState extends State<_RenameDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
-        TextButton(
+        FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
           child: const Text('Confirm'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shared confirmation for deleting project files, folders and named actions.
+class ProjectRemovalDialog extends StatelessWidget {
+  final String title;
+  final String message;
+  final String cancelLabel;
+  final String confirmLabel;
+
+  const ProjectRemovalDialog({
+    super.key,
+    required this.title,
+    required this.message,
+    this.cancelLabel = 'CANCEL',
+    this.confirmLabel = 'DELETE',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(title),
+      scrollable: true,
+      content: SizedBox(width: 420, child: Text(message)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: colors.error,
+            foregroundColor: colors.onError,
+          ),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(confirmLabel),
         ),
       ],
     );

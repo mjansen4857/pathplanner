@@ -7,18 +7,23 @@ class InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color.fromARGB(36, 0, 0, 0),
-        borderRadius: BorderRadius.circular(4),
+        color: colors.surface.withAlpha(155),
+        borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(
-        value,
-        style: const TextStyle(
-          fontWeight: FontWeight.normal,
-          color: Colors.white,
-          fontSize: 12,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          value,
+          style: TextStyle(
+            fontWeight: FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: colors.onSurfaceVariant,
+            fontSize: 13,
+          ),
         ),
       ),
     );

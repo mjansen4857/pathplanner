@@ -1,485 +1,169 @@
 # Pathfinding
 
-PathPlannerLib now includes a set of commands that will automatically plan a path between two points while avoiding
-obstacles on the field. They can also be used to generate a path to another path, allowing you to chain together a
-generated and pre-planned path for finer control.
+Use `pathfindToPose` to drive from the robot's measured pose to a target pose. Use `pathfindThenFollowPath` to plan an approach to a saved path. The default planner, `GridPathfinder`, runs A* synchronously on the robot thread and turns the route into waypoints.
 
-A few important considerations to note before attempting to use these commands:
+Deploy `pathplanner/navgrid.json` from the [Navigation Grid editor](gui-Navigation-Grid-Editor.md) with the robot project. A missing or malformed file gives the planner an empty grid. Mark enough space around obstacles for the bumpers, since blocked cells describe where the robot's center must stay clear.
 
-* There must be a `navgrid.json` file present in your `deploy/pathplanner` directory in order for the system to know
-  where obstacles are. This file will be created automatically when opening the project in pathplanner. You can edit the
-  navgrid in the GUI, but you probably shouldn't have to.
-* You have no control of the robot's heading at the start and end points. In other words, you can't attempt to pathfind
-  to a position to the left of the robot, but have it arrive at that point while moving to the right. The shortest path
-  from A to B will be used.
-* Because of the above, this is more difficult to get great results with a differential drivetrain. It will still be
-  possible, you just need to take more care with it. For example, doing a turn in place command if your robot is not
-  facing the direction it will travel when pathfinding.
-* Even with a holonomic drive train, it's not that great at lining up with things (for example, a human player station)
-  because of the heading restriction. This is why the ability to chain paths together exists. It is recommended to
-  create a pre-planned path for doing the final line up with something, then pathfind to that path if precision is
-  required.
-* The AD* algorithm used for pathfinding does not just produce one path, it produces a few as it further refines the
-  path in the background. In some rare cases, the robot could start moving in one direction, then switch to the other
-  direction when AD* figures out that direction is more optimal.
+## Drive to a pose
 
-Compared to the normal path following commands, pathfinding commands have additional optional parameters:
+The goal is an **absolute, field-centered pose**. Supply the destination for the alliance you intend to drive on. `GridPathfinder` uses the requested heading for every pose waypoint, including detours and replans. The robot can start turning immediately and only needs to meet the heading tolerance at the destination.
 
-Goal end velocity
-: The velocity the robot should be moving at when reaching the goal position. If pathfinding to a predefined path, this
-will be automatically set based on the max velocity of that path
+Both pathfinding commands require `PathConstraints`. The examples below set the maximum linear speed to 3 m/s, angular speed to 540°/s and angular acceleration to 720°/s². The drivetrain's physical limits still apply.
 
-> **Note**
->
-> The following examples will only show the holonomic command variants. But, the LTV variant is very
-> similar and will have similar config to the normal path following command version.
->
-{style="note"}
+Create `builder` once during [drivetrain setup](pplib-Configure-a-Swerve-Drive.md). Creating the first pathfinding command loads the grid and prepares the planner. To keep this cost outside the drive loop, create your commands during robot setup or call `Pathfinding.ensureInitialized()` in Java or `pathplanner::Pathfinding::ensureInitialized()` in C++. Schedule the returned command with your command scheduler.
 
-## AdvantageKit Compatibility
+<tabs>
+<tab title="Java Commands V2">
 
-> **Warning**
->
-> If using AdvantageKit, pathfinding will not be compatible with log replay unless you use the provided AdvantageKit
-> compatible pathfinder implementation.
-> Add [this class](https://gist.github.com/mjansen4857/a8024b55eb427184dbd10ae8923bd57d) to your robot code project,
-> then
-> make the following code change in `Robot.java`:
->
-{style="warning"}
-
-```Java
-public void robotInit() {
-  // DO THIS FIRST
-  Pathfinding.setPathfinder(new LocalADStarAK());
-
-  // ... remaining robot initialization
-}
-```
-
-## Pathfind to Pose
-
-![](pathfind-to-pose.gif)
-
-<u>**Using AutoBuilder**</u>
-
-The easiest way to create a pathfinding command is by using `AutoBuilder`. See [Build an Auto](pplib-Build-an-Auto.md)
-to configure AutoBuilder.
-
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
-
-```Java
-// Since we are using a holonomic drivetrain, the rotation component of this pose
-// represents the goal holonomic rotation
-Pose2d targetPose = new Pose2d(10, 5, Rotation2d.fromDegrees(180));
-
-// Create the constraints to use while pathfinding
-PathConstraints constraints = new PathConstraints(
-        3.0, 4.0,
-        Units.degreesToRadians(540), Units.degreesToRadians(720));
-
-// Since AutoBuilder is configured, we can use it to build pathfinding commands
-Command pathfindingCommand = AutoBuilder.pathfindToPose(
-        targetPose,
-        constraints,
-        0.0, // Goal end velocity in meters/sec
-        0.0 // Rotation delay distance in meters. This is how far the robot should travel before attempting to rotate.
-);
+```java
+var builder = new PathPlannerCommands(
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    drivetrain);       // Subsystem the scheduler reserves for driving
+var goal = new Pose2d(-3.0, 1.0, Rotation2d.fromDegrees(90));
+var limits = new PathConstraints(3.0, Math.toRadians(540), Math.toRadians(720));
+var command = builder.pathfindToPose(goal, limits);
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/auto/AutoBuilder.h>
-
-using namespace pathplanner;
-
-// Since we are using a holonomic drivetrain, the rotation component of this pose
-// represents the goal holonomic rotation
-frc::Pose2d targetPose = frc::Pose2d(10_m, 5_m, frc::Rotation2d(180_deg));
-
-// Create the constraints to use while pathfinding
-PathConstraints constraints = PathConstraints(
-    3.0_mps, 4.0_mps_sq, 
-    540_deg_per_s, 720_deg_per_s_sq);
-
-// Since AutoBuilder is configured, we can use it to build pathfinding commands
-frc2::CommandPtr pathfindingCommand = AutoBuilder::pathfindToPose(
-    targetPose,
-    constraints,
-    0.0_mps, // Goal end velocity in meters/sec
-);
+```c++
+pathplanner::PathPlannerCommands builder{
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    {&drivetrain}};    // Subsystem the scheduler reserves for driving
+wpi::math::Pose2d goal{-3_m, 1_m, wpi::math::Rotation2d{90_deg}};
+pathplanner::PathConstraints limits{3_mps, 540_deg_per_s, 720_deg_per_s_sq};
+auto command = builder.pathfindToPose(goal, limits);
 ```
 
 </tab>
-<tab title="Python" group-key="python">
+<tab title="Java Commands V3">
 
-```Python
-from pathplannerlib.auto import AutoBuilder
-from pathplannerlib.path import PathConstraints
-from wpimath.geometry import Pose2d, Rotation2d
-from wpimath.units import degreesToRadians
-
-# Since we are using a holonomic drivetrain, the rotation component of this pose
-# represents the goal holonomic rotation
-targetPose = Pose2d(10, 5, Rotation2d.fromDegrees(180))
-
-# Create the constraints to use while pathfinding
-constraints = PathConstraints(
-    3.0, 4.0, 
-    degreesToRadians(540), degreesToRadians(720)
-)
-
-# Since AutoBuilder is configured, we can use it to build pathfinding commands
-pathfindingCommand = AutoBuilder.pathfindToPose(
-    targetPose,
-    constraints,
-    goal_end_vel=0.0, # Goal end velocity in meters/sec
-)
+```java
+var builder = new PathPlannerCommands(
+    swerveDriveConfig, // Config wired to your drivetrain’s odometry and module outputs
+    bindings,          // Command, condition, and event bindings for this robot
+    drivetrain);       // WPILib Mechanism shared by your driving commands
+var goal = new Pose2d(-3.0, 1.0, Rotation2d.fromDegrees(90));
+var limits = new PathConstraints(3.0, Math.toRadians(540), Math.toRadians(720));
+var command = builder.pathfindToPose(goal, limits);
 ```
 
 </tab>
 </tabs>
 
-## Pathfind Then Follow Path
+## Set motion limits and ending tolerance
 
-![](pathfind-then-follow-path.gif)
+The planner accepts moves of any length, including two positions in the same cell. The command finishes when **both** position and heading are within tolerance. The defaults are **10 cm and 2°**. A 5 cm move with unchanged heading can finish immediately. To require that move, use a tighter distance tolerance. A heading change at the same position lets the robot turn in place.
 
-<u>**Using AutoBuilder**</u>
+Pass the maximum linear speed, angular speed and angular acceleration to `PathConstraints`, in that order. Java accepts three numbers in m/s, rad/s and rad/s² or the corresponding WPILib unit types.
 
-The easiest way to create a pathfinding command is by using `AutoBuilder`. See [Build an Auto](pplib-Build-an-Auto.md)
-to configure AutoBuilder.
+These examples use a 1 cm position tolerance and a 2° heading tolerance. The same settings apply to each replan.
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+<tabs>
+<tab title="Java Commands V2 and V3">
 
-```Java
-// Load the path we want to pathfind to and follow
-PathPlannerPath path = PathPlannerPath.fromPathFile("Example Human Player Pickup");
-
-// Create the constraints to use while pathfinding. The constraints defined in the path will only be used for the path.
-PathConstraints constraints = new PathConstraints(
-        3.0, 4.0,
-        Units.degreesToRadians(540), Units.degreesToRadians(720));
-
-// Since AutoBuilder is configured, we can use it to build pathfinding commands
-Command pathfindingCommand = AutoBuilder.pathfindThenFollowPath(
-        path,
-        constraints);
+```java
+var limits = new PathConstraints(2.0, Math.PI, 2 * Math.PI);
+var tolerance = new PathPlannerPath.EndTolerance(0.01, Math.toRadians(2));
+var command = builder.pathfindToPose(goal, limits, tolerance);
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/auto/AutoBuilder.h>
-
-using namespace pathplanner;
-
-// Load the path we want to pathfind to and follow
-auto path = PathPlannerPath::fromPathFile("Example Human Player Pickup");
-
-// Create the constraints to use while pathfinding. The constraints defined in the path will only be used for the path.
-PathConstraints constraints = PathConstraints(
-    3.0_mps, 4.0_mps_sq, 
-    540_deg_per_s, 720_deg_per_s_sq);
-
-// Since AutoBuilder is configured, we can use it to build pathfinding commands
-frc2::CommandPtr pathfindingCommand = AutoBuilder::pathfindThenFollowPath(
-    path,
-    constraints,
-);
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.auto import AutoBuilder
-from pathplannerlib.path import PathPlannerPath PathConstraints
-from wpimath.units import degreesToRadians
-
-# Load the path we want to pathfind to and follow
-path = PathPlannerPath.fromPathFile('Example Human Player Pickup');
-
-# Create the constraints to use while pathfinding. The constraints defined in the path will only be used for the path.
-constraints = PathConstraints(
-    3.0, 4.0, 
-    degreesToRadians(540), degreesToRadians(720)
-)
-
-# Since AutoBuilder is configured, we can use it to build pathfinding commands
-pathfindingCommand = AutoBuilder.pathfindThenFollowPath(
-    path,
-    constraints,
-)
+```c++
+pathplanner::PathConstraints limits{2_mps, 180_deg_per_s, 360_deg_per_s_sq};
+pathplanner::EndTolerance tolerance{0.01_m, 2_deg};
+auto command = builder.pathfindToPose(goal, limits, tolerance);
 ```
 
 </tab>
 </tabs>
 
-## Custom Pathfinders
+Omit the final argument to use the default ending tolerance, as in `builder.pathfindToPose(goal, limits)`.
 
-PathPlannerLib supports the ability to use a custom pathfinder implementation for pathfinding commands. In order to do
-so, your pathfinder must implement the methods in the `Pathfinder` interface.
+## Blocked starts and goals
 
-> **Note:**
->
-> PathPlannerLib assumes that all pathfinders will use a global blue alliance field origin at all times
->
-{style="note"}
+Free endpoints keep their exact field coordinates. For a blocked endpoint, the planner selects the nearest free cell center by straight-line distance from the requested position.
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+- If the start is blocked, the selected center becomes the first waypoint. The robot must leave the blocked area to reach it.
+- If the goal is blocked, the route ends at the selected center with the requested heading. The ending tolerance applies there.
+- If no free cell exists or the selected endpoints are disconnected, the search fails. The planner never substitutes a farther, reachable cell.
 
-```Java
-public class MyPathfinder implements Pathfinder {
-  /**
-   * Get if a new path has been calculated since the last time a path was retrieved
-   *
-   * @return True if a new path is available
-   */
-  @Override
-  public boolean isNewPathAvailable() {
-    // TODO: Implement your pathfinder
-  }
+## Join an authored path
 
-  /**
-   * Get the most recently calculated path
-   *
-   * @param constraints The path constraints to use when creating the path
-   * @param goalEndState The goal end state to use when creating the path
-   * @return The PathPlannerPath created from the points calculated by the pathfinder
-   */
-  @Override
-  public PathPlannerPath getCurrentPath(PathConstraints constraints, GoalEndState goalEndState) {
-    // TODO: Implement your pathfinder
-  }
+Load the saved path and pass it to `pathfindThenFollowPath`. The required constraints and optional ending tolerance apply only to the approach, including any replans. Once the follower starts the saved path, it uses that path's waypoint limits and ending tolerances.
 
-  /**
-   * Set the start position to pathfind from
-   *
-   * @param startPosition Start position on the field. If this is within an obstacle it will be
-   *     moved to the nearest non-obstacle node.
-   */
-  @Override
-  public void setStartPosition(Translation2d startPosition) {
-    // TODO: Implement your pathfinder
-  }
+<tabs>
+<tab title="Java Commands V2 and V3">
 
-  /**
-   * Set the goal position to pathfind to
-   *
-   * @param goalPosition Goal position on the field. f this is within an obstacle it will be moved
-   *     to the nearest non-obstacle node.
-   */
-  @Override
-  public void setGoalPosition(Translation2d goalPosition) {
-    // TODO: Implement your pathfinder
-  }
-
-  /**
-   * Set the dynamic obstacles that should be avoided while pathfinding.
-   *
-   * @param obs A List of Translation2d pairs representing obstacles. Each Translation2d represents
-   *     opposite corners of a bounding box.
-   * @param currentRobotPos The current position of the robot. This is needed to change the start
-   *     position of the path to properly avoid obstacles
-   */
-  @Override
-  public void setDynamicObstacles(
-          List<Pair<Translation2d, Translation2d>> obs, Translation2d currentRobotPos) {
-    // TODO: Implement your pathfinder
-  }
-}
+```java
+var pickup = PathPlannerPath.fromPathFile("Pickup");
+var command = builder.pathfindThenFollowPath(pickup, limits, tolerance);
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/pathfinding/Pathfinder.h>
-
-class MyPathfinder : public Pathfinder {
-public:
-    /**
-     * Get if a new path has been calculated since the last time a path was retrieved
-     *
-     * @return True if a new path is available
-     */
-    bool isNewPathAvailable() override {
-        // TODO: Implement your pathfinder
-    }
-
-    /**
-     * Get the most recently calculated path
-     *
-     * @param constraints The path constraints to use when creating the path
-     * @param goalEndState The goal end state to use when creating the path
-     * @return The PathPlannerPath created from the points calculated by the pathfinder
-     */
-    PathPlannerPath getCurrentPath(PathConstraints constraints, GoalEndState goalEndState) override {
-        // TODO: Implement your pathfinder
-    }
-
-    /**
-     * Set the start position to pathfind from
-     *
-     * @param startPosition Start position on the field. If this is within an obstacle it will be
-     *     moved to the nearest non-obstacle node.
-     */
-    void setStartPosition(const Translation2d& startPosition) override {
-        // TODO: Implement your pathfinder
-    }
-
-    /**
-     * Set the goal position to pathfind to
-     *
-     * @param goalPosition Goal position on the field. f this is within an obstacle it will be moved
-     *     to the nearest non-obstacle node.
-     */
-    void setGoalPosition(const Translation2d& goalPosition) override {
-        // TODO: Implement your pathfinder
-    }
-
-    /**
-     * Set the dynamic obstacles that should be avoided while pathfinding.
-     *
-     * @param obs A List of Translation2d pairs representing obstacles. Each Translation2d represents
-     *     opposite corners of a bounding box.
-     * @param currentRobotPos The current position of the robot. This is needed to change the start
-     *     position of the path to properly avoid obstacles
-     */
-    void setDynamicObstacles(
-            const std::vector<std::pair<Translation2d, Translation2d>>& obs, const Translation2d& currentRobotPos) override {
-        // TODO: Implement your pathfinder
-    }
-}
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.pathfinders import Pathfinder
-
-class MyPathfinder(Pathfinder):
-    def isNewPathAvailable(self) -> bool:
-        """
-        Get if a new path has been calculated since the last time a path was retrieved
-
-        :return: True if a new path is available
-        """
-        raise NotImplementedError
-
-    def getCurrentPath(self, constraints: PathConstraints, goal_end_state: GoalEndState) -> Union[
-        PathPlannerPath, None]:
-        """
-        Get the most recently calculated path
-
-        :param constraints: The path constraints to use when creating the path
-        :param goal_end_state: The goal end state to use when creating the path
-        :return: The PathPlannerPath created from the points calculated by the pathfinder
-        """
-        raise NotImplementedError
-
-    def setStartPosition(self, start_position: Translation2d) -> None:
-        """
-        Set the start position to pathfind from
-
-        :param start_position: Start position on the field. If this is within an obstacle it will be moved to the nearest non-obstacle node.
-        """
-        raise NotImplementedError
-
-    def setGoalPosition(self, goal_position: Translation2d) -> None:
-        """
-        Set the goal position to pathfind to
-
-        :param goal_position: Goal position on the field. f this is within an obstacle it will be moved to the nearest non-obstacle node.
-        """
-        raise NotImplementedError
-
-    def setDynamicObstacles(self, obs: List[Tuple[Translation2d, Translation2d]],
-                            current_robot_pos: Translation2d) -> None:
-        """
-        Set the dynamic obstacles that should be avoided while pathfinding.
-
-        :param obs: A List of Translation2d pairs representing obstacles. Each Translation2d represents opposite corners of a bounding box.
-        :param current_robot_pos: The current position of the robot. This is needed to change the start position of the path to properly avoid obstacles
-        """
-        raise NotImplementedError
+```c++
+auto pickup = pathplanner::PathPlannerPath::fromPathFile("Pickup");
+auto command = builder.pathfindThenFollowPath(pickup, limits, tolerance);
 ```
 
 </tab>
 </tabs>
 
-After creating your pathfinder, you must tell PathPlannerLib to use it for pathfinding commands. This should be done at
-the beginning of your `robotInit` method, before any pathfinding commands are created.
+The command applies the drivetrain's alliance flip to the path before planning to its first waypoint. If that waypoint is blocked, the approach ends at the nearest free cell center.
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+**The follower then starts the original path even if its first waypoint is still blocked.** The robot may enter blocked cells once the authored path takes over. Its waypoints, events and tolerances control the rest of the run.
 
-```Java
-public void robotInit() {
-  // DO THIS FIRST
-  Pathfinding.setPathfinder(new MyPathfinder());
+## Update obstacles during a run
 
-  // ... remaining robot initialization
-}
+Call `setDynamicObstacles` on the robot thread with a list of rectangles and the robot's current field translation. Each rectangle uses two opposite corners in field-centered coordinates. Include bumper clearance. Each call replaces the dynamic list and preserves the fixed grid. Pass an empty list to clear all dynamic obstacles.
+
+The planner initializes automatically, including when you supply obstacles before the first command. To load the navgrid during robot setup, call `Pathfinding.ensureInitialized()` in Java or `pathplanner::Pathfinding::ensureInitialized()` in C++.
+
+These examples use the robot's latest measured pose as `currentPose`.
+
+<tabs>
+<tab title="Java Commands V2 and V3">
+
+```java
+Pathfinding.setDynamicObstacles(
+    List.of(Pair.of(new Translation2d(1, -1), new Translation2d(2, 0))),
+    currentPose.getTranslation());
 ```
+
+Import `com.pathplanner.lib.pathfinding.Pathfinding`, `java.util.List` and `org.wpilib.util.Pair`.
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/pathfinding/Pathfinding.h>
-
-using namespace pathplanner;
-
-Robot::robotInit() {
-    // DO THIS FIRST
-    Pathfinding::setPathfinder(MyPathfinder());
-
-    // ... remaining robot initialization
-}
+```c++
+pathplanner::Pathfinding::setDynamicObstacles(
+    {{{1_m, -1_m}, {2_m, 0_m}}}, currentPose.Translation());
 ```
 
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.pathfinding import Pathfinding
-
-def robotInit():
-    // DO THIS FIRST
-    Pathfinding.setPathfinder(MyPathfinder())
-
-    // ... remaining robot initialization
-```
+Include `"pathplanner/lib/pathfinding/Pathfinding.h"`.
 
 </tab>
 </tabs>
 
-## Java Warmup
+On the next command update, the planner checks the latest occupied cells against the remaining route. If the route is blocked or the goal moves to a different cell, the planner replaces the route. If the requested goal clears during the approach, the planner targets it again.
 
-> **Warning**
->
-> Due to the nature of how Java works, the first run of a pathfinding command could have a significantly higher delay
-> compared with subsequent runs.
->
-> To help alleviate this issue, you can run a warmup command in the background when code starts.
->
-> This command will not control your robot, it will simply run through a full pathfinding command to warm up the library.
->
-{style="warning"}
+When the current route is still valid and the goal is unchanged, the planner switches only if the new route saves at least one cell width (30 cm on the default grid). This avoids resetting the follower for small improvements. Identical occupancy updates do not trigger a search.
 
-```Java
-public void robotInit() {
-  // ... all other robot initialization
+## Handle a failed search
 
-  // DO THIS AFTER CONFIGURATION OF YOUR DESIRED PATHFINDER
-  PathfindingCommand.warmupCommand().schedule();
-}
-```
+If the initial search or a replan finds no route, the command stops the drivetrain and ends. It skips any preplanned continuation. Clearing the obstacle later will not restart the command. Schedule another command to try again.
+
+## Existing and custom planners
+
+The deprecated `LocalADStar` class uses the same synchronous search as `GridPathfinder`. Use `Pathfinding.setPathfinder` in Java or `pathplanner::Pathfinding::setPathfinder` in C++ to install a custom `Pathfinder`.
+
+For direct use, submit the start, goal and any obstacle updates on the robot thread. When `isNewPathAvailable()` returns true, call `getCurrentPath(constraints, heading)` once to consume the latest request. The default planner runs the search at that point.
+
+A null result after a positive availability check means no route exists. A false availability check means there is no new result to consume.

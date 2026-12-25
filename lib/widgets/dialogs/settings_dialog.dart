@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/widgets/app_settings.dart';
 import 'package:pathplanner/widgets/field_image.dart';
 import 'package:pathplanner/widgets/robot_config_settings.dart';
@@ -24,21 +24,16 @@ class SettingsDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
     return DefaultTabController(
       length: 2,
       child: AlertDialog(
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
+        insetPadding: const EdgeInsets.all(16),
+        titlePadding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+        contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
         title: const TabBar(
           tabs: [
-            Tab(
-              text: 'Robot Config',
-            ),
-            Tab(
-              text: 'App Settings',
-            ),
+            Tab(text: 'Robot Config'),
+            Tab(text: 'App Settings'),
           ],
         ),
         content: SizedBox(
@@ -63,7 +58,7 @@ class SettingsDialog extends StatelessWidget {
           ),
         ),
         actions: [
-          TextButton(
+          FilledButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
           ),

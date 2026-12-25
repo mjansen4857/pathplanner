@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:file/file.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:function_tree/function_tree.dart';
 import 'package:path/path.dart';
 import 'package:pathplanner/pathfinding/nav_grid.dart';
@@ -35,8 +35,11 @@ class _NavGridPageState extends State<NavGridPage> {
   void initState() {
     super.initState();
 
-    File gridFile =
-        widget.fs.file(join(widget.deployDirectory.path, 'navgrid.json'));
+    File gridFile = widget.fs.file(
+      join(widget.deployDirectory.path, 'navgrid.json'),
+    );
+    // Keep project file access off the UI thread.
+    // ignore: avoid_slow_async_io
     gridFile.exists().then((value) async {
       if (value) {
         String fileContent = gridFile.readAsStringSync();
@@ -52,9 +55,7 @@ class _NavGridPageState extends State<NavGridPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     return Stack(
@@ -136,11 +137,20 @@ class _NavGridPageState extends State<NavGridPage> {
         Align(
           alignment: Alignment.bottomRight,
           child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: FloatingActionButton.extended(
-              label: const Text('Edit Grid'),
-              icon: const Icon(Icons.edit),
-              onPressed: _showEditDialog,
+            padding: const EdgeInsets.all(12),
+            child: SizedBox(
+              height: 40,
+              child: FloatingActionButton.extended(
+                label: const Text('Edit Grid'),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                elevation: 2,
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                onPressed: _showEditDialog,
+              ),
             ),
           ),
         ),
@@ -158,52 +168,70 @@ class _NavGridPageState extends State<NavGridPage> {
       builder: (context) {
         ColorScheme colorScheme = Theme.of(context).colorScheme;
         return AlertDialog(
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
+          scrollable: true,
           title: const Text('Edit Grid'),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 16,
+          ),
           content: SizedBox(
-            width: 350,
+            width: 410,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: NumberTextField(
-                      initialValue: _grid.nodeSizeMeters,
-                      label: 'Node Size (M)',
-                      arrowKeyIncrement: 0.05,
-                      minValue: 0.01,
-                      controller: nodeSizeController,
-                    )),
-                  ],
+                NumberTextField(
+                  initialValue: _grid.nodeSizeMeters,
+                  label: 'Node Size (M)',
+                  arrowKeyIncrement: 0.05,
+                  minValue: 0.01,
+                  controller: nodeSizeController,
                 ),
+                const SizedBox(height: 6),
                 const Text(
-                    'Larger node size = more performance, but less accuracy'),
+                  'Larger node size = more performance, but less accuracy',
+                  style: TextStyle(fontSize: 12),
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
-                        child: NumberTextField(
-                      initialValue: _grid.fieldSize.width,
-                      label: 'Field Length (M)',
-                      minValue: 0.01,
-                      controller: fieldLengthController,
-                    )),
+                      child: NumberTextField(
+                        initialValue: _grid.fieldSize.width,
+                        label: 'Field Length (M)',
+                        minValue: 0.01,
+                        controller: fieldLengthController,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: NumberTextField(
-                      initialValue: _grid.fieldSize.height,
-                      label: 'Field Width (M)',
-                      minValue: 0.01,
-                      controller: fieldWidthController,
-                    )),
+                      child: NumberTextField(
+                        initialValue: _grid.fieldSize.height,
+                        label: 'Field Width (M)',
+                        minValue: 0.01,
+                        controller: fieldWidthController,
+                      ),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 32),
-                const Text(
-                    'Note: Changing these attributes will clear the navgrid. This cannot be undone.'),
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: colorScheme.error,
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Note: Changing these attributes will clear the navgrid. This cannot be undone.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -224,7 +252,7 @@ class _NavGridPageState extends State<NavGridPage> {
               },
               child: const Text('Restore Default'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () {
                 if (nodeSizeController.text.isNotEmpty &&
                     fieldLengthController.text.isNotEmpty &&
@@ -236,8 +264,10 @@ class _NavGridPageState extends State<NavGridPage> {
                   setState(() {
                     _grid = NavGrid.blankGrid(
                       nodeSizeMeters: nodeSize,
-                      fieldSize:
-                          Size(fieldLength.toDouble(), fieldWidth.toDouble()),
+                      fieldSize: Size(
+                        fieldLength.toDouble(),
+                        fieldWidth.toDouble(),
+                      ),
                     );
                   });
                   _saveNavGrid();
@@ -253,17 +283,29 @@ class _NavGridPageState extends State<NavGridPage> {
   }
 
   double _xPixelsToMeters(double pixels) {
-    return (((pixels - 48) / _NavigationPainter.scale) /
-            widget.fieldImage.pixelsPerMeter) -
-        widget.fieldImage.marginMeters;
+    return PathPainterUtil.xPixelsToMeters(
+          pixels - 48,
+          _NavigationPainter.scale,
+          widget.fieldImage,
+        ) +
+        _gridWidthMeters / 2;
   }
 
   double _yPixelsToMeters(double pixels) {
-    return ((widget.fieldImage.defaultSize.height -
-                ((pixels - 48) / _NavigationPainter.scale)) /
-            widget.fieldImage.pixelsPerMeter) -
-        widget.fieldImage.marginMeters;
+    return PathPainterUtil.yPixelsToMeters(
+          pixels - 48,
+          _NavigationPainter.scale,
+          widget.fieldImage,
+        ) +
+        _gridHeightMeters / 2;
   }
+
+  double get _gridWidthMeters =>
+      (_grid.grid.isEmpty ? 0 : _grid.grid.first.length) *
+      _grid.nodeSizeMeters.toDouble();
+
+  double get _gridHeightMeters =>
+      _grid.grid.length * _grid.nodeSizeMeters.toDouble();
 
   void _saveNavGrid() {
     widget.fs
@@ -289,11 +331,14 @@ class _NavigationPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     scale = size.width / fieldImage.defaultSize.width;
+    final gridWidthMeters =
+        (grid.isEmpty ? 0 : grid.first.length) * nodeSizeMeters;
+    final gridHeightMeters = grid.length * nodeSizeMeters;
 
     var outlinePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..color = Colors.grey[600]!
-      ..strokeWidth = 1;
+      ..color = Colors.white.withAlpha(68)
+      ..strokeWidth = 0.75;
     var fillPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = Colors.red.withAlpha(100);
@@ -301,14 +346,21 @@ class _NavigationPainter extends CustomPainter {
     for (int row = 0; row < grid.length; row++) {
       for (int col = 0; col < grid[row].length; col++) {
         Offset tl = PathPainterUtil.pointToPixelOffset(
-            Translation2d(col * nodeSizeMeters, row * nodeSizeMeters),
-            scale,
-            fieldImage);
+          Translation2d(
+            col * nodeSizeMeters - gridWidthMeters / 2,
+            row * nodeSizeMeters - gridHeightMeters / 2,
+          ),
+          scale,
+          fieldImage,
+        );
         Offset br = PathPainterUtil.pointToPixelOffset(
-            Translation2d(
-                (col + 1) * nodeSizeMeters, (row + 1) * nodeSizeMeters),
-            scale,
-            fieldImage);
+          Translation2d(
+            (col + 1) * nodeSizeMeters - gridWidthMeters / 2,
+            (row + 1) * nodeSizeMeters - gridHeightMeters / 2,
+          ),
+          scale,
+          fieldImage,
+        );
 
         if (grid[row][col]) {
           canvas.drawRect(Rect.fromPoints(tl, br), fillPaint);

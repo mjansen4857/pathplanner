@@ -1,14 +1,13 @@
-# Navigation Menu
+# Navigation menu
 
-The navigation menu is used to switch between the different pages in PathPlanner, and to open the settings menu and
-switch projects. The navigation menu can be opened via the hamburger menu in the top left of the app.
+Open the menu in the upper left of the main window. If you are editing a path or auto, use the back arrow to return to the project browser first.
 
-There are currently three pages that can be switched between:
+| Destination | Use it to |
+| --- | --- |
+| [Project Browser](gui-Project-Browser.md) | Create, open and organize the paths and autos in your robot project. |
+| [Telemetry](gui-Telemetry.md) | Watch the active path segment, poses and velocities from a robot or simulator. |
+| [Navigation Grid](gui-Navigation-Grid-Editor.md) | Mark field obstacles for the robot's pathfinder. |
 
-* [Project Browser](gui-Project-Browser.md)
-* [Telemetry](gui-Telemetry.md)
-* [Navigation Grid](gui-Navigation-Grid-Editor.md)
+The menu header shows the active project name and app version. To switch projects, click **Open Project** in the header and select another robot project's root folder.
 
-You can change robot code projects by clicking the "Switch Project" button at the top of the navigation menu.
-
-The [Settings](gui-Settings.md) menu can be opened via the "Settings" button at the bottom of the navigation menu.
+At the bottom of the menu, **Docs** opens the documentation. **Settings** opens the robot configuration and app preferences. See [GUI settings](gui-Settings.md).

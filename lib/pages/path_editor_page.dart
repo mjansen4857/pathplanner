@@ -1,6 +1,5 @@
-import 'package:flutter/material.dart';
-import 'package:pathplanner/path/pathplanner_path.dart';
-import 'package:pathplanner/services/pplib_telemetry.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pathplanner/path/path.dart' as path_model;
 import 'package:pathplanner/widgets/conditional_widget.dart';
 import 'package:pathplanner/widgets/custom_appbar.dart';
 import 'package:pathplanner/widgets/editor/split_path_editor.dart';
@@ -12,14 +11,11 @@ import 'package:undo/undo.dart';
 
 class PathEditorPage extends StatefulWidget {
   final SharedPreferences prefs;
-  final PathPlannerPath path;
+  final path_model.Path path;
   final FieldImage fieldImage;
   final ValueChanged<String> onRenamed;
   final ChangeStack undoStack;
   final bool shortcuts;
-  final PPLibTelemetry? telemetry;
-  final bool hotReload;
-  final bool simulatePath;
   final VoidCallback? onPathChanged;
 
   const PathEditorPage({
@@ -30,9 +26,6 @@ class PathEditorPage extends StatefulWidget {
     required this.onRenamed,
     required this.undoStack,
     this.shortcuts = true,
-    this.telemetry,
-    this.hotReload = false,
-    this.simulatePath = false,
     this.onPathChanged,
   });
 
@@ -43,16 +36,12 @@ class PathEditorPage extends StatefulWidget {
 class _PathEditorPageState extends State<PathEditorPage> {
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
-    final editorWidget = SplitPathEditor(
+    final colorScheme = Theme.of(context).colorScheme;
+    final editor = SplitPathEditor(
       prefs: widget.prefs,
       path: widget.path,
       fieldImage: widget.fieldImage,
       undoStack: widget.undoStack,
-      telemetry: widget.telemetry,
-      hotReload: widget.hotReload,
-      simulate: widget.simulatePath,
       onPathChanged: widget.onPathChanged,
     );
 
@@ -65,8 +54,8 @@ class _PathEditorPageState extends State<PathEditorPage> {
             fontWeight: FontWeight.w500,
             color: colorScheme.onSurface,
           ),
-          onRename: (value) {
-            widget.onRenamed.call(value);
+          onRename: (name) {
+            widget.onRenamed(name);
             setState(() {});
           },
         ),
@@ -85,10 +74,10 @@ class _PathEditorPageState extends State<PathEditorPage> {
           child: KeyBoardShortcuts(
             keysToPress: shortCut(BasicShortCuts.redo),
             onKeysPressed: widget.undoStack.redo,
-            child: editorWidget,
+            child: editor,
           ),
         ),
-        falseChild: editorWidget,
+        falseChild: editor,
       ),
     );
   }

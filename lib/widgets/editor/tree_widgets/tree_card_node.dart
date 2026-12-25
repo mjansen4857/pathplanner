@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TreeCardNode extends StatelessWidget {
   final Widget title;
@@ -37,15 +37,21 @@ class TreeCardNode extends StatelessWidget {
       child: Card(
         clipBehavior: Clip.antiAlias,
         elevation: elevation,
-        color: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
+        color: colorScheme.surfaceContainer,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: BorderSide(color: colorScheme.outlineVariant.withAlpha(160)),
+        ),
         child: MouseRegion(
           onEnter: (event) => onHoverStart?.call(),
           onExit: (event) => onHoverEnd?.call(),
           child: ExpansionTile(
+            dense: true,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
             title: Row(
               children: [
-                if (leading != null) leading!,
+                ?leading,
                 if (leading != null) const SizedBox(width: 8),
                 Expanded(child: title),
               ],

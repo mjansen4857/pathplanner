@@ -1,250 +1,48 @@
-# Triggers
+# Bind event triggers
 
-> **Warning**
->
-> Due to the nature of Triggers, if you bind a command to an Event Trigger that shares requirements with commands in the
-> auto command group, the auto command group will be interrupted when the Event Trigger is triggered.
->
-{style="warning"}
+A named event exposes a Boolean trigger. A path waypoint holds its trigger true while the follower targets it. Path branch markers and auto events produce a pulse. During robot setup, create a bindings object, register your event handlers on it, and pass it to your [command builder](pplib-Configure-a-Swerve-Drive.md). The `Pickup` example path emits `Halfway` at the midpoint of a branch.
 
-## Event Triggers
+The message command needs no drivetrain requirement, so it can run during the path.
 
-Event Triggers are used to bind commands to triggers that are tied to event markers. This not only functions as an
-alternative to using [](pplib-Named-Commands.md), but allows for more functionality such as:
+<tabs>
+<tab title="Java Commands V2">
 
-* Binding different commands to the start/end of a zoned event
-* Binding a command to only run while the robot is within a zoned event
-* Combine event triggers to run different commands within overlapping zones
-* Combine event triggers with other triggers for different functionality depending on outside factors
-
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
-
-```Java
-public class RobotContainer() {
-    public RobotContainer() {
-        // Subsystem initialization
-        swerve = new Swerve();
-        exampleSubsystem = new ExampleSubsystem();
-
-        new EventTrigger("run intake").whileTrue(Commands.print("running intake"));
-        new EventTrigger("shoot note").and(new Trigger(exampleSubsystem::someCondition)).onTrue(Commands.print("shoot note");
-
-        // Do all other initialization
-        configureButtonBindings();
-
-        // ...
-    }
-}
+```java
+var bindings = new AutoBindings();
+bindings.event("Halfway").onTrue(Commands.print("Halfway to pickup"));
 ```
 
 </tab>
-<tab title="C++" group-key="cpp">
+<tab title="C++ Commands V2">
 
-```C++
-#include <pathplanner/lib/events/EventTrigger.h>
-
-using namespace pathplanner;
-
-RobotContainer::RobotContainer() : m_swerve(), m_exampleSubsystem() {
-    EventTrigger("run intake").WhileTrue(frc2::cmd::Print("running intake"));
-    EventTrigger("shoot note").And(frc2::Trigger([this]() { return m_exampleSubsystem.someCondition(); })).OnTrue(frc2::cmd::Print("shoot note");
-
-    // Do all other initialization
-    configureButtonBindings();
-    
-    // ...
-}
+```c++
+pathplanner::AutoBindings bindings;
+bindings.event("Halfway").OnTrue(wpi::cmd::Print("Halfway to pickup"));
 ```
 
 </tab>
-<tab title="Python" group-key="python">
+<tab title="Java Commands V3">
 
-```Python
-from pathplannerlib.events import EventTrigger
-
-class RobotContainer:
-    def __init__(self):
-        # Subsystem initialization
-        self.swerve = Swerve()
-        self.exampleSubsystem = ExampleSubsystem()
-
-        EventTrigger('run intake').whileTrue(cmd.print('running intake'))
-        EventTrigger('shoot note').and(Trigger(self.exampleSubsystem.someCondition)).onTrue(cmd.print('shoot note')
-
-        # Do all other initialization
-        self.configureButtonBindings()
-    
-        # ...
+```java
+var bindings = new AutoBindings();
+bindings.event("Halfway").onTrue(Command.noRequirements(
+    co -> System.out.println("Halfway to pickup")).named("Pickup progress"));
 ```
 
 </tab>
 </tabs>
 
-## Point Towards Zone Triggers
+## When an event fires
 
-Point Towards Zone triggers allow you to bind commands to a trigger controlled by the robot entering or leaving a point
-towards zone. These triggers use the name of the point towards zone in the GUI to differentiate between zones.
+| Event location | Trigger behavior |
+| --- | --- |
+| Path waypoint | True from target selection (including the root at startup) until the target changes or the path finishes or is interrupted. |
+| Path branch | Once when the robot reaches the assigned fraction of that selected segment, measured by remaining straight-line distance to its destination. A marker at 0.5 fires when at most half the segment length remains. |
+| Auto node | When the auto enters the node. |
+| Auto branch | When the auto takes the branch, before the destination node's events. |
 
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
+Use `onTrue` (C++ `OnTrue`) to start a command when a waypoint becomes the target. Use `whileTrue` (C++ `WhileTrue`) to cancel a still-running command when targeting ends. If consecutive waypoints share the same event name, its trigger stays true across the handoff.
 
-```Java
-public class RobotContainer() {
-    public RobotContainer() {
-        // Subsystem initialization
-        swerve = new Swerve();
-        exampleSubsystem = new ExampleSubsystem();
+A path can hand off to the next waypoint before reaching a late branch marker. A zero-length branch has no fractional event positions. For an action that must run whenever a waypoint becomes the target, assign the event to the waypoint.
 
-        new PointTowardsZoneTrigger("Speaker").whileTrue(Commands.print("aiming at speaker"));
-        
-        // Do all other initialization
-        configureButtonBindings();
-
-        // ...
-    }
-}
-```
-
-</tab>
-<tab title="C++" group-key="cpp">
-
-```C++
-#include <pathplanner/lib/events/PointTowardsZoneTrigger.h>
-
-using namespace pathplanner;
-
-RobotContainer::RobotContainer() : m_swerve(), m_exampleSubsystem() {
-    PointTowardsZoneTrigger("Speaker").WhileTrue(frc2::cmd::Print("aiming at speaker"));
-    
-    // Do all other initialization
-    configureButtonBindings();
-    
-    // ...
-}
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.events import PointTowardsZoneTrigger
-
-class RobotContainer:
-    def __init__(self):
-        # Subsystem initialization
-        self.swerve = Swerve()
-        self.exampleSubsystem = ExampleSubsystem()
-
-        PointTowardsZoneTrigger('Speaker').whileTrue(cmd.print('aiming at speaker'))
-        
-        # Do all other initialization
-        self.configureButtonBindings()
-    
-        # ...
-```
-
-</tab>
-</tabs>
-
-## PathPlannerAuto Triggers
-
-The PathPlannerAuto command includes a variety of methods to create triggers that are polled by the auto they were
-created with. This means that each trigger will only be polled if its associated auto is actually running. Furthermore,
-this allows for customization of EventTriggers and PointTowardsZoneTriggers on a per-auto basis.
-
-<tabs group="pplib-language">
-<tab title="Java" group-key="java">
-
-```Java
-public class RobotContainer() {
-    public RobotContainer() {
-        // Subsystem initialization
-        swerve = new Swerve();
-        exampleSubsystem = new ExampleSubsystem();
-        
-        autoCommand = new PathPlannerAuto("Example Auto");
-        // PathPlannerAuto can also be created with a custom command
-        // autoCommand = new PathPlannerAuto(new CustomAutoCommand());
-
-        // Bind to different auto triggers
-        autoCommand.isRunning().onTrue(Commands.print("Example Auto started"));
-        autoCommand.timeElapsed(5).onTrue(Commands.print("5 seconds passed"));
-        autoCommand.timeRange(6, 8).whileTrue(Commands.print("between 6 and 8 seconds"));
-        autoCommand.event("Example Event Marker").onTrue(Commands.print("passed example event marker"));
-        autoCommand.pointTowardsZone("Speaker").onTrue(Commands.print("aiming at speaker"));
-        autoCommand.activePath("Example Path").onTrue(Commands.print("started following Example Path"));
-        autoCommand.nearFieldPosition(new Translation2d(2, 2), 0.5).whileTrue(Commands.print("within 0.5m of (2, 2)"));
-        autoCommand.inFieldArea(new Translation2d(2, 2), new Translation2d(4, 4)).whileTrue(Commands.print("in area of (2, 2) - (4, 4)"));
-        
-        // Do all other initialization
-        configureButtonBindings();
-
-        // ...
-    }
-}
-```
-
-</tab>
-<tab title="C++" group-key="cpp">
-
-```C++
-#include <pathplanner/lib/commands/PathPlannerAuto.h>
-
-using namespace pathplanner;
-
-RobotContainer::RobotContainer() : m_swerve(), m_exampleSubsystem() {
-    m_autoCommand = PathPlannerAuto("Example Auto");
-    // PathPlannerAuto can also be created with a custom command
-    // m_autoCommand = PathPlannerAuto(CustomAutoCommand());
-
-    // Bind to different auto triggers
-    m_autoCommand.isRunning().OnTrue(frc2::cmd::Print("Example Auto started"));
-    m_autoCommand.timeElapsed(5).OnTrue(frc2::cmd::Print("5 seconds passed"));
-    m_autoCommand.timeRange(6, 8).WhileTrue(frc2::cmd::Print("between 6 and 8 seconds"));
-    m_autoCommand.event("Example Event Marker").OnTrue(frc2::cmd::Print("passed example event marker"));
-    m_autoCommand.pointTowardsZone("Speaker").OnTrue(frc2::cmd::Print("aiming at speaker"));
-    m_autoCommand.activePath("Example Path").OnTrue(frc2::cmd::Print("started following Example Path"));
-    m_autoCommand.nearFieldPosition(Translation2d(2, 2), 0.5).WhileTrue(frc2::cmd::Print("within 0.5m of (2, 2)"));
-    m_autoCommand.inFieldArea(Translation2d(2, 2), Translation2d(4, 4)).WhileTrue(frc2::cmd::Print("in area of (2, 2) - (4, 4)"));
-    
-    // Do all other initialization
-    configureButtonBindings();
-    
-    // ...
-}
-```
-
-</tab>
-<tab title="Python" group-key="python">
-
-```Python
-from pathplannerlib.auto import PathPlannerAuto
-import commands2.cmd as cmd
-
-class RobotContainer:
-    def __init__(self):
-        # Subsystem initialization
-        self.swerve = Swerve()
-        self.exampleSubsystem = ExampleSubsystem()
-
-        self.autoCommand = PathPlannerAuto("Example Auto")
-
-        // Bind to different auto triggers
-        self.autoCommand.isRunning().onTrue(cmd.print_("Example Auto started"));
-        self.autoCommand.timeElapsed(5).onTrue(cmd.print_("5 seconds passed"));
-        self.autoCommand.timeRange(6, 8).whileTrue(cmd.print_("between 6 and 8 seconds"));
-        self.autoCommand.event("Example Event Marker").onTrue(cmd.print_("passed example event marker"));
-        self.autoCommand.pointTowardsZone("Speaker").onTrue(cmd.print_("aiming at speaker"));
-        self.autoCommand.activePath("Example Path").onTrue(cmd.print_("started following Example Path"));
-        self.autoCommand.nearFieldPosition(Translation2d(2, 2), 0.5).whileTrue(cmd.print_("within 0.5m of (2, 2)"));
-        self.autoCommand.inFieldArea(Translation2d(2, 2), Translation2d(4, 4)).whileTrue(cmd.print_("in area of (2, 2) - (4, 4)"));
-        
-        # Do all other initialization
-        self.configureButtonBindings()
-    
-        # ...
-```
-
-</tab>
-</tabs>
+A trigger schedules its command under normal WPILib requirement rules. A command that needs a subsystem already held by the auto or path can interrupt the routine. To make the auto wait for a command to finish, add an [external command node](pplib-Named-Commands.md) and a **Finished** branch.

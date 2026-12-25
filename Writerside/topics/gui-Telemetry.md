@@ -1,14 +1,22 @@
 # Telemetry
 
-![](telemetry.png)
+Open **Telemetry** from the navigation menu to see what the path follower is targeting while your robot code runs.
 
-The telemetry page shows real time data from PathPlannerLib path following commands when connected to the robot for use
-in debugging or fine-tuning.
+## Connect to a robot or simulator
 
-The field preview at the top of the page will show the path currently being followed, the target robot pose in grey, and
-the actual robot pose in white.
+- For a robot, set the **roboRIO IP** in **Settings → App Settings**, connect the computer to the robot network, and select **Robot** on the telemetry page.
+- For simulation, run the robot project in WPILib simulation on the same computer and select **Simulator**. The GUI connects to `127.0.0.1`.
 
-At the bottom of the page are three graphs representing the target and actual velocity, target and actual angular
-velocity, and the path following inaccuracy. The Y axis range of each graph is currently fixed and does not support a
-dynamic range at this time. The velocity graph Y axis ranges from 0 to 4 meters/second, the angular velocity graph Y
-axis ranges from -2pi to 2pi radians/second. The path inaccuracy graph Y axis ranges from 0 to 1 meter.
+While connecting, the page displays the server address it is trying to reach. Once connected, run a path or auto to populate the view. The robot library's competition mode disables these NetworkTables updates. See [Robot telemetry](pplib-Telemetry.md).
+
+## Read the field and graphs
+
+The field shows the **active path segment** and two robot outlines. The outline in the theme color shows the measured pose. The gray outline shows the follower's current target pose. As the follower selects a new branch, the segment and target move to the next waypoint.
+
+| Graph | What it shows |
+| --- | --- |
+| Robot Velocity | Measured and commanded translation speed in meters per second. |
+| Angular Velocity | Measured and commanded angular velocity in radians per second. |
+| Path Following Error | **XY Error** is the distance in meters from the measured pose to the target. **Theta Error** is the absolute heading difference in radians. |
+
+A jump in XY error when the follower selects a distant waypoint reflects the distance to the new target. Use the field overlay to tell when the target changed.

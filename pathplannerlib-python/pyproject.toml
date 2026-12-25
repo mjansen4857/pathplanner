@@ -27,3 +27,6 @@ requires-python = ">=3.8"
 
 [project.urls]
 Homepage = "https://github.com/mjansen4857/pathplanner"
+
+[tool.setuptools.packages.find]
+include = ["pathplannerlib", "pathplannerlib.*"]

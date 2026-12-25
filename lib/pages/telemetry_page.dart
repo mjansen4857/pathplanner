@@ -4,7 +4,7 @@ import 'dart:math';
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:pathplanner/robot_features/feature.dart';
 import 'package:pathplanner/services/pplib_telemetry.dart';
@@ -57,12 +57,12 @@ class _TelemetryPageState extends State<TelemetryPage> {
     _robotSize = Size(width, length);
 
     _bumperOffset = Translation2d(
-        widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ??
-            Defaults.bumperOffsetX,
-        widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ??
-            Defaults.bumperOffsetY);
+      widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ?? Defaults.bumperOffsetX,
+      widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ?? Defaults.bumperOffsetY,
+    );
 
-    _useSim = widget.prefs.getBool(PrefsKeys.telemetryUseSim) ??
+    _useSim =
+        widget.prefs.getBool(PrefsKeys.telemetryUseSim) ??
         Defaults.telemetryUseSim;
 
     for (String featureJson
@@ -126,8 +126,9 @@ class _TelemetryPageState extends State<TelemetryPage> {
   void _calcError() {
     if (_gotCurrentPose && _gotTargetPose) {
       setState(() {
-        num xyError =
-            _currentPose!.translation.getDistance(_targetPose!.translation);
+        num xyError = _currentPose!.translation.getDistance(
+          _targetPose!.translation,
+        );
         num thetaError =
             (_currentPose!.rotation - _targetPose!.rotation).radians;
 
@@ -147,241 +148,257 @@ class _TelemetryPageState extends State<TelemetryPage> {
     }
   }
 
-  Widget _buildConnectionTip(String text) {
+  double get _chooserWidth =>
+      232 * max(1.0, MediaQuery.textScalerOf(context).scale(14) / 14);
+
+  Widget _buildConnectionTip(IconData icon, String text) {
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_outline, size: 20, color: Colors.grey[600]),
-          const SizedBox(width: 8),
-          Text(text, style: TextStyle(fontSize: 14, color: Colors.grey[600])),
+          Icon(icon, size: 18, color: colors.onSurfaceVariant),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (!_connected) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator()
-                .animate(onPlay: (controller) => controller.repeat())
-                .rotate(duration: 1.5.seconds, curve: Curves.easeInOut),
-            const SizedBox(height: 24),
-            if (_useSim) ...[
-              const Text(
-                'Attempting to connect to simulator...',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Please ensure that:',
-                style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey[600],
-                    fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              _buildConnectionTip('The simulator is running'),
-            ],
-            if (!_useSim) ...[
-              const Text(
-                'Attempting to connect to robot...',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Please ensure that:',
-                style: TextStyle(
-                    fontSize: 16,
-                    color: Colors.grey[600],
-                    fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              _buildConnectionTip('The robot is powered on'),
-              _buildConnectionTip('You are connected to the robot\'s network'),
-              _buildConnectionTip('The robot code is running'),
-            ],
-            const SizedBox(height: 16),
-            Text(
-              'Current Server Address: ${widget.telemetry.getServerAddress()}',
-              style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-            ),
-            const SizedBox(height: 8),
-            _buildSimChooser(),
-          ],
-        ).animate().fadeIn(duration: 500.ms, curve: Curves.easeInOut),
-      );
-    }
-
-    return Column(
-      children: [
-        Expanded(
-          flex: 7,
-          child: Stack(
+  Widget _buildConnectionStatus() {
+    final colors = Theme.of(context).colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Container(
+          width: 410,
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 10),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant.withAlpha(165)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisSize: MainAxisSize.max,
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  InteractiveViewer(
-                    clipBehavior: Clip.none,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Stack(
-                        children: [
-                          widget.fieldImage.getWidget(),
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: TelemetryPainter(
-                                fieldImage: widget.fieldImage,
-                                robotSize: _robotSize,
-                                bumperOffset: _bumperOffset,
-                                currentPose: _currentPose,
-                                targetPose: _targetPose,
-                                currentPath: _currentPath,
-                                colorScheme: Theme.of(context).colorScheme,
-                                robotFeatures: _robotFeatures,
-                              ),
-                            ),
-                          ),
-                        ],
+                  const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _useSim
+                          ? 'Attempting to connect to simulator...'
+                          : 'Attempting to connect to robot...',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
               ),
-              Align(
-                alignment: Alignment.bottomLeft,
-                child: _buildSimChooser(),
+              const SizedBox(height: 16),
+              const Text(
+                'Please ensure that:',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
               ),
+              const SizedBox(height: 4),
+              if (_useSim)
+                _buildConnectionTip(
+                  Icons.computer_rounded,
+                  'The simulator is running',
+                )
+              else ...[
+                _buildConnectionTip(
+                  Icons.power_settings_new_rounded,
+                  'The robot is powered on',
+                ),
+                _buildConnectionTip(
+                  Icons.wifi_rounded,
+                  "You are connected to the robot's network",
+                ),
+                _buildConnectionTip(
+                  Icons.code_rounded,
+                  'The robot code is running',
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                'Current Server Address: ${widget.telemetry.getServerAddress()}',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: colors.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Center(child: _buildSimChooser()),
             ],
+          ),
+        ),
+      ),
+    ).animate().fadeIn(duration: 250.ms, curve: Curves.easeInOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_connected) return _buildConnectionStatus();
+
+    // Keep actual and commanded values consistent across both velocity plots.
+    const actual = Color(0xFF67DAC1);
+    const commanded = Color(0xFFFFC47C);
+    const xyError = Color(0xFFFF9393);
+    const thetaError = Color(0xFF82C8F9);
+    return Column(
+      children: [
+        Expanded(
+          flex: 7,
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              // Leave room below the field if the chooser won't fit beside it.
+              final aspectRatio = widget.fieldImage.defaultSize.aspectRatio;
+              final fieldWidth = (bounds.maxHeight - 32) * aspectRatio;
+              final spaceBeside = (bounds.maxWidth - fieldWidth) / 2;
+              return Stack(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: spaceBeside < _chooserWidth + 16 ? 48 : 0,
+                    ),
+                    child: Center(
+                      child: InteractiveViewer(
+                        clipBehavior: Clip.none,
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Stack(
+                            children: [
+                              widget.fieldImage.getWidget(),
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: TelemetryPainter(
+                                    fieldImage: widget.fieldImage,
+                                    robotSize: _robotSize,
+                                    bumperOffset: _bumperOffset,
+                                    currentPose: _currentPose,
+                                    targetPose: _targetPose,
+                                    currentPath: _currentPath,
+                                    colorScheme: Theme.of(context).colorScheme,
+                                    robotFeatures: _robotFeatures,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomLeft,
+                    child: _buildSimChooser(),
+                  ),
+                ],
+              );
+            },
           ),
         ).animate().fade(duration: 300.ms, curve: Curves.easeInOut),
         Expanded(
           flex: 4,
           child: Row(
-            children: [
-              _buildGraph(
-                title: 'Robot Velocity',
-                legend: _buildLegend(Colors.green, Colors.deepPurple),
-                data: _buildData(
-                  maxY: 6.0,
-                  horizontalInterval: 1.5,
-                  spots: [
-                    [
-                      for (int i = 0; i < _velData.length; i++)
-                        FlSpot(i * 0.033, _velData[i][1].toDouble()),
-                    ],
-                    [
-                      for (int i = 0; i < _velData.length; i++)
-                        FlSpot(i * 0.033, _velData[i][0].toDouble()),
-                    ],
-                  ],
-                  lineGradients: const [
-                    LinearGradient(
-                      colors: [
-                        Colors.deepPurple,
-                        Colors.deepPurpleAccent,
-                      ],
-                    ),
-                    LinearGradient(
-                      colors: [
-                        Colors.green,
-                        Colors.greenAccent,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              _buildGraph(
-                title: 'Angular Velocity',
-                legend: _buildLegend(Colors.orange, Colors.blue),
-                data: _buildData(
-                  minY: -2 * pi,
-                  maxY: 2 * pi,
-                  horizontalInterval: pi,
-                  spots: [
-                    [
-                      for (int i = 0; i < _velData.length; i++)
-                        FlSpot(i * 0.033, _velData[i][3].toDouble()),
-                    ],
-                    [
-                      for (int i = 0; i < _velData.length; i++)
-                        FlSpot(i * 0.033, _velData[i][2].toDouble()),
-                    ],
-                  ],
-                  lineGradients: const [
-                    LinearGradient(
-                      colors: [
-                        Colors.blue,
-                        Colors.blueAccent,
-                      ],
-                    ),
-                    LinearGradient(
-                      colors: [
-                        Colors.orange,
-                        Colors.orangeAccent,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              _buildGraph(
-                title: 'Path Following Error',
-                legend: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withAlpha(150),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildLegendItem('XY Error', Colors.red),
-                      const SizedBox(width: 8),
-                      _buildLegendItem('Theta Error', Colors.cyan),
-                    ],
-                  ),
-                ),
-                data: _buildData(
-                  maxY: 1.0,
-                  horizontalInterval: 0.25,
-                  spots: [
-                    [
-                      for (int i = 0; i < _xyErrorData.length; i++)
-                        FlSpot(i * 0.033, _xyErrorData.elementAt(i).toDouble()),
-                    ],
-                    [
-                      for (int i = 0; i < _thetaErrorData.length; i++)
-                        FlSpot(
-                            i * 0.033, _thetaErrorData.elementAt(i).toDouble()),
-                    ],
-                  ],
-                  lineGradients: const [
-                    LinearGradient(
-                      colors: [
-                        Colors.red,
-                        Colors.redAccent,
-                      ],
-                    ),
-                    LinearGradient(
-                      colors: [
-                        Colors.cyan,
-                        Colors.cyanAccent,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ]
-                .animate(interval: 100.ms)
-                .fade(duration: 300.ms, curve: Curves.easeInOut)
-                .slide(begin: const Offset(0, 0.3)),
+            children:
+                [
+                      _buildGraph(
+                        title: 'Robot Velocity',
+                        legend: _buildLegend(
+                          'Actual',
+                          actual,
+                          'Commanded',
+                          commanded,
+                        ),
+                        data: _buildData(
+                          maxY: 6.0,
+                          horizontalInterval: 1.5,
+                          spots: [
+                            [
+                              for (int i = 0; i < _velData.length; i++)
+                                FlSpot(i * 0.033, _velData[i][1].toDouble()),
+                            ],
+                            [
+                              for (int i = 0; i < _velData.length; i++)
+                                FlSpot(i * 0.033, _velData[i][0].toDouble()),
+                            ],
+                          ],
+                          lineColors: const [commanded, actual],
+                        ),
+                      ),
+                      _buildGraph(
+                        title: 'Angular Velocity',
+                        legend: _buildLegend(
+                          'Actual',
+                          actual,
+                          'Commanded',
+                          commanded,
+                        ),
+                        data: _buildData(
+                          minY: -2 * pi,
+                          maxY: 2 * pi,
+                          horizontalInterval: pi,
+                          spots: [
+                            [
+                              for (int i = 0; i < _velData.length; i++)
+                                FlSpot(i * 0.033, _velData[i][3].toDouble()),
+                            ],
+                            [
+                              for (int i = 0; i < _velData.length; i++)
+                                FlSpot(i * 0.033, _velData[i][2].toDouble()),
+                            ],
+                          ],
+                          lineColors: const [commanded, actual],
+                        ),
+                      ),
+                      _buildGraph(
+                        title: 'Path Following Error',
+                        legend: _buildLegend(
+                          'XY Error',
+                          xyError,
+                          'Theta Error',
+                          thetaError,
+                        ),
+                        data: _buildData(
+                          maxY: 1.0,
+                          horizontalInterval: 0.25,
+                          spots: [
+                            [
+                              for (int i = 0; i < _xyErrorData.length; i++)
+                                FlSpot(
+                                  i * 0.033,
+                                  _xyErrorData.elementAt(i).toDouble(),
+                                ),
+                            ],
+                            [
+                              for (int i = 0; i < _thetaErrorData.length; i++)
+                                FlSpot(
+                                  i * 0.033,
+                                  _thetaErrorData.elementAt(i).toDouble(),
+                                ),
+                            ],
+                          ],
+                          lineColors: const [xyError, thetaError],
+                        ),
+                      ),
+                    ]
+                    .animate(interval: 100.ms)
+                    .fade(duration: 300.ms, curve: Curves.easeInOut)
+                    .slide(begin: const Offset(0, 0.3)),
           ),
         ),
       ],
@@ -391,32 +408,31 @@ class _TelemetryPageState extends State<TelemetryPage> {
   Widget _buildSimChooser() {
     return Padding(
       padding: const EdgeInsets.all(8.0),
-      child: SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(
-            value: true,
-            label: Text('Simulator'),
-          ),
-          ButtonSegment(
-            value: false,
-            label: Text('Robot'),
-          ),
-        ],
-        selected: {_useSim},
-        onSelectionChanged: (val) {
-          setState(() {
-            _useSim = val.first;
-            widget.prefs.setBool(PrefsKeys.telemetryUseSim, _useSim);
-          });
+      child: SizedBox(
+        width: _chooserWidth,
+        child: SegmentedButton<bool>(
+          expandedInsets: EdgeInsets.zero,
+          segments: const [
+            ButtonSegment(value: true, label: Text('Simulator')),
+            ButtonSegment(value: false, label: Text('Robot')),
+          ],
+          selected: {_useSim},
+          onSelectionChanged: (val) {
+            setState(() {
+              _useSim = val.first;
+              widget.prefs.setBool(PrefsKeys.telemetryUseSim, _useSim);
+            });
 
-          if (_useSim) {
-            widget.telemetry.setServerAddress('127.0.0.1');
-          } else {
-            widget.telemetry.setServerAddress(
+            if (_useSim) {
+              widget.telemetry.setServerAddress('127.0.0.1');
+            } else {
+              widget.telemetry.setServerAddress(
                 widget.prefs.getString(PrefsKeys.ntServerAddress) ??
-                    Defaults.ntServerAddress);
-          }
-        },
+                    Defaults.ntServerAddress,
+              );
+            }
+          },
+        ),
       ),
     );
   }
@@ -424,39 +440,45 @@ class _TelemetryPageState extends State<TelemetryPage> {
   Widget _buildGraph({
     required String title,
     required LineChartData data,
-    Widget? legend,
+    required Widget legend,
   }) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
+    final colors = Theme.of(context).colorScheme;
     return Expanded(
       child: Card(
+        elevation: 0,
         clipBehavior: Clip.antiAlias,
-        margin: const EdgeInsets.fromLTRB(4.0, 0.0, 4.0, 4.0),
-        color: colorScheme.surface,
-        surfaceTintColor: colorScheme.surfaceTint,
-        child: Stack(
+        margin: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: colors.outlineVariant.withAlpha(165)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: LineChart(
-                data,
-                duration: const Duration(milliseconds: 0),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  FittedBox(fit: BoxFit.scaleDown, child: legend),
+                ],
               ),
             ),
-            Positioned(
-              top: 10,
-              left: 12,
-              child: Text(
-                title,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-              ),
-            ),
-            if (legend != null)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: legend,
-              ),
+            Expanded(child: LineChart(data, duration: Duration.zero)),
           ],
         ),
       ),
@@ -465,27 +487,27 @@ class _TelemetryPageState extends State<TelemetryPage> {
 
   LineChartData _buildData({
     required List<List<FlSpot>> spots,
-    required List<LinearGradient> lineGradients,
+    required List<Color> lineColors,
     required double maxY,
     double minY = 0,
     double? horizontalInterval,
     double curveSmoothness = 0.35,
   }) {
-    assert(spots.length == lineGradients.length);
+    assert(spots.length == lineColors.length);
+    final colors = Theme.of(context).colorScheme;
+    final gridLine = FlLine(
+      color: colors.outlineVariant.withAlpha(110),
+      strokeWidth: 0.75,
+    );
 
     return LineChartData(
       gridData: FlGridData(
         show: true,
         drawVerticalLine: true,
         drawHorizontalLine: true,
-        getDrawingVerticalLine: (value) => FlLine(
-          color: Colors.grey.withAlpha(25),
-          strokeWidth: 0.5,
-        ),
-        getDrawingHorizontalLine: (value) => FlLine(
-          color: Colors.grey.withAlpha(25),
-          strokeWidth: 0.5,
-        ),
+        horizontalInterval: horizontalInterval,
+        getDrawingVerticalLine: (_) => gridLine,
+        getDrawingHorizontalLine: (_) => gridLine,
       ),
       lineTouchData: LineTouchData(
         enabled: true,
@@ -493,9 +515,7 @@ class _TelemetryPageState extends State<TelemetryPage> {
           getTooltipItems: (touchedSpots) {
             return touchedSpots.map((LineBarSpot touchedSpot) {
               final textStyle = TextStyle(
-                color: touchedSpot.bar.gradient?.colors.first ??
-                    touchedSpot.bar.color ??
-                    Colors.white,
+                color: touchedSpot.bar.color ?? colors.onSurface,
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
               );
@@ -505,9 +525,9 @@ class _TelemetryPageState extends State<TelemetryPage> {
               );
             }).toList();
           },
-          getTooltipColor: (LineBarSpot touchedSpot) {
-            return Colors.black.withAlpha(125);
-          },
+          getTooltipColor: (_) => colors.surfaceContainerHighest,
+          fitInsideHorizontally: true,
+          fitInsideVertically: true,
         ),
       ),
       titlesData: const FlTitlesData(
@@ -527,16 +547,16 @@ class _TelemetryPageState extends State<TelemetryPage> {
             spots: spots[i],
             isCurved: true,
             curveSmoothness: curveSmoothness,
-            gradient: lineGradients[i],
-            barWidth: 3,
+            color: lineColors[i],
+            barWidth: 2,
             isStrokeCapRound: true,
             dotData: const FlDotData(show: false),
             belowBarData: BarAreaData(
               show: true,
               gradient: LinearGradient(
                 colors: [
-                  lineGradients[i].colors.first.withAlpha(75),
-                  lineGradients[i].colors.last.withAlpha(0),
+                  lineColors[i].withAlpha(38),
+                  lineColors[i].withAlpha(0),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -547,21 +567,19 @@ class _TelemetryPageState extends State<TelemetryPage> {
     );
   }
 
-  Widget _buildLegend(Color actualColor, Color commandedColor) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: Colors.black.withAlpha(150),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildLegendItem('Actual', actualColor),
-          const SizedBox(width: 8),
-          _buildLegendItem('Commanded', commandedColor),
-        ],
-      ),
+  Widget _buildLegend(
+    String firstLabel,
+    Color first,
+    String secondLabel,
+    Color second,
+  ) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        _buildLegendItem(firstLabel, first),
+        _buildLegendItem(secondLabel, second),
+      ],
     );
   }
 
@@ -571,16 +589,19 @@ class _TelemetryPageState extends State<TelemetryPage> {
       children: [
         Container(
           width: 12,
-          height: 12,
+          height: 3,
           decoration: BoxDecoration(
             color: color,
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(2),
           ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 5),
         Text(
           label,
-          style: const TextStyle(color: Colors.white, fontSize: 12),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
+          ),
         ),
       ],
     );
@@ -623,7 +644,10 @@ class TelemetryPainter extends CustomPainter {
       Path path = Path();
       for (int i = 0; i < currentPath!.length; i++) {
         Offset offset = PathPainterUtil.pointToPixelOffset(
-            currentPath![i].translation, scale, fieldImage);
+          currentPath![i].translation,
+          scale,
+          fieldImage,
+        );
         if (i == 0) {
           path.moveTo(offset.dx, offset.dy);
         } else {
@@ -636,28 +660,30 @@ class TelemetryPainter extends CustomPainter {
 
     if (targetPose != null) {
       PathPainterUtil.paintRobotOutline(
-          targetPose!,
-          fieldImage,
-          robotSize,
-          bumperOffset,
-          scale,
-          canvas,
-          Colors.grey[600]!.withAlpha(200),
-          colorScheme.surfaceContainer,
-          robotFeatures);
+        targetPose!,
+        fieldImage,
+        robotSize,
+        bumperOffset,
+        scale,
+        canvas,
+        Colors.grey[600]!.withAlpha(200),
+        colorScheme.surfaceContainer,
+        robotFeatures,
+      );
     }
 
     if (currentPose != null) {
       PathPainterUtil.paintRobotOutline(
-          currentPose!,
-          fieldImage,
-          robotSize,
-          bumperOffset,
-          scale,
-          canvas,
-          colorScheme.primary,
-          colorScheme.surfaceContainer,
-          robotFeatures);
+        currentPose!,
+        fieldImage,
+        robotSize,
+        bumperOffset,
+        scale,
+        canvas,
+        colorScheme.primary,
+        colorScheme.surfaceContainer,
+        robotFeatures,
+      );
     }
   }
 

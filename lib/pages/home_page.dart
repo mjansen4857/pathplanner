@@ -1,11 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file/file.dart';
-import 'package:file/local.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
-import 'package:macos_secure_bookmarks/macos_secure_bookmarks.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pathplanner/pages/nav_grid_page.dart';
@@ -14,6 +11,8 @@ import 'package:pathplanner/pages/telemetry_page.dart';
 import 'package:pathplanner/pages/welcome_page.dart';
 import 'package:pathplanner/services/log.dart';
 import 'package:pathplanner/services/pplib_telemetry.dart';
+import 'package:pathplanner/services/project_condition_registry.dart';
+import 'package:pathplanner/services/project_event_registry.dart';
 import 'package:pathplanner/services/update_checker.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/widgets/custom_appbar.dart';
@@ -52,9 +51,6 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Directory? _projectDir;
   late Directory _pathplannerDir;
-  late Directory _choreoDir;
-  final SecureBookmarks? _bookmarks =
-      Platform.isMacOS ? SecureBookmarks() : null;
   final List<FieldImage> _fieldImages = FieldImage.offialFields();
   FieldImage? _fieldImage;
   late AnimationController _animController;
@@ -63,7 +59,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   static const _settingsDir = 'settings.json';
   int _selectedPage = 0;
   final PageController _pageController = PageController();
-  late bool _hotReload;
 
   FileSystem get fs => widget.fs;
 
@@ -72,28 +67,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     super.initState();
 
     _animController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 250));
-    _scaleAnimation =
-        CurvedAnimation(parent: _animController, curve: Curves.ease);
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
+    _scaleAnimation = CurvedAnimation(
+      parent: _animController,
+      curve: Curves.ease,
+    );
 
     _loadFieldImages().then((_) async {
       String? projectDir = widget.prefs.getString(PrefsKeys.currentProjectDir);
-      if (projectDir != null && Platform.isMacOS && fs is LocalFileSystem) {
-        if (widget.prefs.getString(PrefsKeys.macOSBookmark) != null) {
-          try {
-            await _bookmarks!.resolveBookmark(
-                widget.prefs.getString(PrefsKeys.macOSBookmark)!);
-
-            await _bookmarks
-                .startAccessingSecurityScopedResource(fs.file(projectDir));
-          } catch (e) {
-            Log.error('Failed to resolve secure bookmarks', e);
-            projectDir = null;
-          }
-        } else {
-          projectDir = null;
-        }
-      }
 
       while (true) {
         if (projectDir != null) {
@@ -110,9 +93,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         projectDir ??= await Navigator.push(
           _key.currentContext!,
           PageRouteBuilder(
-            pageBuilder: (context, anim1, anim2) => WelcomePage(
-              appVersion: widget.appVersion,
-            ),
+            pageBuilder: (context, anim1, anim2) =>
+                WelcomePage(appVersion: widget.appVersion),
             transitionDuration: Duration.zero,
             reverseTransitionDuration: Duration.zero,
           ),
@@ -128,11 +110,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       }
 
       setState(() {
-        _hotReload = widget.prefs.getBool(PrefsKeys.hotReloadEnabled) ??
-            Defaults.hotReloadEnabled;
-
-        String? selectedFieldName =
-            widget.prefs.getString(PrefsKeys.fieldImage);
+        String? selectedFieldName = widget.prefs.getString(
+          PrefsKeys.fieldImage,
+        );
         if (selectedFieldName != null) {
           for (FieldImage image in _fieldImages) {
             if (image.name == selectedFieldName) {
@@ -152,20 +132,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           context: this.context,
           barrierDismissible: false,
           builder: (context) {
-            ColorScheme colorScheme = Theme.of(context).colorScheme;
-
             return AlertDialog(
-              backgroundColor: colorScheme.surface,
-              surfaceTintColor: colorScheme.surfaceTint,
+              scrollable: true,
               title: const Text('New Field Image Available'),
               content: const SizedBox(
                 width: 400,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                        'The 2026 field image is now available. Would you like to set your field image to the 2026 field and reset the navgrid to the new default?'),
-                  ],
+                child: Text(
+                  'The 2026 field image is now available. Would you like to set your field image to the 2026 field and reset the navgrid to the new default?',
                 ),
               ),
               actions: [
@@ -176,20 +149,22 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   },
                   child: const Text('No'),
                 ),
-                TextButton(
+                FilledButton(
                   onPressed: () async {
                     Navigator.of(context).pop();
                     widget.prefs.setBool(PrefsKeys.seen2026ResetPopup, true);
                     setState(() {
                       _fieldImage = FieldImage.defaultField;
-                      widget.prefs
-                          .setString(PrefsKeys.fieldImage, _fieldImage!.name);
+                      widget.prefs.setString(
+                        PrefsKeys.fieldImage,
+                        _fieldImage!.name,
+                      );
                     });
 
                     // Load default grid
-                    String fileContent =
-                        await DefaultAssetBundle.of(this.context)
-                            .loadString('resources/default_navgrid.json');
+                    String fileContent = await DefaultAssetBundle.of(
+                      this.context,
+                    ).loadString('resources/default_navgrid.json');
                     fs
                         .file(join(_pathplannerDir.path, 'navgrid.json'))
                         .writeAsString(fileContent);
@@ -206,11 +181,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    if (Platform.isMacOS && _projectDir != null) {
-      _bookmarks!
-          .stopAccessingSecurityScopedResource(fs.file(_projectDir!.path));
-    }
-
     _pageController.dispose();
 
     super.dispose();
@@ -223,143 +193,165 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       appBar: CustomAppBar(
         titleWidget: Text(
           _projectDir == null ? 'PathPlanner' : basename(_projectDir!.path),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
         ),
       ),
-      drawer: _projectDir == null ? null : _buildDrawer(context),
-      body: ScaleTransition(
-        scale: _scaleAnimation,
-        child: _buildBody(context),
-      ),
+      drawer: _projectDir == null ? null : Builder(builder: _buildDrawer),
+      body: ScaleTransition(scale: _scaleAnimation, child: _buildBody(context)),
     );
   }
 
   Widget _buildDrawer(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-    return Stack(
-      children: [
-        NavigationDrawer(
-          selectedIndex: _selectedPage,
-          onDestinationSelected: _handleDestinationSelected,
-          backgroundColor: colorScheme.surface,
-          surfaceTintColor: colorScheme.surfaceTint,
-          children: [
-            _buildDrawerHeader(colorScheme),
-            ..._buildNavigationDestinations(),
-          ],
-        ),
-        _buildBottomButtons(colorScheme),
-      ],
-    );
-  }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final connected = widget.telemetry.isConnected;
 
-  Widget _buildDrawerHeader(ColorScheme colorScheme) {
-    return DrawerHeader(
-      child: Column(
-        children: [
-          Expanded(
-            child: Center(
-              child: Text(
-                basename(_projectDir!.path),
-                style: const TextStyle(fontSize: 20),
-              ),
+    return Theme(
+      data: theme.copyWith(
+        drawerTheme: const DrawerThemeData(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(12)),
+          ),
+        ),
+        navigationDrawerTheme: NavigationDrawerThemeData(
+          tileHeight: 46,
+          indicatorSize: const Size.fromHeight(46),
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          indicatorColor: colors.primary.withAlpha(32),
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
+              size: 21,
+              color: states.contains(WidgetState.selected)
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
             ),
           ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'v${widget.appVersion}',
-                style: TextStyle(color: colorScheme.onSurface),
-              ),
-              IconButton(
-                icon: const Icon(Icons.open_in_new_rounded, size: 20),
-                tooltip: 'Open Project',
-                onPressed: () => _openProjectDialog(),
-              ),
-            ],
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return theme.textTheme.labelLarge!.copyWith(
+              fontSize: 15,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? colors.primary : colors.onSurfaceVariant,
+            );
+          }),
+        ),
+      ),
+      child: NavigationDrawer(
+        selectedIndex: _selectedPage,
+        onDestinationSelected: _handleDestinationSelected,
+        backgroundColor: colors.surfaceContainerLow,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        header: _buildDrawerHeader(colors),
+        footer: _buildBottomButtons(colors),
+        children: [
+          const NavigationDrawerDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder_rounded),
+            label: Text('Project Browser'),
+          ),
+          NavigationDrawerDestination(
+            icon: Icon(
+              connected ? Icons.lan : Icons.lan_outlined,
+              color: connected ? Colors.green.shade300 : colors.error,
+            ),
+            label: const Text('Telemetry'),
+          ),
+          const NavigationDrawerDestination(
+            icon: Icon(Icons.grid_on_rounded),
+            label: Text('Navigation Grid'),
           ),
         ],
       ),
     );
   }
 
-  List<Widget> _buildNavigationDestinations() {
-    return [
-      const NavigationDrawerDestination(
-        icon: Icon(Icons.folder_rounded),
-        label: Text('Project Browser'),
-      ),
-      const SizedBox(height: 5),
-      NavigationDrawerDestination(
-        icon: Icon(
-          _getConnectedIcon(widget.telemetry.isConnected),
-          color: _getConnectedIconColor(widget.telemetry.isConnected),
-        ),
-        label: const Text('Telemetry'),
-      ),
-      const SizedBox(height: 5),
-      const NavigationDrawerDestination(
-        icon: Icon(Icons.grid_on_rounded),
-        label: Text('Navigation Grid'),
-      ),
-    ];
-  }
-
-  Widget _buildBottomButtons(ColorScheme colorScheme) {
-    return Align(
-      alignment: Alignment.bottomLeft,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 12.0, left: 8.0),
-        child: Row(
-          children: [
-            _buildButton(
-              onPressed: () => launchUrl(Uri.parse('https://pathplanner.dev')),
-              icon: const Icon(Icons.description),
-              label: 'Docs',
-              backgroundColor: colorScheme.primaryContainer,
-              foregroundColor: colorScheme.onPrimaryContainer,
+  Widget _buildDrawerHeader(ColorScheme colors) {
+    final project = basename(_projectDir!.path);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 20, 12, 16),
+      child: Row(
+        children: [
+          Image.asset('images/icon.png', width: 48, height: 48),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Tooltip(
+                  message: project,
+                  child: Text(
+                    project,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  'v${widget.appVersion}',
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 6),
-            _buildButton(
-              onPressed: () {
-                Navigator.pop(this.context);
-                _showSettingsDialog();
-              },
-              icon: Icon(
-                Icons.settings,
-                color: colorScheme.onSurface,
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: const Icon(Icons.folder_open_rounded, size: 21),
+            tooltip: 'Open Project',
+            onPressed: _openProjectDialog,
+            style: IconButton.styleFrom(
+              backgroundColor: colors.surfaceContainerHigh,
+              foregroundColor: colors.onSurfaceVariant,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
               ),
-              label: 'Settings',
-              backgroundColor: colorScheme.surfaceContainer,
-              foregroundColor: colorScheme.onSurface,
-              surfaceTintColor: colorScheme.surfaceTint,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildButton({
-    required VoidCallback onPressed,
-    required Widget icon,
-    required String label,
-    required Color backgroundColor,
-    required Color foregroundColor,
-    Color? surfaceTintColor,
-  }) {
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: icon,
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      style: ElevatedButton.styleFrom(
-        fixedSize: const Size(141, 50),
-        backgroundColor: backgroundColor,
-        foregroundColor: foregroundColor,
-        surfaceTintColor: surfaceTintColor,
-        elevation: 4.0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  Widget _buildBottomButtons(ColorScheme colors) {
+    final style = OutlinedButton.styleFrom(
+      foregroundColor: colors.onSurface,
+      side: BorderSide(color: colors.outlineVariant),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              style: style,
+              onPressed: () => launchUrl(Uri.parse('https://pathplanner.dev')),
+              icon: const Icon(Icons.description_outlined, size: 18),
+              label: const Text('Docs'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: style,
+              onPressed: () {
+                Navigator.pop(this.context);
+                _showSettingsDialog();
+              },
+              icon: const Icon(Icons.settings_outlined, size: 18),
+              label: const Text('Settings'),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -374,14 +366,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       );
     });
     Navigator.pop(this.context);
-  }
-
-  IconData _getConnectedIcon(bool isConnected) {
-    return isConnected ? Icons.lan : Icons.lan_outlined;
-  }
-
-  Color _getConnectedIconColor(bool isConnected) {
-    return isConnected ? Colors.green : Colors.red;
   }
 
   void _showSettingsDialog() {
@@ -429,15 +413,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   prefs: widget.prefs,
                   fieldImage: _fieldImage ?? FieldImage.defaultField,
                   pathplannerDirectory: _pathplannerDir,
-                  choreoDirectory: _choreoDir,
                   fs: fs,
                   undoStack: widget.undoStack,
-                  telemetry: widget.telemetry,
-                  hotReload: _hotReload,
                   onFoldersChanged: () =>
                       _saveProjectSettingsToFile(_projectDir!),
-                  simulatePath: true,
-                  watchChorDir: true,
                 ),
                 TelemetryPage(
                   fieldImage: _fieldImage ?? FieldImage.defaultField,
@@ -484,22 +463,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     ProjectPage.settingsUpdated = true;
     _saveProjectSettingsToFile(_projectDir!);
 
-    bool useSim = widget.prefs.getBool(PrefsKeys.telemetryUseSim) ??
+    bool useSim =
+        widget.prefs.getBool(PrefsKeys.telemetryUseSim) ??
         Defaults.telemetryUseSim;
     if (!useSim) {
       String serverAddress =
           widget.prefs.getString(PrefsKeys.ntServerAddress) ??
-              Defaults.ntServerAddress;
+          Defaults.ntServerAddress;
 
       if (serverAddress != widget.telemetry.getServerAddress()) {
         widget.telemetry.setServerAddress(serverAddress);
       }
     }
-
-    setState(() {
-      _hotReload = widget.prefs.getBool(PrefsKeys.hotReloadEnabled) ??
-          Defaults.hotReloadEnabled;
-    });
   }
 
   Future<void> _loadProjectSettingsFromFile(Directory projectDir) async {
@@ -507,55 +482,82 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
     var json = <String, dynamic>{};
 
+    // Keep project file access off the UI thread.
+    // ignore: avoid_slow_async_io
     if (await settingsFile.exists()) {
       try {
         final fileContents = await settingsFile.readAsString();
         json = jsonDecode(fileContents);
       } catch (err, stack) {
         Log.error(
-            'An error occurred while loading project settings', err, stack);
+          'An error occurred while loading project settings',
+          err,
+          stack,
+        );
       }
     }
 
     _setPrefDoubleFromJSON(json, PrefsKeys.robotWidth, Defaults.robotWidth);
     _setPrefDoubleFromJSON(json, PrefsKeys.robotLength, Defaults.robotLength);
-    widget.prefs.setBool(PrefsKeys.holonomicMode,
-        json[PrefsKeys.holonomicMode] ?? Defaults.holonomicMode);
+    // The current app is swerve-only. Keep writing this legacy key because the
+    // robot-side GUI settings loaders still require it.
+    widget.prefs.setBool(PrefsKeys.holonomicMode, true);
     widget.prefs.setStringList(
-        PrefsKeys.pathFolders,
-        (json[PrefsKeys.pathFolders] as List<dynamic>?)
-                ?.map((e) => e as String)
-                .toList() ??
-            Defaults.pathFolders);
+      PrefsKeys.pathFolders,
+      (json[PrefsKeys.pathFolders] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          Defaults.pathFolders,
+    );
     widget.prefs.setStringList(
-        PrefsKeys.autoFolders,
-        (json[PrefsKeys.autoFolders] as List<dynamic>?)
-                ?.map((e) => e as String)
-                .toList() ??
-            Defaults.autoFolders);
+      PrefsKeys.autoFolders,
+      (json[PrefsKeys.autoFolders] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          Defaults.autoFolders,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.defaultMaxVel, Defaults.defaultMaxVel);
+      json,
+      PrefsKeys.defaultMaxVel,
+      Defaults.defaultMaxVel,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.defaultMaxAccel, Defaults.defaultMaxAccel);
+      json,
+      PrefsKeys.defaultMaxAngVel,
+      Defaults.defaultMaxAngVel,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.defaultMaxAngVel, Defaults.defaultMaxAngVel);
-    _setPrefDoubleFromJSON(
-        json, PrefsKeys.defaultMaxAngAccel, Defaults.defaultMaxAngAccel);
-    _setPrefDoubleFromJSON(
-        json, PrefsKeys.defaultNominalVoltage, Defaults.defaultNominalVoltage);
+      json,
+      PrefsKeys.defaultMaxAngAccel,
+      Defaults.defaultMaxAngAccel,
+    );
     _setPrefDoubleFromJSON(json, PrefsKeys.robotMass, Defaults.robotMass);
     _setPrefDoubleFromJSON(json, PrefsKeys.robotMOI, Defaults.robotMOI);
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.robotTrackwidth, Defaults.robotTrackwidth);
+      json,
+      PrefsKeys.robotTrackwidth,
+      Defaults.robotTrackwidth,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.driveWheelRadius, Defaults.driveWheelRadius);
+      json,
+      PrefsKeys.driveWheelRadius,
+      Defaults.driveWheelRadius,
+    );
     _setPrefDoubleFromJSON(json, PrefsKeys.driveGearing, Defaults.driveGearing);
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.maxDriveSpeed, Defaults.maxDriveSpeed);
-    widget.prefs.setString(PrefsKeys.driveMotor,
-        json[PrefsKeys.driveMotor] ?? Defaults.driveMotor);
+      json,
+      PrefsKeys.frictionTorqueCurrent,
+      Defaults.frictionTorqueCurrent,
+    );
+    widget.prefs.setString(
+      PrefsKeys.driveMotor,
+      json[PrefsKeys.driveMotor] ?? Defaults.driveMotor,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.driveCurrentLimit, Defaults.driveCurrentLimit);
+      json,
+      PrefsKeys.driveCurrentLimit,
+      Defaults.driveCurrentLimit,
+    );
     _setPrefDoubleFromJSON(json, PrefsKeys.wheelCOF, Defaults.wheelCOF);
     _setPrefDoubleFromJSON(json, PrefsKeys.flModuleX, Defaults.flModuleX);
     _setPrefDoubleFromJSON(json, PrefsKeys.flModuleY, Defaults.flModuleY);
@@ -566,21 +568,33 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _setPrefDoubleFromJSON(json, PrefsKeys.brModuleX, Defaults.brModuleX);
     _setPrefDoubleFromJSON(json, PrefsKeys.brModuleY, Defaults.brModuleY);
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.bumperOffsetX, Defaults.bumperOffsetX);
+      json,
+      PrefsKeys.bumperOffsetX,
+      Defaults.bumperOffsetX,
+    );
     _setPrefDoubleFromJSON(
-        json, PrefsKeys.bumperOffsetY, Defaults.bumperOffsetY);
+      json,
+      PrefsKeys.bumperOffsetY,
+      Defaults.bumperOffsetY,
+    );
     widget.prefs.setStringList(
-        PrefsKeys.robotFeatures,
-        (json[PrefsKeys.robotFeatures] as List?)
-                ?.map((e) => e as String)
-                .toList() ??
-            Defaults.robotFeatures);
+      PrefsKeys.robotFeatures,
+      (json[PrefsKeys.robotFeatures] as List?)
+              ?.map((e) => e as String)
+              .toList() ??
+          Defaults.robotFeatures,
+    );
   }
 
   void _setPrefDoubleFromJSON(
-      Map<String, dynamic> json, String prefsKey, double defaultValue) {
-    widget.prefs
-        .setDouble(prefsKey, json[prefsKey]?.toDouble() ?? defaultValue);
+    Map<String, dynamic> json,
+    String prefsKey,
+    double defaultValue,
+  ) {
+    widget.prefs.setDouble(
+      prefsKey,
+      json[prefsKey]?.toDouble() ?? defaultValue,
+    );
   }
 
   void _saveProjectSettingsToFile(Directory projectDir) {
@@ -597,49 +611,43 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           widget.prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth,
       PrefsKeys.robotLength:
           widget.prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength,
-      PrefsKeys.holonomicMode: widget.prefs.getBool(PrefsKeys.holonomicMode) ??
-          Defaults.holonomicMode,
+      PrefsKeys.holonomicMode: true,
       PrefsKeys.pathFolders:
           widget.prefs.getStringList(PrefsKeys.pathFolders) ??
-              Defaults.pathFolders,
+          Defaults.pathFolders,
       PrefsKeys.autoFolders:
           widget.prefs.getStringList(PrefsKeys.autoFolders) ??
-              Defaults.autoFolders,
+          Defaults.autoFolders,
       PrefsKeys.defaultMaxVel:
           widget.prefs.getDouble(PrefsKeys.defaultMaxVel) ??
-              Defaults.defaultMaxVel,
-      PrefsKeys.defaultMaxAccel:
-          widget.prefs.getDouble(PrefsKeys.defaultMaxAccel) ??
-              Defaults.defaultMaxAccel,
+          Defaults.defaultMaxVel,
       PrefsKeys.defaultMaxAngVel:
           widget.prefs.getDouble(PrefsKeys.defaultMaxAngVel) ??
-              Defaults.defaultMaxAngVel,
+          Defaults.defaultMaxAngVel,
       PrefsKeys.defaultMaxAngAccel:
           widget.prefs.getDouble(PrefsKeys.defaultMaxAngAccel) ??
-              Defaults.defaultMaxAccel,
-      PrefsKeys.defaultNominalVoltage:
-          widget.prefs.getDouble(PrefsKeys.defaultNominalVoltage) ??
-              Defaults.defaultNominalVoltage,
+          Defaults.defaultMaxAngAccel,
       PrefsKeys.robotMass:
           widget.prefs.getDouble(PrefsKeys.robotMass) ?? Defaults.robotMass,
       PrefsKeys.robotMOI:
           widget.prefs.getDouble(PrefsKeys.robotMOI) ?? Defaults.robotMOI,
       PrefsKeys.robotTrackwidth:
           widget.prefs.getDouble(PrefsKeys.robotTrackwidth) ??
-              Defaults.robotTrackwidth,
+          Defaults.robotTrackwidth,
       PrefsKeys.driveWheelRadius:
           widget.prefs.getDouble(PrefsKeys.driveWheelRadius) ??
-              Defaults.driveWheelRadius,
-      PrefsKeys.driveGearing: widget.prefs.getDouble(PrefsKeys.driveGearing) ??
+          Defaults.driveWheelRadius,
+      PrefsKeys.driveGearing:
+          widget.prefs.getDouble(PrefsKeys.driveGearing) ??
           Defaults.driveGearing,
-      PrefsKeys.maxDriveSpeed:
-          widget.prefs.getDouble(PrefsKeys.maxDriveSpeed) ??
-              Defaults.maxDriveSpeed,
+      PrefsKeys.frictionTorqueCurrent:
+          widget.prefs.getDouble(PrefsKeys.frictionTorqueCurrent) ??
+          Defaults.frictionTorqueCurrent,
       PrefsKeys.driveMotor:
           widget.prefs.getString(PrefsKeys.driveMotor) ?? Defaults.driveMotor,
       PrefsKeys.driveCurrentLimit:
           widget.prefs.getDouble(PrefsKeys.driveCurrentLimit) ??
-              Defaults.driveCurrentLimit,
+          Defaults.driveCurrentLimit,
       PrefsKeys.wheelCOF:
           widget.prefs.getDouble(PrefsKeys.wheelCOF) ?? Defaults.wheelCOF,
       PrefsKeys.flModuleX:
@@ -660,26 +668,31 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           widget.prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY,
       PrefsKeys.bumperOffsetX:
           widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ??
-              Defaults.bumperOffsetX,
+          Defaults.bumperOffsetX,
       PrefsKeys.bumperOffsetY:
           widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ??
-              Defaults.bumperOffsetY,
+          Defaults.bumperOffsetY,
       PrefsKeys.robotFeatures:
           widget.prefs.getStringList(PrefsKeys.robotFeatures) ??
-              Defaults.robotFeatures,
+          Defaults.robotFeatures,
     };
 
-    settingsFile.writeAsString(encoder.convert(settings)).then((_) {
-      Log.debug('Wrote project settings to file');
-    }).catchError((err) {
-      Log.error('Error writing project settings', err);
-    });
+    settingsFile
+        .writeAsString(encoder.convert(settings))
+        .then((_) {
+          Log.debug('Wrote project settings to file');
+        })
+        .catchError((err) {
+          Log.error('Error writing project settings', err);
+        });
   }
 
   void _openProjectDialog() async {
     String initialDirectory = _projectDir?.path ?? fs.currentDirectory.path;
     String? projectFolder = await getDirectoryPath(
-        confirmButtonText: 'Open Project', initialDirectory: initialDirectory);
+      confirmButtonText: 'Open Project',
+      initialDirectory: initialDirectory,
+    );
     if (projectFolder != null) {
       try {
         await _initFromProjectDir(projectFolder);
@@ -694,23 +707,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Future<void> _initFromProjectDir(String projectDir) async {
     widget.prefs.setString(PrefsKeys.currentProjectDir, projectDir);
 
-    if (Platform.isMacOS) {
-      // Bookmark project on macos so it can be accessed again later
-      String bookmark = await _bookmarks!.bookmark(fs.file(projectDir));
-      widget.prefs.setString(PrefsKeys.macOSBookmark, bookmark);
-    }
-
     // Check if WPILib project
     setState(() {
       if (fs.file(join(projectDir, 'build.gradle')).existsSync()) {
         _pathplannerDir = fs.directory(
-            join(projectDir, 'src', 'main', 'deploy', 'pathplanner'));
-        _choreoDir =
-            fs.directory(join(projectDir, 'src', 'main', 'deploy', 'choreo'));
+          join(projectDir, 'src', 'main', 'deploy', 'pathplanner'),
+        );
       } else {
-        _pathplannerDir =
-            fs.directory(join(projectDir, 'deploy', 'pathplanner'));
-        _choreoDir = fs.directory(join(projectDir, 'deploy', 'choreo'));
+        _pathplannerDir = fs.directory(
+          join(projectDir, 'deploy', 'pathplanner'),
+        );
       }
     });
 
@@ -718,6 +724,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
     // Assure that a navgrid file is present
     File navgridFile = fs.file(join(_pathplannerDir.path, 'navgrid.json'));
+    // Keep project file access off the UI thread.
+    // ignore: avoid_slow_async_io
     navgridFile.exists().then((value) async {
       if (!value && mounted) {
         // Load default grid
@@ -731,7 +739,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
     // Clear event names
     if (projectDir != _projectDir?.path) {
-      ProjectPage.events.clear();
+      ProjectEventRegistry.clear();
+      ProjectConditionRegistry.clear();
     }
 
     setState(() {
@@ -742,8 +751,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   Future<void> _loadFieldImages() async {
-    Directory appDir =
-        fs.directory((await getApplicationSupportDirectory()).path);
+    Directory appDir = fs.directory(
+      (await getApplicationSupportDirectory()).path,
+    );
     Directory imagesDir = fs.directory(join(appDir.path, 'custom_fields'));
 
     imagesDir.createSync(recursive: true);

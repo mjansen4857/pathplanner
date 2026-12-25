@@ -8,3 +8,6 @@ pluginManagement {
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
+
+rootProject.name = 'PathPlannerLib'
+include 'core', 'commandsV2', 'commandsV3'

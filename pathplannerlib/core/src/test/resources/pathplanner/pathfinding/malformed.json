@@ -1,0 +1,5 @@
+{
+  "field_size": {"x": 2, "y": 2},
+  "nodeSizeMeters": 1,
+  "grid": [[true, true], [true, "invalid"]]
+}

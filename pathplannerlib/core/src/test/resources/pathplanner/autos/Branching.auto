@@ -1,0 +1,76 @@
+{
+  "version": "2027.1",
+  "folder": null,
+  "startingPose": {
+    "position": {
+      "x": -2,
+      "y": 0
+    },
+    "rotation": 0.5
+  },
+  "startingPoseInitialized": true,
+  "nodes": [
+    {
+      "id": "drive",
+      "type": "path",
+      "pathName": "Branching",
+      "editorPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "events": [
+        "autoStarted"
+      ]
+    },
+    {
+      "id": "stop",
+      "type": "external",
+      "commandName": "Stop",
+      "editorPosition": {
+        "x": 100,
+        "y": 100
+      },
+      "events": [
+        "stopping"
+      ]
+    },
+    {
+      "id": "score",
+      "type": "external",
+      "commandName": "Score",
+      "editorPosition": {
+        "x": 0,
+        "y": 100
+      },
+      "events": [
+        "scoring"
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "abortEdge",
+      "sourceId": "drive",
+      "targetId": "stop",
+      "transition": {
+        "type": "condition",
+        "conditionName": "abort",
+        "previewDistanceMeters": 1
+      },
+      "events": [
+        "aborted"
+      ]
+    },
+    {
+      "id": "complete",
+      "sourceId": "drive",
+      "targetId": "score",
+      "transition": {
+        "type": "finished"
+      },
+      "events": [
+        "completed"
+      ]
+    }
+  ]
+}

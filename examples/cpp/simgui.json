@@ -4,7 +4,7 @@
       "/FMSInfo": "FMSInfo",
       "/SmartDashboard/Auto Mode": "String Chooser",
       "/SmartDashboard/Example Auto": "Command",
-      "/SmartDashboard/Field": "Field2d",
+      "/Telemetry/Field": "Field2d",
       "/SmartDashboard/On-the-fly path": "Command",
       "/SmartDashboard/Pathfind to Pickup Pos": "Command",
       "/SmartDashboard/Pathfind to Scoring Pos": "Command"
@@ -15,21 +15,22 @@
           "visible": true
         }
       },
-      "/SmartDashboard/Field": {
+      "/Telemetry/Field": {
+        "builtin": "2026 FRC Rebuilt Welded",
         "Robot": {
-          "length": 0.8999999761581421,
-          "width": 0.8999999761581421
+          "length": 0.9,
+          "width": 0.9
         },
-        "bottom": 1476,
-        "height": 8.210550308227539,
-        "left": 150,
-        "path": {
+        "Target": {
+          "arrows": true,
+          "length": 0.5,
+          "style": "Box/Image",
+          "width": 0.5
+        },
+        "Path": {
           "arrows": false,
           "style": "Line"
         },
-        "right": 2961,
-        "top": 79,
-        "width": 16.541748046875,
         "window": {
           "visible": true
         }

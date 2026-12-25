@@ -1,169 +1,95 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 
-class WindowButton extends StatefulWidget {
-  final double buttonWidth;
-  final Color hoverBackgroundColor;
-  final Color pressedBackgroundColor;
+/// Caption controls for the platforms where PathPlanner draws its title bar.
+class WindowButton extends StatelessWidget {
   final VoidCallback onPressed;
+  final String tooltip;
   final IconData icon;
-  final EdgeInsets padding;
   final double iconSize;
+  final bool destructive;
 
   const WindowButton({
-    this.buttonWidth = 45,
-    this.hoverBackgroundColor = const Color(0xFF404040),
-    this.pressedBackgroundColor = const Color(0xFF202020),
     required this.onPressed,
+    required this.tooltip,
     required this.icon,
-    this.padding = const EdgeInsets.all(8),
     this.iconSize = 18,
+    this.destructive = false,
     super.key,
   });
 
   @override
-  State<WindowButton> createState() => _WindowButtonState();
-}
-
-class _WindowButtonState extends State<WindowButton> {
-  @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
-
-    return MouseStateBuilder(
-      builder: (context, mouseState) {
-        Color? backgroundColor;
-        if (mouseState.isMouseDown) {
-          backgroundColor = widget.pressedBackgroundColor;
-        }
-        if (mouseState.isMouseOver) {
-          backgroundColor = widget.hoverBackgroundColor;
-        }
-
-        return SizedBox(
-          width: widget.buttonWidth,
-          child: Container(
-            color: backgroundColor ?? Colors.transparent,
-            child: Padding(
-              padding: widget.padding,
-              child: Icon(
-                widget.icon,
-                color: colorScheme.onSurface,
-                size: widget.iconSize,
-              ),
-            ),
-          ),
-        );
-      },
-      onPressed: widget.onPressed,
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 45,
+      height: kToolbarHeight,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, size: iconSize),
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(LinearBorder()),
+          overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return destructive ? colors.errorContainer : colors.surfaceBright;
+            }
+            if (states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.focused)) {
+              return destructive
+                  ? colors.error
+                  : colors.surfaceContainerHighest;
+            }
+            return Colors.transparent;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return destructive ? colors.onErrorContainer : colors.onSurface;
+            }
+            if (states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.focused)) {
+              return destructive ? colors.onError : colors.onSurface;
+            }
+            return colors.onSurfaceVariant;
+          }),
+        ),
+      ),
     );
   }
 }
 
 class MinimizeWindowButton extends WindowButton {
   MinimizeWindowButton({super.key})
-      : super(
-          icon: Icons.minimize,
-          padding: const EdgeInsets.fromLTRB(8, 16, 8, 24),
-          onPressed: () {
-            windowManager.minimize();
-          },
-        );
+    : super(
+        tooltip: 'Minimize',
+        icon: Icons.remove,
+        onPressed: windowManager.minimize,
+      );
 }
 
 class MaximizeWindowButton extends WindowButton {
   MaximizeWindowButton({super.key})
-      : super(
-          icon: Icons.check_box_outline_blank,
-          padding: const EdgeInsets.fromLTRB(8, 20, 8, 20),
-          onPressed: () async {
-            if (await windowManager.isMaximized()) {
-              windowManager.unmaximize();
-            } else {
-              windowManager.maximize();
-            }
-          },
-        );
+    : super(
+        tooltip: 'Maximize or restore',
+        icon: Icons.crop_square_rounded,
+        iconSize: 17,
+        onPressed: () async {
+          if (await windowManager.isMaximized()) {
+            windowManager.unmaximize();
+          } else {
+            windowManager.maximize();
+          }
+        },
+      );
 }
 
 class CloseWindowButton extends WindowButton {
   CloseWindowButton({super.key})
-      : super(
-          icon: Icons.close,
-          padding: const EdgeInsets.fromLTRB(8, 20, 8, 20),
-          hoverBackgroundColor: const Color(0xFFD32F2F),
-          pressedBackgroundColor: const Color(0xFFD32F2F),
-          onPressed: () {
-            windowManager.close();
-          },
-        );
-}
-
-typedef MouseStateBuilderCB = Widget Function(
-    BuildContext context, MouseState mouseState);
-
-class MouseState {
-  bool isMouseOver = false;
-  bool isMouseDown = false;
-  MouseState();
-  @override
-  String toString() {
-    return 'isMouseDown: $isMouseDown - isMouseOver: $isMouseOver';
-  }
-}
-
-class MouseStateBuilder extends StatefulWidget {
-  final MouseStateBuilderCB? builder;
-  final VoidCallback? onPressed;
-
-  const MouseStateBuilder({super.key, this.builder, this.onPressed});
-
-  @override
-  State<MouseStateBuilder> createState() => _MouseStateBuilderState();
-}
-
-class _MouseStateBuilderState extends State<MouseStateBuilder> {
-  late MouseState _mouseState;
-  _MouseStateBuilderState() {
-    _mouseState = MouseState();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-        onEnter: (event) {
-          setState(() {
-            _mouseState.isMouseOver = true;
-          });
-        },
-        onExit: (event) {
-          setState(() {
-            _mouseState.isMouseOver = false;
-          });
-        },
-        child: GestureDetector(
-            onTapDown: (_) {
-              setState(() {
-                _mouseState.isMouseDown = true;
-              });
-            },
-            onTapCancel: () {
-              setState(() {
-                _mouseState.isMouseDown = false;
-              });
-            },
-            onTap: () {
-              setState(() {
-                _mouseState.isMouseDown = false;
-                _mouseState.isMouseOver = false;
-              });
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (widget.onPressed != null) {
-                  widget.onPressed!();
-                }
-              });
-            },
-            onTapUp: (_) {},
-            child: widget.builder!(context, _mouseState)));
-  }
+    : super(
+        tooltip: 'Close',
+        icon: Icons.close_rounded,
+        destructive: true,
+        onPressed: windowManager.close,
+      );
 }

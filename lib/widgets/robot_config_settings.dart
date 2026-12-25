@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:pathplanner/robot_features/circle_feature.dart';
 import 'package:pathplanner/robot_features/feature.dart';
 import 'package:pathplanner/robot_features/line_feature.dart';
 import 'package:pathplanner/robot_features/rounded_rect_feature.dart';
-import 'package:pathplanner/trajectory/dc_motor.dart';
+import 'package:pathplanner/config/dc_motor.dart';
 import 'package:pathplanner/util/path_painter_util.dart';
 import 'package:pathplanner/util/prefs.dart';
 import 'package:pathplanner/util/wpimath/geometry.dart';
@@ -31,17 +31,15 @@ class RobotConfigSettings extends StatefulWidget {
 }
 
 class _RobotConfigSettingsState extends State<RobotConfigSettings> {
-  late final bool _holonomicMode;
   late num _bumperWidth;
   late num _bumperLength;
   late num _bumperOffsetX;
   late num _bumperOffsetY;
   late num _mass;
   late num _moi;
-  late num _trackwidth;
   late num _wheelRadius;
   late num _driveGearing;
-  late num _maxDriveSpeed;
+  late num _frictionTorqueCurrent;
   late num _wheelCOF;
   late String _driveMotor;
   late num _currentLimit;
@@ -56,45 +54,53 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
   void initState() {
     super.initState();
 
-    _holonomicMode =
-        widget.prefs.getBool(PrefsKeys.holonomicMode) ?? Defaults.holonomicMode;
+    // Retain the preference as a compatibility sentinel for robot-side
+    // settings readers, but the active GUI is always configured for swerve.
+    widget.prefs.setBool(PrefsKeys.holonomicMode, true);
     _bumperWidth =
         widget.prefs.getDouble(PrefsKeys.robotWidth) ?? Defaults.robotWidth;
     _bumperLength =
         widget.prefs.getDouble(PrefsKeys.robotLength) ?? Defaults.robotLength;
-    _bumperOffsetX = widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ??
+    _bumperOffsetX =
+        widget.prefs.getDouble(PrefsKeys.bumperOffsetX) ??
         Defaults.bumperOffsetX;
-    _bumperOffsetY = widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ??
+    _bumperOffsetY =
+        widget.prefs.getDouble(PrefsKeys.bumperOffsetY) ??
         Defaults.bumperOffsetY;
     _mass = widget.prefs.getDouble(PrefsKeys.robotMass) ?? Defaults.robotMass;
     _moi = widget.prefs.getDouble(PrefsKeys.robotMOI) ?? Defaults.robotMOI;
-    _trackwidth = widget.prefs.getDouble(PrefsKeys.robotTrackwidth) ??
-        Defaults.robotTrackwidth;
-    _wheelRadius = widget.prefs.getDouble(PrefsKeys.driveWheelRadius) ??
+    _wheelRadius =
+        widget.prefs.getDouble(PrefsKeys.driveWheelRadius) ??
         Defaults.driveWheelRadius;
     _driveGearing =
         widget.prefs.getDouble(PrefsKeys.driveGearing) ?? Defaults.driveGearing;
-    _maxDriveSpeed = widget.prefs.getDouble(PrefsKeys.maxDriveSpeed) ??
-        Defaults.maxDriveSpeed;
+    _frictionTorqueCurrent =
+        widget.prefs.getDouble(PrefsKeys.frictionTorqueCurrent) ??
+        Defaults.frictionTorqueCurrent;
     _wheelCOF = widget.prefs.getDouble(PrefsKeys.wheelCOF) ?? Defaults.wheelCOF;
     _driveMotor =
         widget.prefs.getString(PrefsKeys.driveMotor) ?? Defaults.driveMotor;
-    _currentLimit = widget.prefs.getDouble(PrefsKeys.driveCurrentLimit) ??
+    _currentLimit =
+        widget.prefs.getDouble(PrefsKeys.driveCurrentLimit) ??
         Defaults.driveCurrentLimit;
 
     _modulePositions = [
       Translation2d(
-          widget.prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
-          widget.prefs.getDouble(PrefsKeys.flModuleY) ?? Defaults.flModuleY),
+        widget.prefs.getDouble(PrefsKeys.flModuleX) ?? Defaults.flModuleX,
+        widget.prefs.getDouble(PrefsKeys.flModuleY) ?? Defaults.flModuleY,
+      ),
       Translation2d(
-          widget.prefs.getDouble(PrefsKeys.frModuleX) ?? Defaults.frModuleX,
-          widget.prefs.getDouble(PrefsKeys.frModuleY) ?? Defaults.frModuleY),
+        widget.prefs.getDouble(PrefsKeys.frModuleX) ?? Defaults.frModuleX,
+        widget.prefs.getDouble(PrefsKeys.frModuleY) ?? Defaults.frModuleY,
+      ),
       Translation2d(
-          widget.prefs.getDouble(PrefsKeys.blModuleX) ?? Defaults.blModuleX,
-          widget.prefs.getDouble(PrefsKeys.blModuleY) ?? Defaults.blModuleY),
+        widget.prefs.getDouble(PrefsKeys.blModuleX) ?? Defaults.blModuleX,
+        widget.prefs.getDouble(PrefsKeys.blModuleY) ?? Defaults.blModuleY,
+      ),
       Translation2d(
-          widget.prefs.getDouble(PrefsKeys.brModuleX) ?? Defaults.brModuleX,
-          widget.prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY),
+        widget.prefs.getDouble(PrefsKeys.brModuleX) ?? Defaults.brModuleX,
+        widget.prefs.getDouble(PrefsKeys.brModuleY) ?? Defaults.brModuleY,
+      ),
     ];
 
     for (String featureJson
@@ -114,7 +120,12 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final sectionTitle = TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      color: colorScheme.primary,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,7 +135,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
           child: Theme(
             data: Theme.of(context).copyWith(
               scrollbarTheme: ScrollbarThemeData(
-                thumbVisibility: WidgetStateProperty.all<bool>(true),
+                thumbVisibility: const WidgetStatePropertyAll(true),
+                thickness: const WidgetStatePropertyAll(5),
+                thumbColor: WidgetStatePropertyAll(colorScheme.outline),
               ),
             ),
             child: SingleChildScrollView(
@@ -133,7 +146,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -144,7 +157,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.robotMass, value.toDouble());
+                                  PrefsKeys.robotMass,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _mass = value;
                                   _optimalCurrentLimit =
@@ -166,7 +181,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.robotMOI, value.toDouble());
+                                  PrefsKeys.robotMOI,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _moi = value;
                                   _maxAngAccel = _calculateMaxAngAccel();
@@ -178,35 +195,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    if (!_holonomicMode) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _trackwidth,
-                              minValue: 0.01,
-                              label: 'Trackwidth (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.robotTrackwidth,
-                                      value.toDouble());
-                                  setState(() {
-                                    _trackwidth = value;
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    const SizedBox(height: 18),
+                    Text('Bumpers:', style: sectionTitle),
                     const SizedBox(height: 12),
-                    const Text('Bumpers:'),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -217,7 +208,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.robotWidth, value.toDouble());
+                                  PrefsKeys.robotWidth,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _bumperWidth = value;
                                 });
@@ -235,7 +228,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.robotLength, value.toDouble());
+                                  PrefsKeys.robotLength,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _bumperLength = value;
                                 });
@@ -246,7 +241,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -256,7 +251,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.bumperOffsetX, value.toDouble());
+                                  PrefsKeys.bumperOffsetX,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _bumperOffsetX = value;
                                 });
@@ -273,7 +270,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.bumperOffsetY, value.toDouble());
+                                  PrefsKeys.bumperOffsetY,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _bumperOffsetY = value;
                                 });
@@ -284,9 +283,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 18),
+                    Text('Module Config:', style: sectionTitle),
                     const SizedBox(height: 12),
-                    const Text('Module Config:'),
-                    const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
@@ -297,8 +296,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.driveWheelRadius,
-                                    value.toDouble());
+                                  PrefsKeys.driveWheelRadius,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _wheelRadius = value;
                                   _optimalCurrentLimit =
@@ -320,7 +320,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.driveGearing, value.toDouble());
+                                  PrefsKeys.driveGearing,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _driveGearing = value;
                                   _optimalCurrentLimit =
@@ -339,16 +341,19 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                     Row(
                       children: [
                         Expanded(
+                          flex: MediaQuery.sizeOf(context).width < 740 ? 7 : 5,
                           child: NumberTextField(
-                            initialValue: _maxDriveSpeed,
-                            label: 'True Max Drive Speed (M/S)',
+                            initialValue: _frictionTorqueCurrent,
+                            label: 'Friction Torque Current (Amps)',
                             minValue: 0.0,
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.maxDriveSpeed, value.toDouble());
+                                  PrefsKeys.frictionTorqueCurrent,
+                                  value.toDouble(),
+                                );
                                 setState(() {
-                                  _maxDriveSpeed = value;
+                                  _frictionTorqueCurrent = value;
                                   _optimalCurrentLimit =
                                       _calculateOptimalCurrentLimit();
                                   _maxAccel = _calculateMaxAccel();
@@ -361,6 +366,7 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
+                          flex: 5,
                           child: NumberTextField(
                             initialValue: _wheelCOF,
                             minValue: 0.0,
@@ -368,7 +374,9 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                             onSubmitted: (value) {
                               if (value != null) {
                                 widget.prefs.setDouble(
-                                    PrefsKeys.wheelCOF, value.toDouble());
+                                  PrefsKeys.wheelCOF,
+                                  value.toDouble(),
+                                );
                                 setState(() {
                                   _wheelCOF = value;
                                   _optimalCurrentLimit =
@@ -383,352 +391,334 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Stack(
-                                children: [
-                                  Column(
-                                    children: [
-                                      const SizedBox(height: 9),
-                                      SizedBox(
-                                        height: 49,
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              vertical: 4),
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              border: Border.all(
-                                                  color: colorScheme.outline),
-                                            ),
-                                            child: ExcludeFocus(
-                                              child: ButtonTheme(
-                                                alignedDropdown: true,
-                                                child: DropdownButton<String>(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  value: _driveMotor,
-                                                  isExpanded: true,
-                                                  underline: Container(),
-                                                  menuMaxHeight: 250,
-                                                  icon: const Icon(
-                                                      Icons.arrow_drop_down),
-                                                  style: TextStyle(
-                                                      fontSize: 14,
-                                                      color: colorScheme
-                                                          .onSurface),
-                                                  onChanged:
-                                                      (String? newValue) {
-                                                    if (newValue != null) {
-                                                      setState(() {
-                                                        _driveMotor = newValue;
-                                                        _optimalCurrentLimit =
-                                                            _calculateOptimalCurrentLimit();
-                                                        _maxAccel =
-                                                            _calculateMaxAccel();
-                                                        _maxAngAccel =
-                                                            _calculateMaxAngAccel();
-                                                      });
-                                                      widget.prefs.setString(
-                                                          PrefsKeys.driveMotor,
-                                                          _driveMotor);
-                                                      widget
-                                                          .onSettingsChanged();
-                                                    }
-                                                  },
-                                                  items: const [
-                                                    DropdownMenuItem<String>(
-                                                      value: 'krakenX60',
-                                                      child: Text('Kraken X60'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'krakenX60FOC',
-                                                      child: Text(
-                                                          'Kraken X60 FOC'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'falcon500',
-                                                      child: Text('Falcon 500'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'falcon500FOC',
-                                                      child: Text(
-                                                          'Falcon 500 FOC'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'vortex',
-                                                      child: Text('NEO Vortex'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'NEO',
-                                                      child: Text('NEO'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'CIM',
-                                                      child: Text('CIM'),
-                                                    ),
-                                                    DropdownMenuItem<String>(
-                                                      value: 'miniCIM',
-                                                      child: Text('MiniCIM'),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.only(left: 2, top: 12),
-                                    child: Container(
-                                      width: 78,
-                                      height: 3,
-                                      color: colorScheme.surface,
+                          child: InputDecorator(
+                            decoration: const InputDecoration(
+                              labelText: 'Drive Motor',
+                              contentPadding: EdgeInsets.fromLTRB(8, 8, 8, 8),
+                              constraints: BoxConstraints.tightFor(height: 42),
+                            ),
+                            child: ExcludeFocus(
+                              child: DropdownButtonHideUnderline(
+                                child: DropdownButton<String>(
+                                  borderRadius: BorderRadius.circular(8),
+                                  value: _driveMotor,
+                                  isExpanded: true,
+                                  isDense: true,
+                                  menuMaxHeight: 250,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  onChanged: (String? newValue) {
+                                    if (newValue != null) {
+                                      setState(() {
+                                        _driveMotor = newValue;
+                                        _optimalCurrentLimit =
+                                            _calculateOptimalCurrentLimit();
+                                        _maxAccel = _calculateMaxAccel();
+                                        _maxAngAccel = _calculateMaxAngAccel();
+                                      });
+                                      widget.prefs.setString(
+                                        PrefsKeys.driveMotor,
+                                        _driveMotor,
+                                      );
+                                      widget.onSettingsChanged();
+                                    }
+                                  },
+                                  items: const [
+                                    DropdownMenuItem<String>(
+                                      value: 'krakenX60',
+                                      child: Text('Kraken X60'),
                                     ),
-                                  ),
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.only(left: 8, top: 3),
-                                    child: Text(
-                                      'Drive Motor',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                    DropdownMenuItem<String>(
+                                      value: 'krakenX60FOC',
+                                      child: Text('Kraken X60 FOC'),
                                     ),
-                                  ),
-                                ],
+                                    DropdownMenuItem<String>(
+                                      value: 'falcon500',
+                                      child: Text('Falcon 500'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'falcon500FOC',
+                                      child: Text('Falcon 500 FOC'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'vortex',
+                                      child: Text('NEO Vortex'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'NEO',
+                                      child: Text('NEO'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'CIM',
+                                      child: Text('CIM'),
+                                    ),
+                                    DropdownMenuItem<String>(
+                                      value: 'miniCIM',
+                                      child: Text('MiniCIM'),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 12.0),
-                            child: NumberTextField(
-                              initialValue: _currentLimit,
-                              label: 'Drive Current Limit (A)',
-                              minValue: 0.0,
-                              precision: 0,
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.driveCurrentLimit,
-                                      value.roundToDouble());
-                                  setState(() {
-                                    _currentLimit = value.roundToDouble();
-                                    _maxAccel = _calculateMaxAccel();
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                          child: NumberTextField(
+                            initialValue: _currentLimit,
+                            label: 'Drive Current Limit (A)',
+                            minValue: 0.0,
+                            precision: 0,
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.driveCurrentLimit,
+                                  value.roundToDouble(),
+                                );
+                                setState(() {
+                                  _currentLimit = value.roundToDouble();
+                                  _maxAccel = _calculateMaxAccel();
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
                         ),
                       ],
                     ),
-                    if (_holonomicMode) ...[
-                      const SizedBox(height: 12),
-                      const Text('Module Offsets:'),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[0].x,
-                              minValue: 0.0,
-                              label: 'Front Left X (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.flModuleX, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[0] = Translation2d(
-                                        value, _modulePositions[0].y);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                    const SizedBox(height: 18),
+                    Text('Module Offsets:', style: sectionTitle),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[0].x,
+                            minValue: 0.0,
+                            label: 'Front Left X (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.flModuleX,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[0] = Translation2d(
+                                    value,
+                                    _modulePositions[0].y,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[0].y,
-                              minValue: 0.0,
-                              label: 'Front Left Y (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.flModuleY, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[0] = Translation2d(
-                                        _modulePositions[0].x, value);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[0].y,
+                            minValue: 0.0,
+                            label: 'Front Left Y (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.flModuleY,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[0] = Translation2d(
+                                    _modulePositions[0].x,
+                                    value,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[1].x,
-                              minValue: 0.0,
-                              label: 'Front Right X (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.frModuleX, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[1] = Translation2d(
-                                        value, _modulePositions[1].y);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[1].x,
+                            minValue: 0.0,
+                            label: 'Front Right X (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.frModuleX,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[1] = Translation2d(
+                                    value,
+                                    _modulePositions[1].y,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[1].y,
-                              maxValue: 0.0,
-                              label: 'Front Right Y (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.frModuleY, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[1] = Translation2d(
-                                        _modulePositions[1].x, value);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[1].y,
+                            maxValue: 0.0,
+                            label: 'Front Right Y (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.frModuleY,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[1] = Translation2d(
+                                    _modulePositions[1].x,
+                                    value,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[2].x,
-                              maxValue: 0.0,
-                              label: 'Back Left X (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.blModuleX, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[2] = Translation2d(
-                                        value, _modulePositions[2].y);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[2].x,
+                            maxValue: 0.0,
+                            label: 'Back Left X (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.blModuleX,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[2] = Translation2d(
+                                    value,
+                                    _modulePositions[2].y,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[2].y,
-                              minValue: 0.0,
-                              label: 'Back Left Y (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.blModuleY, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[2] = Translation2d(
-                                        _modulePositions[2].x, value);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[2].y,
+                            minValue: 0.0,
+                            label: 'Back Left Y (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.blModuleY,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[2] = Translation2d(
+                                    _modulePositions[2].x,
+                                    value,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[3].x,
-                              maxValue: 0.0,
-                              label: 'Back Right X (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.brModuleX, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[3] = Translation2d(
-                                        value, _modulePositions[3].y);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[3].x,
+                            maxValue: 0.0,
+                            label: 'Back Right X (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.brModuleX,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[3] = Translation2d(
+                                    value,
+                                    _modulePositions[3].y,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NumberTextField(
-                              initialValue: _modulePositions[3].y,
-                              maxValue: 0.0,
-                              label: 'Back Right Y (M)',
-                              onSubmitted: (value) {
-                                if (value != null) {
-                                  widget.prefs.setDouble(
-                                      PrefsKeys.brModuleY, value.toDouble());
-                                  setState(() {
-                                    _modulePositions[3] = Translation2d(
-                                        _modulePositions[3].x, value);
-                                    _maxAngAccel = _calculateMaxAngAccel();
-                                  });
-                                }
-                                widget.onSettingsChanged();
-                              },
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: NumberTextField(
+                            initialValue: _modulePositions[3].y,
+                            maxValue: 0.0,
+                            label: 'Back Right Y (M)',
+                            onSubmitted: (value) {
+                              if (value != null) {
+                                widget.prefs.setDouble(
+                                  PrefsKeys.brModuleY,
+                                  value.toDouble(),
+                                );
+                                setState(() {
+                                  _modulePositions[3] = Translation2d(
+                                    _modulePositions[3].x,
+                                    value,
+                                  );
+                                  _maxAngAccel = _calculateMaxAngAccel();
+                                });
+                              }
+                              widget.onSettingsChanged();
+                            },
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text('Robot Features:'),
-                        ),
+                        Text('Robot Features:', style: sectionTitle),
+                        const Spacer(),
                         PopupMenuButton(
                           tooltip: 'Add Feature',
-                          icon: Icon(Icons.add, color: colorScheme.primary),
+                          icon: Icon(
+                            Icons.add,
+                            color: colorScheme.primary,
+                            size: 20,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: colorScheme.primary.withAlpha(22),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
                           itemBuilder: (context) => const [
                             PopupMenuItem(
                               value: 'rounded_rect',
@@ -738,17 +728,15 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
                               value: 'circle',
                               child: Text('Circle'),
                             ),
-                            PopupMenuItem(
-                              value: 'line',
-                              child: Text('Line'),
-                            ),
+                            PopupMenuItem(value: 'line', child: Text('Line')),
                           ],
                           onSelected: (value) {
                             setState(() {
                               switch (value) {
                                 case 'rounded_rect':
                                   _features.add(
-                                      RoundedRectFeature(name: 'Rectangle'));
+                                    RoundedRectFeature(name: 'Rectangle'),
+                                  );
                                   break;
                                 case 'circle':
                                   _features.add(CircleFeature(name: 'Circle'));
@@ -774,155 +762,94 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
           ),
         ),
         const SizedBox(width: 8),
-        Expanded(
-          flex: 2,
-          child: Column(
-            children: [
-              AspectRatio(
-                aspectRatio: 1.0,
-                child: Card(
-                  elevation: 1.0,
-                  color: colorScheme.surface,
-                  surfaceTintColor: colorScheme.surfaceTint,
-                  child: CustomPaint(
-                    painter: _RobotPainter(
-                      colorScheme: colorScheme,
-                      bumperWidth: _bumperWidth,
-                      bumperLength: _bumperLength,
-                      bumperOffsetX: _bumperOffsetX,
-                      bumperOffsetY: _bumperOffsetY,
-                      modulePositions: _holonomicMode ? _modulePositions : [],
-                      features: _features,
-                    ),
-                  ),
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The real max acceleration of the robot, calculated from the config values. If this is too slow, ensure that your True Max Drive Speed is correct. This should be the actual measured max speed of the robot under load.',
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Linear Acceleration: ${_maxAccel.toStringAsFixed(1)}M/S²',
-                        style: TextStyle(
-                          color: (_maxAccel < 3)
-                              ? colorScheme.error
-                              : colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The real max angular acceleration of the robot, calculated from the config values.',
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Angular Acceleration: ${_maxAngAccel.toStringAsFixed(0)}°/S²',
-                        style: TextStyle(
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Tooltip(
-                richMessage: WidgetSpan(
-                  alignment: PlaceholderAlignment.baseline,
-                  baseline: TextBaseline.alphabetic,
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 250),
-                    child: Text(
-                      'The maximum current limit that would still prevent the wheels from slipping under maximum acceleration.',
-                      style: TextStyle(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: const BorderRadius.all(Radius.circular(4)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.help_outline,
-                      size: 16.0,
-                      color: Colors.grey,
-                    ),
-                    const SizedBox(width: 2),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 2),
-                      child: Text(
-                        'Max Optimal Current Limit: ${_optimalCurrentLimit.toStringAsFixed(0)}A',
-                        style: TextStyle(
-                          color: (_optimalCurrentLimit.round() <
-                                  _currentLimit.round())
-                              ? colorScheme.error
-                              : colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        Expanded(flex: 2, child: _buildRobotPreview(colorScheme)),
       ],
+    );
+  }
+
+  Widget _buildRobotPreview(ColorScheme colors) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Keep the schematic square, reserving room for all four readings.
+          // At short window heights the preview can scroll independently.
+          final compact = constraints.maxWidth < 270;
+          final side = min(
+            constraints.maxWidth,
+            max(140.0, constraints.maxHeight - (compact ? 114 : 122)),
+          );
+          return SingleChildScrollView(
+            primary: false,
+            child: Column(
+              children: [
+                ColoredBox(
+                  color: colors.surfaceContainerLowest,
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: side,
+                      child: CustomPaint(
+                        painter: _RobotPainter(
+                          colorScheme: colors,
+                          bumperWidth: _bumperWidth,
+                          bumperLength: _bumperLength,
+                          bumperOffsetX: _bumperOffsetX,
+                          bumperOffsetY: _bumperOffsetY,
+                          modulePositions: _modulePositions,
+                          features: _features,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Divider(height: 1, color: colors.outlineVariant),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 12,
+                    vertical: 8,
+                  ),
+                  child: DefaultTextStyle.merge(
+                    style: TextStyle(fontSize: compact ? 12 : 13, height: 1.35),
+                    child: Column(
+                      children: [
+                        _RobotMetric(
+                          value:
+                              'Max Linear Velocity: ${_calculateMaxVelocity().toStringAsFixed(1)} M/S',
+                          help: 'The calculated max speed of the robot at 12 volts, where drive motor torque balances the friction torque from the configured friction torque current.',
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Linear Acceleration: ${_maxAccel.toStringAsFixed(1)} M/S²',
+                          help: 'The max acceleration of the robot, calculated from the motor current limit, friction torque current, and wheel traction.',
+                          warning: _maxAccel < 3,
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Angular Acceleration: ${_maxAngAccel.toStringAsFixed(0)} °/S²',
+                          help: 'The real max angular acceleration of the robot, calculated from the config values.',
+                        ),
+                        _RobotMetric(
+                          value:
+                              'Max Optimal Current Limit: ${_optimalCurrentLimit.toStringAsFixed(0)} A',
+                          help: 'The maximum current limit that would still prevent the wheels from slipping under maximum acceleration.',
+                          warning:
+                              _optimalCurrentLimit.round() <
+                              _currentLimit.round(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -1360,15 +1287,26 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
     ]);
   }
 
+  num _calculateMaxVelocity() {
+    final motor = DCMotor.fromString(
+      _driveMotor,
+      1,
+    ).withReduction(_driveGearing);
+    return max(
+          motor.getSpeed(motor.getTorque(_frictionTorqueCurrent), 12.0),
+          0.0,
+        ) *
+        _wheelRadius;
+  }
+
   num _calculateOptimalCurrentLimit() {
-    final int numModules = _holonomicMode ? _modulePositions.length : 2;
-    final int numMotors = _holonomicMode ? 1 : 2;
-    final DCMotor driveMotor =
-        DCMotor.fromString(_driveMotor, numMotors).withReduction(_driveGearing);
-    final maxVelCurrent = min(
-        driveMotor.getCurrent(_maxDriveSpeed / _wheelRadius, 12.0),
-        _currentLimit * numMotors);
-    final torqueLoss = max(driveMotor.getTorque(maxVelCurrent), 0.0);
+    final int numModules = _modulePositions.length;
+    const int numMotors = 1;
+    final DCMotor driveMotor = DCMotor.fromString(
+      _driveMotor,
+      numMotors,
+    ).withReduction(_driveGearing);
+    final torqueLoss = driveMotor.getTorque(_frictionTorqueCurrent * numMotors);
     final num moduleFrictionForce = (_wheelCOF * (_mass * 9.8)) / numModules;
     final num maxFrictionTorque = moduleFrictionForce * _wheelRadius;
     return ((maxFrictionTorque + torqueLoss) / driveMotor.kTNMPerAmp) /
@@ -1376,18 +1314,19 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
   }
 
   num _calculateMaxAccel() {
-    final int numModules = _holonomicMode ? _modulePositions.length : 2;
-    final int numMotors = _holonomicMode ? 1 : 2;
-    final DCMotor driveMotor =
-        DCMotor.fromString(_driveMotor, numMotors).withReduction(_driveGearing);
+    final int numModules = _modulePositions.length;
+    const int numMotors = 1;
+    final DCMotor driveMotor = DCMotor.fromString(
+      _driveMotor,
+      numMotors,
+    ).withReduction(_driveGearing);
 
-    final maxVelCurrent = min(
-        driveMotor.getCurrent(_maxDriveSpeed / _wheelRadius, 12.0),
-        _currentLimit * numMotors);
-    final torqueLoss = max(driveMotor.getTorque(maxVelCurrent), 0.0);
+    final torqueLoss = driveMotor.getTorque(_frictionTorqueCurrent * numMotors);
     final num moduleFrictionForce = (_wheelCOF * (_mass * 9.8)) / numModules;
-    final maxCurrent =
-        min(driveMotor.getCurrent(0.0, 12.0), (_currentLimit * numMotors));
+    final maxCurrent = min(
+      driveMotor.getCurrent(0.0, 12.0),
+      (_currentLimit * numMotors),
+    );
     final maxTorque = ((maxCurrent * driveMotor.kTNMPerAmp) - torqueLoss);
     final maxForce = min(maxTorque / _wheelRadius, moduleFrictionForce);
 
@@ -1399,28 +1338,25 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
   }
 
   num _calculateMaxAngAccel() {
-    final int numModules = _holonomicMode ? _modulePositions.length : 2;
-    final int numMotors = _holonomicMode ? 1 : 2;
-    final DCMotor driveMotor =
-        DCMotor.fromString(_driveMotor, numMotors).withReduction(_driveGearing);
+    final int numModules = _modulePositions.length;
+    const int numMotors = 1;
+    final DCMotor driveMotor = DCMotor.fromString(
+      _driveMotor,
+      numMotors,
+    ).withReduction(_driveGearing);
 
-    final maxVelCurrent = min(
-        driveMotor.getCurrent(_maxDriveSpeed / _wheelRadius, 12.0),
-        _currentLimit * numMotors);
-    final torqueLoss = max(driveMotor.getTorque(maxVelCurrent), 0.0);
+    final torqueLoss = driveMotor.getTorque(_frictionTorqueCurrent * numMotors);
     final num moduleFrictionForce = (_wheelCOF * (_mass * 9.8)) / numModules;
-    final maxCurrent =
-        min(driveMotor.getCurrent(0.0, 12.0), (_currentLimit * numMotors));
+    final maxCurrent = min(
+      driveMotor.getCurrent(0.0, 12.0),
+      (_currentLimit * numMotors),
+    );
     final maxTorque = ((maxCurrent * driveMotor.kTNMPerAmp) - torqueLoss);
     final maxForce = min(maxTorque / _wheelRadius, moduleFrictionForce);
 
     num chassisTorque = 0.0;
-    if (_holonomicMode) {
-      for (Translation2d m in _modulePositions) {
-        chassisTorque += maxForce * m.norm;
-      }
-    } else {
-      chassisTorque = maxForce * _trackwidth;
+    for (Translation2d m in _modulePositions) {
+      chassisTorque += maxForce * m.norm;
     }
 
     if (maxForce > 0) {
@@ -1428,6 +1364,49 @@ class _RobotConfigSettingsState extends State<RobotConfigSettings> {
     } else {
       return 0.0;
     }
+  }
+}
+
+class _RobotMetric extends StatelessWidget {
+  final String value;
+  final String help;
+  final bool warning;
+
+  const _RobotMetric({
+    required this.value,
+    required this.help,
+    this.warning = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: help,
+      constraints: const BoxConstraints(maxWidth: 270),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Icon(Icons.help_outline, size: 16, color: colors.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    color: warning ? colors.error : colors.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -1456,12 +1435,16 @@ class _RobotPainter extends CustomPainter {
       ..style = PaintingStyle.fill
       ..color = colorScheme.secondary;
 
-    double pixelsPerMeter =
-        min((size.width - 64) / bumperWidth, (size.height - 64) / bumperLength);
+    double pixelsPerMeter = min(
+      (size.width - 64) / bumperWidth,
+      (size.height - 64) / bumperLength,
+    );
 
     Offset center = Offset(size.width / 2.0, size.height / 2.0);
-    Offset bumperOffsetPixels =
-        Offset(bumperOffsetX * pixelsPerMeter, -bumperOffsetY * pixelsPerMeter);
+    Offset bumperOffsetPixels = Offset(
+      bumperOffsetX * pixelsPerMeter,
+      -bumperOffsetY * pixelsPerMeter,
+    );
 
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -1489,7 +1472,7 @@ class _RobotPainter extends CustomPainter {
 
     List<Offset> modulePositionsPixels = [
       for (Translation2d p in modulePositions)
-        Offset(p.x * pixelsPerMeter, -p.y * pixelsPerMeter)
+        Offset(p.x * pixelsPerMeter, -p.y * pixelsPerMeter),
     ];
 
     // PathPainterUtil.paintRobotModules(modulePoses, fieldImage, scale, canvas, color)

@@ -152,8 +152,15 @@ void AutoBuilder::regenerateSendableReferences() {
 
 	for (std::filesystem::path path : autoPathFilepaths) {
 		// A command which is an auto that come from a path
-		m_autoCommands.insert_or_assign(path,
-				buildAuto(path.replace_extension("").string()));
+		path.replace_extension("");
+		try {
+			m_autoCommands.insert_or_assign(path, buildAuto(path.string()));
+		} catch (const std::exception &e) {
+			// One invalid auto should not prevent every other auto from being selectable
+			FRC_ReportError(frc::err::Error,
+					"Skipping invalid auto in auto chooser: {}. {}",
+					path.string(), e.what());
+		}
 	}
 }
 

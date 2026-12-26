@@ -447,7 +447,16 @@ public class AutoBuilder {
     List<PathPlannerAuto> options = new ArrayList<>();
 
     for (String autoName : autoNames) {
-      PathPlannerAuto auto = new PathPlannerAuto(autoName);
+      PathPlannerAuto auto;
+      try {
+        auto = new PathPlannerAuto(autoName);
+      } catch (RuntimeException e) {
+        // One invalid auto should not prevent every other auto from being selectable
+        DriverStation.reportError(
+            "Skipping invalid auto in auto chooser: " + autoName + ". " + e.getMessage(),
+            e.getStackTrace());
+        continue;
+      }
 
       if (!defaultAutoName.isEmpty() && defaultAutoName.equals(autoName)) {
         defaultOption = auto;

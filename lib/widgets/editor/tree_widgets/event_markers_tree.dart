@@ -273,6 +273,19 @@ class _EventMarkersTreeState extends State<EventMarkersTree> {
             ),
           ),
           const SizedBox(width: 12),
+          if (!markers[markerIdx].hasCommands)
+            const Tooltip(
+              message:
+                  'This marker has no commands. It will only activate event triggers with the same name.',
+              child: Padding(
+                padding: EdgeInsets.only(right: 8),
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  color: Colors.amber,
+                  size: 20,
+                ),
+              ),
+            ),
           InfoCard(
               value: markers[markerIdx].endWaypointRelativePos == null
                   ? markers[markerIdx].waypointRelativePos.toStringAsFixed(2)

@@ -681,11 +681,18 @@ class AutoBuilder:
 
         for auto in auto_list:
             auto = auto.removesuffix(".auto")
+            try:
+                auto_command = AutoBuilder.buildAuto(auto)
+            except Exception as e:
+                # One invalid auto should not prevent every other auto from being selectable
+                reportError(f'Skipping invalid auto in auto chooser: {auto}. {e}', True)
+                continue
+
             if auto == default_auto_name:
                 default_auto_added = True
-                chooser.setDefaultOption(auto, AutoBuilder.buildAuto(auto))
+                chooser.setDefaultOption(auto, auto_command)
             else:
-                chooser.addOption(auto, AutoBuilder.buildAuto(auto))
+                chooser.addOption(auto, auto_command)
         if not default_auto_added:
             chooser.setDefaultOption("None", cmd.none())
         else:

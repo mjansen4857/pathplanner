@@ -104,6 +104,32 @@ void main() {
     expect(path.eventMarkersExpanded, false);
   });
 
+  testWidgets('warning shown only for markers without commands',
+      (widgetTester) async {
+    path.eventMarkers = [
+      EventMarker(name: '0'),
+      EventMarker(name: '1', command: SequentialCommandGroup(commands: [])),
+      EventMarker(name: '0', command: NamedCommand(name: 'test')),
+      EventMarker(
+        name: '1',
+        command: SequentialCommandGroup(
+          commands: [NamedCommand(name: 'test')],
+        ),
+      ),
+    ];
+
+    await widgetTester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: EventMarkersTree(
+          path: path,
+          undoStack: undoStack,
+        ),
+      ),
+    ));
+
+    expect(find.byIcon(Icons.warning_amber_rounded), findsNWidgets(2));
+  });
+
   testWidgets('Marker card for each marker', (widgetTester) async {
     await widgetTester.pumpWidget(MaterialApp(
       home: Scaffold(

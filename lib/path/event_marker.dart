@@ -1,4 +1,5 @@
 import 'package:pathplanner/commands/command.dart';
+import 'package:pathplanner/commands/command_groups.dart';
 
 class EventMarker {
   String name;
@@ -23,6 +24,16 @@ class EventMarker {
                 : null);
 
   bool get isZoned => endWaypointRelativePos != null;
+
+  /// Whether this marker will run at least one command by itself
+  bool get hasCommands => _containsCommands(command);
+
+  static bool _containsCommands(Command? command) {
+    if (command is CommandGroup) {
+      return command.commands.any(_containsCommands);
+    }
+    return command != null;
+  }
 
   Map<String, dynamic> toJson() {
     return {
